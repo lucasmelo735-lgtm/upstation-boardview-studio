@@ -1,0 +1,12 @@
+*.pcb
+*.brd
+*.bvr
+*.bv
+*.fz
+*.tvw
+*.cad
+*.bdv
+*.PcbDoc
+*.zip
+*-diagnostico.json
+private/
