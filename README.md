@@ -32,3 +32,5 @@ node tests/parser.test.mjs /caminho/privado/placa.pcb
 ```
 
 O teste opcional lê a placa apenas localmente. Veja THIRD_PARTY.md para créditos e licenças.
+
+Para um teste visual sem arquivo privado, adicione `?demo=1` ao endereço. A placa sintética contém um pad R1.1, uma via e duas trilhas; nenhuma medição real.
