@@ -1,5 +1,5 @@
 import { askText } from './ui-dialog.js';
-import { boardSearchTerm,exactBoardTarget } from './app.js';
+import { boardSearchTerm,exactBoardTarget,activeBoardHash } from './app.js';
 // Local PDF reader. PDF.js distribution must be installed by the desktop build.
 const $=id=>document.getElementById(id);
 const tabs=[];let active=null, generation=0, task=null, pdfjs;
@@ -52,6 +52,7 @@ async function showPdfLinks(p,v,seq){
 }
 function renderPdfLinks(){
  const links=$('pdf-links');links.replaceChildren();
+ if(active?.association===false||typeof active?.association==='string'&&active.association!==activeBoardHash())return;
  // Only text items that exactly and uniquely match a known reference or alias.
  for(const item of pageWords){
   if(!exactBoardTarget(item.term)||!Number.isFinite(item.w)||item.w<=0||item.h<=0)continue;
@@ -93,7 +94,7 @@ function pdfDB(){return new Promise((resolve,reject)=>{
  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
 });}
 function savePdfState(){
- const saved={mode:view.value,active:active?.hash,tabs:tabs.map(({file,page,scale})=>({file,page,scale}))};
+ const saved={mode:view.value,active:active?.hash,tabs:tabs.map(({file,page,scale,association})=>({file,page,scale,association}))};
  pdfDB().then(db=>{
   const tx=db.transaction('session','readwrite');tx.objectStore('session').put(saved,'tabs');
   tx.oncomplete=()=>db.close();
@@ -109,9 +110,13 @@ async function restorePdfs(){
  if(!saved||tabs.length)return;
  if(!initialMode&&['pdf','both'].includes(saved.mode))setMode(saved.mode);
  for(const tab of saved.tabs){
-  try{await openPdf(tab.file,tab.page,true,tab.scale);}catch(error){status(error.message);}
+  try{await openPdf(tab.file,tab.page,true,tab.scale);if(active)active.association=tab.association;}catch(error){status(error.message);}
  }
  active=tabs.find(tab=>tab.hash===saved.active)||active;tabbar();await render();
+}
+export function showEquipmentMode(mode,association){
+ if(active&&mode!=='board')active.association=association;
+ setMode(mode);renderPdfLinks();savePdfState();
 }
 function page(n){if(active&&Number.isFinite(n)){active.page=Math.max(1,Math.min(active.doc.numPages,Math.trunc(n)));render();savePdfState();}}
 $('pdf-prev').onclick=()=>page(active?.page-1);$('pdf-next').onclick=()=>page(active?.page+1);$('pdf-page').onchange=e=>page(Number(e.target.value));

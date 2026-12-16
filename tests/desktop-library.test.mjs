@@ -89,3 +89,23 @@ test('technical JSON is independent of the index and scoped to the board hash', 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test('batch import registers only copied documents immediately, reports identical read-only source', async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'upstation-batch-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const course=join(dir,'course'),output=join(dir,'output');await mkdir(course);await mkdir(output);
+ const path=join(course,'synthetic.bdv');await writeFile(path,syntheticBoard);
+ let sources=[];
+ const api=openLibrary(join(dir,'catalog.sqlite'),{getSources:()=>structuredClone(sources),saveSources:roots=>{sources=roots;},loadPdf:()=>{throw Error('not used');}});
+ try{
+  await api.addSources([course],'course');await api.scan();
+  const inspected=await api.inspectBatch([path]);
+  const identity={status:'confirmed',category:'Notebooks',manufacturer:'Synthetic',model:'Test',boardCode:'LA-1234P',revision:'1',evidence:['fixture']};
+  const plan=await api.planBatch(inspected.entries,identity,output);
+  assert.equal(plan.catalogDuplicates.length,1);
+  const copied=await api.copyBatch(inspected.entries,identity,plan.root,plan);
+  assert.equal(copied.copied.length,1);assert.deepEqual(copied.indexWarnings,[]);
+  const row=api.search('Boardview.bdv').find(x=>x.path===copied.copied[0]);
+  assert.ok(row);assert.equal((await api.readEquipment(row.id)).board.sha256,row.sha256);
+ }finally{api.close();}
+});

@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import { scanLibrary } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
 import { indexDocument } from '../library/index-content.mjs';
-import { reconcileDuplicates } from '../library/duplicates.mjs';
+import { reconcileDuplicates,hashFile } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
 import { readEquipment } from '../library/workspace.mjs';
@@ -111,6 +111,30 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     return { ...counts, duplicateGroups: report.duplicates, changes: [...report.files.filter(file => file.change !== 'unchanged'), ...report.removed, ...report.unavailable].slice(0, 300) };
   }
 
+  async function registerImported(plan){
+    const warnings=[];
+    const items=[...plan.proposed,...plan.existingDuplicates.map(x=>({...x,destination:x.existing}))];
+    const roots=listSources();
+    const lookup=db.prepare('SELECT * FROM documents WHERE path=?');
+    for(const item of items){
+      try{
+        const path=item.destination,canonical=await realpath(path);
+        if(relative(path,canonical)!=='')throw Error('Destino redirecionado');
+        const source=roots.filter(s=>s.type==='personal'&&contains(s.path,path)).sort((a,b)=>b.path.length-a.path.length)[0];
+        if(!source)throw Error('Destino fora do catálogo');
+        const info=await stat(path);
+        if(!info.isFile()||await hashFile(path)!==item.sha256)throw Error('Arquivo alterado');
+        const prior=lookup.get(path),id=prior?.id??randomUUID();
+        const entry=classify({path,source:source.id,name:path.split(/[\\/]/).pop(),kind:item.kind,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,dev:info.dev,ino:info.ino,sha256:item.sha256,change:prior?'unchanged':'added'});
+        let indexed=0,records=[];
+        try{records=await indexDocument(entry,{parseBoard,loadPdf});indexed=1;}catch(e){entry.indexError=e.message;warnings.push(entry.name+': '+e.message);}
+        db.exec('BEGIN IMMEDIATE');
+        try{upsert.run(id,path,JSON.stringify(entry),indexed);clearContent.run(id);for(const rec of records)insertContent.run(id,rec.kind,rec.page??null,rec.text);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
+      }catch(e){warnings.push(item.destination+': '+e.message);}
+    }
+    return warnings;
+  }
+
   db.exec("CREATE INDEX IF NOT EXISTS documents_sha256 ON documents(json_extract(data, '$.sha256'))");
   const byHash=db.prepare("SELECT data FROM documents WHERE json_extract(data, '$.sha256') = ? AND json_extract(data, '$.change') <> 'unavailable'");
   const searchRows = db.prepare(`
@@ -191,7 +215,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       if(JSON.stringify(plan)!==JSON.stringify(approved))throw Error('Plano alterado; confirme novamente');
       const result=await executeBatch(plan,root);
       await addSources([root],'personal');
-      return {...result,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
+      const indexWarnings=await registerImported(plan);
+      return {...result,indexWarnings,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
       })();
       mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
     },

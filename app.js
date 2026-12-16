@@ -219,6 +219,7 @@ export function importEquipmentRecords(hash,records){
  window.dispatchEvent(new Event('upstation-board-ready'));
  return {warnings,imported};
 }
+export function activeBoardHash(){return fingerprint;}
 export function exactBoardTarget(term,activate=false){
  if(!board||typeof term!=='string'||!term.trim())return false;
  const q=term.trim().toLowerCase(),matches=[];
