@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('upstationLibrary', {
   readRecord: (hash, type) => ipcRenderer.invoke('library:readRecord', hash, type),
   writeRecord: (hash, type, value) => ipcRenderer.invoke('library:writeRecord', hash, type, value),
@@ -11,3 +11,16 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   organize: (id, fields) => ipcRenderer.invoke('library:organize', id, fields),
   openDocument: (id, page = null) => ipcRenderer.invoke('library:open', id, page),
 });
+
+window.addEventListener('dragover', e => {
+ if(e.isTrusted && e.target.closest?.('[data-role="import-drop"]')) e.preventDefault();
+}, true);
+window.addEventListener('drop', async e => {
+ if(!e.isTrusted || !e.target.closest?.('[data-role="import-drop"]')) return;
+ e.preventDefault(); e.stopImmediatePropagation();
+ try {
+  const paths=Array.from(e.dataTransfer.files,f=>webUtils.getPathForFile(f)).filter(Boolean);
+  const result=await ipcRenderer.invoke('library:inspectDroppedBatch',paths);
+  window.dispatchEvent(new CustomEvent('upstation-import-ready',{detail:JSON.stringify(result)}));
+ } catch(error) { window.dispatchEvent(new CustomEvent('upstation-import-error',{detail:error.message})); }
+},true);
