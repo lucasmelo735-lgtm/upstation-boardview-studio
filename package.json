@@ -1,0 +1,13 @@
+{
+  "name": "upstation-boardview-studio",
+  "version": "0.4.0-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:pdf": "node scripts/vendor-pdf.mjs",
+    "test": "node tests/parser.test.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "4.10.38"
+  }
+}
