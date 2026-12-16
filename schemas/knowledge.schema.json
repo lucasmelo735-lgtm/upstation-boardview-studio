@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "title",
+    "entries"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "start-sequence",
+        "reference-measurements",
+        "repair-history",
+        "ic-diagnostic"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "board": {
+      "type": "object",
+      "required": [
+        "sha256"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "revision": {
+          "type": "string"
+        }
+      }
+    },
+    "component": {
+      "type": "string"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "instruction",
+          "status",
+          "evidence"
+        ],
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "minLength": 1
+          },
+          "net": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "observed": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "inferred",
+              "documented",
+              "repair-observed",
+              "validated"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ic-diagnostic"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "component"
+        ]
+      },
+      "else": {
+        "required": [
+          "board"
+        ]
+      }
+    }
+  ]
+}
