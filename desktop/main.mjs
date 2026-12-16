@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session } from 'electron';
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
+import { openRecords } from './records.mjs';
 import { extname, join } from 'node:path';
 
 const origin = 'upstation://studio';
@@ -87,6 +88,9 @@ else app.whenReady().then(() => {
     pending.clear();
     console.error(error);
   });
+  const records = openRecords(app.getPath('userData'));
+  handle('readRecord', records.read);
+  handle('writeRecord', records.write);
   handle('list', () => libraryCall('listSources'));
   handle('folders', async type => {
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {

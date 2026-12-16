@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('upstationLibrary', {
+  readRecord: (hash, type) => ipcRenderer.invoke('library:readRecord', hash, type),
+  writeRecord: (hash, type, value) => ipcRenderer.invoke('library:writeRecord', hash, type, value),
   listSources: () => ipcRenderer.invoke('library:list'),
   addSource: type => ipcRenderer.invoke('library:folders', type),
   scan: () => ipcRenderer.invoke('library:scan'),

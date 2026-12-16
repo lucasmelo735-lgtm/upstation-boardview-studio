@@ -72,3 +72,20 @@ test('SQLite indexes local documents and retains unavailable sources, verified c
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('technical JSON is independent of the index and scoped to the board hash', async () => {
+  const { openRecords } = await import('../desktop/records.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'upstation-records-'));
+  try {
+    const records = openRecords(dir);
+    const hash = 'a'.repeat(64);
+    const value = { board: { sha256: hash }, measurements: [{ pointId: 'p0', value: '3.3' }] };
+    await records.write(hash, 'measurements', JSON.stringify(value));
+    assert.deepEqual(await openRecords(dir).read(hash, 'measurements'), value);
+    assert.equal(await records.read(hash, 'mapping'), null);
+    await assert.rejects(records.read('../workspace', 'mapping'), /inválido/);
+    await assert.rejects(records.write('b'.repeat(64), 'measurements', JSON.stringify(value)), /inválido/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,44 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+
+const recordTypes = new Set(['measurements', 'mapping', 'diagnostic']);
+export function openRecords(userData) {
+  const base = join(userData, 'records');
+  const pending = new Map();
+
+  function recordPath(hash, type) {
+    if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash) || !recordTypes.has(type)) {
+      throw Error('Registro técnico inválido');
+    }
+    return join(base, hash, type + '.json');
+  }
+  return {
+    async read(hash, type) {
+      const path = recordPath(hash, type);
+      try {
+        const value = JSON.parse(await readFile(path, 'utf8'));
+        if (value.board?.sha256 !== hash) throw Error('Hash do registro técnico divergente');
+        return value;
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
+    async write(hash, type, value) {
+      const path = recordPath(hash, type);
+      if (typeof value !== 'string' || value.length > 16 * 1024 * 1024 || JSON.parse(value).board?.sha256 !== hash) {
+        throw Error('Conteúdo do registro técnico inválido');
+      }
+      const task = (pending.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
+        await mkdir(join(base, hash), { recursive: true });
+        const temporary = path + '.' + randomUUID() + '.tmp';
+        await writeFile(temporary, value, { flag: 'wx', mode: 0o600 });
+        await rename(temporary, path);
+      });
+      pending.set(path, task);
+      try { await task; }
+      finally { if (pending.get(path) === task) pending.delete(path); }
+    },
+  };
+}

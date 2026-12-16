@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { syntheticBoard, syntheticPdf } from '../fixtures.mjs';
 
 const hash = createHash('sha256').update(syntheticBoard).digest('hex');
@@ -62,6 +63,10 @@ test('Chromium offline workspace, measurements, aliases, routes, PDF search and 
 test('desktop renderer, isolated bridge and persistence across restarts', async ({}, testInfo) => {
   test.skip(process.env.UPSTATION_SKIP_ELECTRON === '1', 'O ambiente não permite iniciar Electron');
   const profile = testInfo.outputPath('profile');
+  const sources = testInfo.outputPath('synthetic-materials');
+  await mkdir(sources, { recursive: true });
+  await writeFile(join(sources, 'EDM-044-synthetic.bdv'), syntheticBoard);
+  await writeFile(join(sources, 'synthetic.pdf'), syntheticPdf());
   const executablePath = process.env.UPSTATION_TEST_EXECUTABLE;
   const launch = () => electron.launch({
     executablePath: executablePath ? resolve(executablePath) : undefined,
@@ -73,6 +78,18 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
+    await app.evaluate(({ dialog }, source) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
+    }, sources);
+    await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+    await page.getByRole('button', { name: 'Adicionar pastas' }).click();
+    await expect(page.locator('#library-panel [data-role="sources"]')).toContainText('synthetic-materials');
+    await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
+    await expect(page.locator('#library-panel [data-role="results"]')).toContainText('EDM-044-synthetic.bdv');
+    await page.locator('#library-panel input').fill('VCC');
+    await expect(page.locator('#library-panel [data-role="results"]')).toContainText('Pág. 1');
+    await page.locator('#library-panel [data-role="results"] > div').filter({ hasText: 'Pág. 1' }).getByRole('button', { name: 'Abrir', exact: true }).click();
+    await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
     await bench(page);
     await app.close();
     app = await launch();

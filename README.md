@@ -8,7 +8,7 @@ Na execução concluída da branch `develop-v0.4`, baixe o artefato portátil na
 
 - [Execuções da compilação Windows](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/workflows/windows-v04.yml?query=branch%3Adevelop-v0.4)
 
-O aplicativo usa Electron, Chromium e PDF.js incluído no pacote. O executável portátil dispensa instalação e guarda o perfil de trabalho na máquina Windows em `%APPDATA%/upstation-boardview-studio`. O perfil contém configurações, biblioteca, sessões e anotações. Preserve essa pasta ao migrar ou limpar o perfil e exporte sessões importantes em JSON antes disso.
+O aplicativo usa Electron, Chromium e PDF.js incluído no pacote. O executável portátil dispensa instalação e guarda o perfil de trabalho na máquina Windows em `%APPDATA%/upstation-boardview-studio`. O perfil contém configurações, biblioteca, sessões e anotações. Medições, aliases e roteiros também ficam em arquivos JSON separados em `records/<SHA-256>`. Preserve essa pasta ao migrar ou limpar o perfil e exporte sessões importantes em JSON antes disso.
 
 ## Biblioteca
 

@@ -150,7 +150,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         throw Error('O plano mudou. Confirme novamente.');
       }
       const entry = await catalogEntry(id);
-      await copyPlannedFile(item, root);
+      await copyPlannedFile(item, item.root);
       const { manufacturer, model, boardCode, revision, evidence } = identity;
       const record = { manufacturer, model, boardCode, revision, evidence, sources: [{
         sha256: item.sha256, kind: entry.kind, path: item.source,
