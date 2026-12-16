@@ -99,6 +99,8 @@ else app.whenReady().then(() => {
     });
     return canceled ? [] : libraryCall('addSources', filePaths, type);
   });
+  handle('auditStatus',()=>libraryCall('auditStatus'));
+  handle('pauseAudit',paused=>libraryCall('pauseAudit',paused===true));
   let audit=null;
   handle('auditCollection', async()=>{audit=await libraryCall('auditCollection');return audit;});
   handle('quarantineDuplicate', async (hash,path,keep)=>{
