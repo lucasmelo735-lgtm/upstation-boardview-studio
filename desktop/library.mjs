@@ -5,6 +5,9 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import { scanLibrary } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
 import { indexDocument } from '../library/index-content.mjs';
+import { reconcileDuplicates } from '../library/duplicates.mjs';
+import { planBatchImport } from '../library/organize.mjs';
+import { inspectBatch, executeBatch } from './batch-import.mjs';
 import { parseBoard } from '../formats.js';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -134,6 +137,20 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
   return {
     listSources, addSources, readDocument,
+    inspectBatch: paths => inspectBatch(paths, loadPdf),
+    async planBatch(entries, identity, directory) {
+      const root = await realpath(directory);
+      const plan = planBatchImport(entries, identity, root);
+      const candidates = all.all().map(row => JSON.parse(row.data)).filter(e => e.change !== 'unavailable');
+      return {...await reconcileDuplicates(plan,candidates,root),root};
+    },
+    async copyBatch(entries, identity, root, approved) {
+      const plan = await this.planBatch(entries,identity,root);
+      if(JSON.stringify(plan)!==JSON.stringify(approved))throw Error('Plano alterado; confirme novamente');
+      if(!plan.proposed.length)return {folder:plan.folder,copied:[],duplicates:plan.duplicates,existingDuplicates:plan.existingDuplicates};
+      const result=await executeBatch(plan,root);
+      return {...result,existingDuplicates:plan.existingDuplicates};
+    },
     async planCopy(id, identity, directory) {
       const entry = await catalogEntry(id);
       const root = await realpath(directory);
