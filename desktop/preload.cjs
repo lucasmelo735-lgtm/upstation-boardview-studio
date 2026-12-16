@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   writeRecord: (hash, type, value) => ipcRenderer.invoke('library:writeRecord', hash, type, value),
   inspectBatch: () => ipcRenderer.invoke('library:inspectBatch'),
   organizeBatch: fields => ipcRenderer.invoke('library:organizeBatch', fields),
+  quarantineDuplicate: (hash,path,keep) => ipcRenderer.invoke('library:quarantineDuplicate',hash,path,keep),
+  restoreDuplicate: () => ipcRenderer.invoke('library:restoreDuplicate'),
   auditCollection: () => ipcRenderer.invoke('library:auditCollection'),
   listSources: () => ipcRenderer.invoke('library:list'),
   addSource: type => ipcRenderer.invoke('library:folders', type),
