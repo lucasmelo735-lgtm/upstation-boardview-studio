@@ -161,7 +161,8 @@ test('board navigation anchors zoom, preserves camera on orientation and separat
   await expect(page.locator('#selection')).toContainText('pino 1');
   await expect(page.locator('#save')).toBeEnabled();
   // Even if right-click is exactly over a valid pad, it must never change selection.
-  const before=await page.locator('#selection').innerText();
-  await page.mouse.click(bounds.x+p.x+5,bounds.y+p.y+5,{button:'right'});
-  await expect(page.locator('#selection')).toHaveText(before);
+  const before=await page.locator('#selection').textContent();
+  const other=worldToScreen(board.pins[1],{...v,W,H});
+  await page.mouse.click(bounds.x+other.x,bounds.y+other.y,{button:'right'});
+  expect(await page.locator('#selection').textContent()).toBe(before);
 });
