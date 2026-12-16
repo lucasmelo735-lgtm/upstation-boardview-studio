@@ -15,7 +15,7 @@ let window;
 let library;
 let nextCall = 0;
 const pending = new Map();
-const bundled = new Set(['index.html', 'app.js', 'navigation.js', 'visualization.js', 'formats.js', 'parser.js', 'des.js', 'worker.js', 'ui-dialog.js',
+const bundled = new Set(['index.html', 'app.js', 'navigation.js', 'visualization.js', 'footprints.js', 'formats.js', 'parser.js', 'des.js', 'worker.js', 'ui-dialog.js',
   'pdf-reader.js', 'library-ui.js', 'style.css', 'pdf-reader.css', 'library-ui.css']);
 const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
 const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

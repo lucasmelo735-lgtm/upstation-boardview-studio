@@ -27,3 +27,13 @@ export function syntheticPdf() {
 export const syntheticNetBoard = Buffer.from(
   '<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart UE1 (T)\r\n27 A 0.2 0.3 1 PWM_FAN2 1\r\n28 B 0.3 0.3 1 ADJACENT 2\r\nPart RF5 (T)\r\n2 A 0.65 0.65 1 PWM_FAN2 1\r\nPart JFAN1 (B)\r\n3 A 0.8 0.2 2 PWM_FAN2 1\r\n',
 );
+
+// 16 perimeter pads around a central region (synthetic, not a real device).
+export const syntheticPackageBoard=Buffer.from(
+  '<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart U6 (T)\r\n'+[
+    ...[.38,.46,.54,.62].map(x=>[x,.3]),
+    ...[.38,.46,.54,.62].map(y=>[.7,y]),
+    ...[.62,.54,.46,.38].map(x=>[x,.7]),
+    ...[.62,.54,.46,.38].map(y=>[.3,y]),
+  ].map(([x,y],i)=>`${i+1} P${i+1} ${x} ${y} 1 NET${i+1} ${i+1}\r\n`).join(''),
+);

@@ -214,3 +214,33 @@ test('net visualization isolates selected pin, draws logical links and navigates
   await expect(page.locator('[data-side="BOTTOM"]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#selection')).toContainText('JFAN1');
 });
+
+test('component bodies are visible independently of pads and select components without choosing a net',async({page})=>{
+  const {syntheticPackageBoard}=await import('../fixtures.mjs');
+  const {parseBoard}=await import('../../formats.js');
+  const {worldToScreen}=await import('../../navigation.js');
+  const geometry=parseBoard(syntheticPackageBoard,'package.bdv');
+  const fp=createHash('sha256').update(syntheticPackageBoard).digest('hex');
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(file('package.bdv',syntheticPackageBoard));
+  await expect(page.locator('#filename')).toHaveText('package.bdv');
+  await page.locator('#labels').uncheck();await page.locator('#pin-one').uncheck();
+  const c=page.locator('#board'),readView=()=>page.evaluate(fp=>JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view,fp);
+  await expect.poll(async()=>Boolean(await readView())).toBe(true);
+  const box=await c.boundingBox(),view={...(await readView()),W:box.width,H:box.height},center=worldToScreen({x:500,y:500},view);
+  const pixel=()=>c.evaluate((canvas,p)=>Array.from(canvas.getContext('2d').getImageData(Math.floor(p.x*canvas.width/canvas.clientWidth),Math.floor(p.y*canvas.height/canvas.clientHeight),1,1).data).slice(0,3),center);
+  await expect.poll(pixel).toEqual([30,46,54]); // estimated body fill
+  await page.locator('#bodies').uncheck();
+  await expect.poll(pixel).toEqual([9,18,24]); // board background
+  await page.locator('#bodies').check();
+  await page.mouse.click(box.x+center.x,box.y+center.y);
+  await expect(page.locator('#selection')).toContainText('U6');
+  await expect(page.locator('#selection')).toContainText('Corpo aproximado');
+  await expect(page.locator('#save')).toBeDisabled();
+  await expect(page.locator('#netpoints')).toContainText('16 pads');
+  const pad=worldToScreen(geometry.pins[0],view);
+  await page.mouse.click(box.x+pad.x,box.y+pad.y);
+  await expect(page.locator('#selection')).toContainText('pino 1');
+  await expect(page.locator('#save')).toBeEnabled();
+});
