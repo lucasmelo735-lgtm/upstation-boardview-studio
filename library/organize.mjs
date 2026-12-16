@@ -36,3 +36,24 @@ export async function copyPlannedFile(item, root) {
     await source.close();
   }
 }
+
+ // Batch import uses confirmed identity and a canonical naming convention.
+export function planBatchImport(entries, identity, root) {
+  if(identity?.status!=='confirmed'||!Array.isArray(identity.evidence)||!identity.evidence.length)throw Error('Confirme a identificação e evidência');
+  if(!['Notebooks','Consoles','Outros'].includes(identity.category))throw Error('Categoria inválida');
+  const folder=join(resolve(root),...['category','manufacturer','model','boardCode','revision'].map(k=>segment(identity[k])));
+  const seen=new Set(), names=new Set(), duplicates=[], proposed=[];
+  for(const e of entries){
+    if(!/^[a-f0-9]{64}$/.test(e.sha256)||!isAbsolute(e.path))throw Error('Origem inválida');
+    if(seen.has(e.sha256)){duplicates.push(e.path);continue;}
+    seen.add(e.sha256);
+    const ext=e.name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase();
+    if(!ext||!(e.kind==='schematic'&&ext==='.pdf'||e.kind==='boardview'&&ext!=='.pdf'))throw Error('Formato inválido');
+    const base=e.kind==='schematic'?'Esquema':'Boardview';
+    let name=base+ext,n=2;
+    while(names.has(name.toLowerCase()))name=base+'-'+n+++ext;
+    names.add(name.toLowerCase());
+    proposed.push({source:e.path,destination:join(folder,name),sha256:e.sha256,kind:e.kind,action:'copy-only',requiresApproval:true});
+  }
+  return {folder,proposed,duplicates,identity};
+}
