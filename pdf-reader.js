@@ -30,8 +30,8 @@ function setMode(mode){
 }
 const initialMode=localStorage.getItem('upstation-view');
 setMode(['board','pdf','both'].includes(initialMode)?initialMode:'board');
-view.onchange=()=>setMode(view.value);
-toggle.onclick=()=>setMode(root.hidden?'both':'board');
+view.onchange=()=>{setMode(view.value);savePdfState();};
+toggle.onclick=()=>{setMode(root.hidden?'both':'board');savePdfState();};
 $('pdf-close').onclick=()=>toggle.click();
 const status=t=>$('pdf-status').textContent=t;
 async function engine(){if(!pdfjs){pdfjs=await import('./vendor/pdfjs/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',import.meta.url).href;}return pdfjs;}
@@ -64,7 +64,7 @@ function pdfDB(){return new Promise((resolve,reject)=>{
  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
 });}
 function savePdfState(){
- const saved={active:active?.hash,tabs:tabs.map(({file,page,scale})=>({file,page,scale}))};
+ const saved={mode:view.value,active:active?.hash,tabs:tabs.map(({file,page,scale})=>({file,page,scale}))};
  pdfDB().then(db=>{
   const tx=db.transaction('session','readwrite');tx.objectStore('session').put(saved,'tabs');
   tx.oncomplete=()=>db.close();
@@ -78,6 +78,7 @@ async function restorePdfs(){
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
  }).finally(()=>db.close());
  if(!saved||tabs.length)return;
+ if(!initialMode&&['pdf','both'].includes(saved.mode))setMode(saved.mode);
  for(const tab of saved.tabs){
   try{await openPdf(tab.file,tab.page,true,tab.scale);}catch(error){status(error.message);}
  }
