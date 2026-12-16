@@ -173,6 +173,9 @@ window.addEventListener('upstation-import-error',e=>status(String(e.detail)));
 action('audit').disabled=!api?.auditCollection;
 action('audit').onclick=async()=>{
  const button=action('audit');button.disabled=true;
+ const pause=document.createElement('button');pause.textContent='Pausar';button.after(pause);
+ let paused=false;pause.onclick=async()=>{try{paused=await api.pauseAudit(!paused);pause.textContent=paused?'Retomar':'Pausar';}catch(e){status(e.message);}};
+ const progress=setInterval(async()=>{try{const p=await api.auditStatus();status((p.paused?'Pausado · ':'')+({inventory:'Inventário',partial:'Hash parcial',full:'SHA-256',idle:'Finalizando'}[p.phase]||p.phase)+' · '+p.processed+' etapas processadas');}catch{}},750);
  try{
   status('Verificando duplicados no acervo. Nenhum arquivo será alterado.');
   const report=await api.auditCollection();
@@ -190,5 +193,5 @@ action('audit').onclick=async()=>{
  }
  results.append(details);}
   dialog.append(results);const restore=document.createElement('button');restore.textContent='Restaurar da quarentena';restore.disabled=true;restore.title='Bloqueado até validação de segurança';restore.onclick=async()=>{try{const path=await api.restoreDuplicate();if(path){dialog.close();status('Restaurado: '+path);}}catch(e){status(e.message);}};dialog.append(restore);const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();status('Varredura concluída. Nenhum arquivo alterado.');
- }catch(error){status(error.message);}finally{button.disabled=false;}
+ }catch(error){status(error.message);}finally{button.disabled=false;clearInterval(progress);pause.remove();}
 };
