@@ -103,6 +103,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     return { ...counts, duplicateGroups: report.duplicates, changes: [...report.files.filter(file => file.change !== 'unchanged'), ...report.removed, ...report.unavailable].slice(0, 300) };
   }
 
+  db.exec("CREATE INDEX IF NOT EXISTS documents_sha256 ON documents(json_extract(data, '$.sha256'))");
+  const byHash=db.prepare("SELECT data FROM documents WHERE json_extract(data, '$.sha256') = ? AND json_extract(data, '$.change') <> 'unavailable'");
   const searchRows = db.prepare(`
     SELECT id, data, NULL AS page, NULL AS match, NULL AS kind
     FROM documents
@@ -141,7 +143,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
       const plan = planBatchImport(entries, identity, root);
-      const candidates = all.all().map(row => JSON.parse(row.data)).filter(e => e.change !== 'unavailable');
+      if(listSources().some(source => source.type !== 'personal' && (source.path===root || contains(source.path,root) || contains(root,source.path))))throw Error('Destino sobrepõe uma fonte protegida');
+      const candidates = [...new Set(entries.map(e=>e.sha256))].flatMap(hash=>byHash.all(hash).map(row=>JSON.parse(row.data)));
       return {...await reconcileDuplicates(plan,candidates,root),root};
     },
     async copyBatch(entries, identity, root, approved) {
