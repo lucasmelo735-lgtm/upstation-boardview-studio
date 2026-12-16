@@ -1,3 +1,4 @@
+import {quarantineDuplicate,restoreDuplicate} from '../library/quarantine.mjs';
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
@@ -141,6 +142,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   return {
     listSources, addSources, readDocument,
     auditCollection: () => auditCollection(listSources()),
+    quarantineDuplicate: selection => quarantineDuplicate(selection,listSources()),
+    restoreDuplicate: (root,id) => restoreDuplicate(root,id,listSources()),
     inspectBatch: paths => inspectBatch(paths, loadPdf),
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
