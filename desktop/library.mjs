@@ -1,3 +1,4 @@
+import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
@@ -139,6 +140,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
   return {
     listSources, addSources, readDocument,
+    auditCollection: () => auditCollection(listSources()),
     inspectBatch: paths => inspectBatch(paths, loadPdf),
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
