@@ -143,6 +143,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     if (bytes.length > maxDocumentBytes || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Arquivo alterado. Atualize o catálogo.');
     return { bytes: Uint8Array.from(bytes), name: entry.name, kind: entry.kind, page };
   }
+  const monitor=setInterval(()=>{
+    if(scanTask||auditTask||!listSources().length)return;
+    scanTask=rebuild().catch(error=>{console.error('Catalog monitor:',error.message);}).finally(()=>{scanTask=null;});
+  },300000);
+  monitor.unref();
   return {
     listSources, addSources, readDocument,
     auditCollection(){
@@ -212,6 +217,6 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         ...JSON.parse(row.data), id: row.id, page: row.page, match: row.match, matchKind: row.kind,
       }));
     },
-    close: () => db.close(),
+    close: () => {clearInterval(monitor);db.close();},
   };
 }
