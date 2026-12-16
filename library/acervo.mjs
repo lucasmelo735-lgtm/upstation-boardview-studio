@@ -1,6 +1,19 @@
-import {readdir,stat,realpath} from 'node:fs/promises';
+import {readdir,stat,realpath,open} from 'node:fs/promises';
 import {join,relative} from 'node:path';
+import {createHash} from 'node:crypto';
 import {hashFile} from './duplicates.mjs';
+export async function partialHash(path,size){
+ const handle=await open(path,'r');
+ try{
+  const hash=createHash('sha256'),length=Math.min(size,65536);
+  for(const offset of new Set([0,Math.floor((size-length)/2),size-length])){
+   const buffer=Buffer.alloc(length);const {bytesRead}=await handle.read(buffer,0,length,offset);
+   if(bytesRead!==length)throw Error('Leitura parcial incompleta');
+   hash.update(buffer);
+  }
+  return hash.digest('hex');
+ }finally{await handle.close();}
+}
 export async function auditCollection(sources){
  const sizes=new Map(),seen=new Set(),errors=[],groups=[];
  async function walk(dir,source){
@@ -23,8 +36,14 @@ export async function auditCollection(sources){
  let recoverableBytes=0;
  for(const files of sizes.values()){
   if(files.length<2)continue;
-  const hashes=new Map();
+  const partials=new Map(),hashes=new Map();
   for(const file of files){
+   try{
+    const key=await partialHash(file.path,file.size);
+    const matches=partials.get(key)||[];matches.push(file);partials.set(key,matches);
+   }catch(e){errors.push({path:file.path,error:e.message});}
+  }
+  for(const file of [...partials.values()].filter(g=>g.length>1).flat()){
    try{
     const sha256=await hashFile(file.path),after=await stat(file.path);
     if(after.size!==file.size||after.mtimeMs!==file.mtimeMs)throw Error('Arquivo alterado durante leitura');
