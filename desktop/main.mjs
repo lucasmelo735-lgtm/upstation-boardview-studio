@@ -47,6 +47,7 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.on('close', () => { window.webContents.session.flushStorageData(); });
   window.on('closed', () => { window = null; });
   void window.loadURL(home);
 }
