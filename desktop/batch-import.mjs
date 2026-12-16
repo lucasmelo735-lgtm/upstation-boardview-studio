@@ -29,11 +29,25 @@ export async function executeBatch(plan,root){
  // Existing manifest must never be overwritten.
  const exists=async p=>{try{await stat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}};
  for(const item of plan.proposed)if(await exists(item.destination))throw Error('Destino já existe: '+item.destination);
- if(await exists(manifest))throw Error('Identificação já existe; importação complementar requer revisão');
+ let prior=null;
+ if(await exists(manifest)){
+  if(relative(manifest,await realpath(manifest))!=='')throw Error('Identificação redirecionada');
+  prior=JSON.parse(await readFile(manifest,'utf8'));
+  for(const key of ['category','manufacturer','model','boardCode','revision'])
+   if(prior[key]!==plan.identity[key])throw Error('Identificação existente incompatível: '+key);
+  if(!Array.isArray(prior.documents))throw Error('Identificação existente inválida');
+ }
  const copied=[];
  try{
   for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
-  if(copied.length)await writeFile(manifest,JSON.stringify({...plan.identity,documents:plan.proposed.map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source}))},null,2),{flag:'wx'});
+  if(copied.length){
+   const record={...prior,...plan.identity,evidence:[...new Set([...(prior?.evidence??[]),...plan.identity.evidence])],documents:[...(prior?.documents??[]),...plan.proposed.map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source}))]};
+   if(prior){
+    // Preserve the original manifest; supplemental records are immutable.
+    const suffix=createHash('sha256').update(JSON.stringify(record)).digest('hex').slice(0,16);
+    await writeFile(join(plan.folder,'Identificacao-complemento-'+suffix+'.json'),JSON.stringify(record,null,2),{flag:'wx'});
+   }else await writeFile(manifest,JSON.stringify(record,null,2),{flag:'wx'});
+  }
  }catch(e){throw Error(e.message+'; cópias concluídas: '+copied.join(', '));}
  return {folder:plan.folder,copied,duplicates:plan.duplicates};
 }
