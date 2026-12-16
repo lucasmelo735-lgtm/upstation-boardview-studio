@@ -99,7 +99,26 @@ else app.whenReady().then(() => {
     });
     return canceled ? [] : libraryCall('addSources', filePaths, type);
   });
-  handle('auditCollection', () => libraryCall('auditCollection'));
+  let audit=null;
+  handle('auditCollection', async()=>{audit=await libraryCall('auditCollection');return audit;});
+  handle('quarantineDuplicate', async (hash,path,keep)=>{
+    const group=audit?.groups.find(g=>g.sha256===hash);
+    if(!group||path===keep||!group.files.some(f=>f.path===path&&f.source==='personal')||!group.files.some(f=>f.path===keep))throw Error('Seleção fora da análise');
+    const answer=await dialog.showMessageBox(window,{type:'warning',message:'Mover duplicado para quarentena?',detail:path+'\nPreservar: '+keep,buttons:['Cancelar','Mover'],defaultId:0,cancelId:0});
+    if(answer.response!==1)return null;
+    const result=await libraryCall('quarantineDuplicate',{path,keep,sha256:hash});audit=null;return result;
+  });
+  handle('restoreDuplicate',async()=>{
+    const selection=await dialog.showOpenDialog(window,{title:'Selecione record.json da quarentena',properties:['openFile'],filters:[{name:'Registro',extensions:['json']}]});
+    if(selection.canceled)return null;
+    const parts=selection.filePaths[0].split(/[\\\\/]/);
+    if(parts.pop()!=='record.json')throw Error('Registro inválido');
+    const id=parts.pop();if(parts.pop()!=='.upstation-quarantine')throw Error('Pasta inválida');
+    const root=parts.join(process.platform==='win32'?'\\\\':'/');
+    const answer=await dialog.showMessageBox(window,{type:'question',message:'Restaurar arquivo sem sobrescrever o destino?',buttons:['Cancelar','Restaurar'],defaultId:0,cancelId:0});
+    if(answer.response!==1)return null;
+    return libraryCall('restoreDuplicate',root,id);
+  });
   handle('scan', () => libraryCall('scan'));
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
