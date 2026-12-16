@@ -4,7 +4,7 @@ on:
     branches: [develop-v0.4]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     if: github.ref == 'refs/heads/develop-v0.4'
@@ -30,3 +30,19 @@ jobs:
           name: UPStation-BoardView-Studio-v0.4-Windows-Portatil
           path: dist/*-Portatil.exe
           if-no-files-found: error
+      - name: Package web preview
+        shell: bash
+        run: |
+          mkdir -p web-preview
+          cp index.html *.js *.css web-preview/
+          cp -r vendor web-preview/
+          cp THIRD_PARTY.md web-preview/
+          cd web-preview
+          7z a ../UPStation-Web-v0.4.zip .
+      - name: Publish tested preview release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.4-preview >/dev/null 2>&1 || gh release create v0.4-preview --target "$GITHUB_SHA" --prerelease --title "BoardView Studio v0.4 Preview" --notes "Tested Windows portable and web bundle. Preview build."
+          gh release upload v0.4-preview dist/*-Portatil.exe UPStation-Web-v0.4.zip --clobber
