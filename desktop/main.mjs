@@ -99,6 +99,7 @@ else app.whenReady().then(() => {
     });
     return canceled ? [] : libraryCall('addSources', filePaths, type);
   });
+  handle('auditCollection', () => libraryCall('auditCollection'));
   handle('scan', () => libraryCall('scan'));
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
