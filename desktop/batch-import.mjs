@@ -1,0 +1,39 @@
+import {realpath,stat,readFile,writeFile} from 'node:fs/promises';
+import {basename,extname,dirname,relative,isAbsolute,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {identityHints,proposeAssociation} from './import-identity.mjs';
+import {planBatchImport,copyPlannedFile} from '../library/organize.mjs';
+import {indexDocument} from '../library/index-content.mjs';
+import {parseBoard} from '../formats.js';
+const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
+export async function inspectBatch(paths,loadPdf){
+ if(!Array.isArray(paths)||!paths.length||paths.length>50)throw Error('Selecione até 50 documentos do mesmo equipamento');
+ const entries=[];
+ for(const input of paths){
+  const path=await realpath(input),name=basename(path),ext=extname(name).toLowerCase(),info=await stat(path);
+  if(!info.isFile()||info.size>100*1024*1024||!(ext==='.pdf'||extensions.has(ext)))throw Error('Arquivo inválido: '+name);
+  const kind=ext==='.pdf'?'schematic':'boardview',sha256=createHash('sha256').update(await readFile(path)).digest('hex');
+  const entry={path,name,kind,sha256};
+  let text='',warning='';
+  try{const records=await indexDocument(entry,{parseBoard,loadPdf});text=records.filter(x=>x.kind==='pdf-text').map(x=>x.text).join(' ').slice(0,2000000);}
+  catch(e){warning=e.message;}
+  entries.push({...entry,hints:identityHints({name,text}),warning});
+ }
+ const codes=[...new Set(entries.flatMap(e=>e.hints.codes.map(c=>c.code)))],revisions=[...new Set(entries.flatMap(e=>e.hints.revisions))];
+ return {entries,boardCode:codes.length===1?codes[0]:'',revision:revisions.length===1?revisions[0]:'',warning:codes.length>1||revisions.length>1?'Identificações conflitantes: revise antes de copiar.':''};
+}
+export async function executeBatch(plan,root){
+ const canonical=await realpath(root);
+ if(relative(root,canonical)!=='')throw Error('Destino alterado');
+ const manifest=join(plan.folder,'Identificacao.json');
+ // Existing manifest must never be overwritten.
+ const exists=async p=>{try{await stat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}};
+ for(const item of plan.proposed)if(await exists(item.destination))throw Error('Destino já existe: '+item.destination);
+ if(await exists(manifest))throw Error('Identificação já existe; importação complementar requer revisão');
+ const copied=[];
+ try{
+  for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
+  if(copied.length)await writeFile(manifest,JSON.stringify({...plan.identity,documents:plan.proposed.map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source}))},null,2),{flag:'wx'});
+ }catch(e){throw Error(e.message+'; cópias concluídas: '+copied.join(', '));}
+ return {folder:plan.folder,copied,duplicates:plan.duplicates};
+}
