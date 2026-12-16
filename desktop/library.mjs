@@ -45,7 +45,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const hashPut=db.prepare("INSERT INTO audit_hashes VALUES(?,?,?,?) ON CONFLICT(path,kind) DO UPDATE SET stamp=excluded.stamp,hash=excluded.hash");
   const auditCache={get:(path,kind,stamp)=>hashGet.get(path,kind,stamp)?.hash,put:(path,kind,stamp,hash)=>hashPut.run(path,kind,stamp,hash)};
   const listSources = () => getSources();
-  let scanTask;
+  let scanTask,auditTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
   const all = db.prepare('SELECT * FROM documents');
   const get = db.prepare('SELECT * FROM documents WHERE id = ?');
   const upsert = db.prepare('INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, indexed=excluded.indexed');
@@ -145,7 +145,17 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
   return {
     listSources, addSources, readDocument,
-    auditCollection: () => auditCollection(listSources(),auditCache),
+    auditCollection(){
+      if(auditTask)return auditTask;
+      auditPaused=false;auditProgress={phase:'inventory',processed:0};
+      auditTask=auditCollection(listSources(),auditCache,async phase=>{
+        while(auditPaused)await new Promise(resolve=>setTimeout(resolve,200));
+        auditProgress={phase,processed:auditProgress.processed+1};
+      }).finally(()=>{auditTask=null;auditPaused=false;auditProgress.phase='idle';});
+      return auditTask;
+    },
+    auditStatus:()=>({...auditProgress,paused:auditPaused}),
+    pauseAudit:paused=>{auditPaused=Boolean(paused)&&Boolean(auditTask);return auditPaused;},
     quarantineDuplicate: selection => quarantineDuplicate(selection,listSources()),
     restoreDuplicate: (root,id) => restoreDuplicate(root,id,listSources()),
     inspectBatch: paths => inspectBatch(paths, loadPdf),
