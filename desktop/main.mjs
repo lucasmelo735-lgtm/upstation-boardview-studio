@@ -130,6 +130,34 @@ else app.whenReady().then(() => {
     if (response !== 1) return null;
     return libraryCall('copyDocument', id, identity, item.root, item);
   });
+  let batch = null;
+  handle('inspectBatch', async () => {
+    batch = null;
+    const selection = await dialog.showOpenDialog(window, {
+      title: 'Importar documentos do mesmo equipamento',
+      properties: ['openFile','multiSelections'],
+      filters: [{name:'Material técnico',extensions:['pdf','cad','brd','pcb','bv','bvr','bdv','fz','tvw','cae']}],
+    });
+    if(selection.canceled)return null;
+    const inspected=await libraryCall('inspectBatch',selection.filePaths);
+    batch=inspected.entries;
+    return inspected;
+  });
+  handle('organizeBatch', async fields => {
+    if(!batch)throw Error('Selecione os documentos primeiro');
+    const entries=batch; batch=null;
+    const keys=['category','manufacturer','model','boardCode','revision','evidence'];
+    if(!keys.every(k=>typeof fields?.[k]==='string'&&fields[k].trim()&&fields[k].length<=500))throw Error('Identificação incompleta');
+    const identity=Object.fromEntries(keys.map(k=>[k,fields[k].trim()]));
+    identity.evidence=[identity.evidence];identity.status='confirmed';
+    const selection=await dialog.showOpenDialog(window,{title:'Raiz da biblioteca organizada',properties:['openDirectory','createDirectory']});
+    if(selection.canceled)return null;
+    const plan=await libraryCall('planBatch',entries,identity,selection.filePaths[0]);
+    const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Duplicado: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
+    const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar importação',message:plan.proposed.length+' novas cópias',detail,buttons:['Cancelar','Confirmar'],defaultId:0,cancelId:0});
+    if(answer.response!==1)return null;
+    return libraryCall('copyBatch',entries,identity,plan.root,plan);
+  });
   createWindow();
 });
 app.on('second-instance', () => { if (window?.isMinimized()) window.restore(); window?.focus(); });
