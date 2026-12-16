@@ -1,15 +1,33 @@
 # UPStation BoardView Studio
 
-Leitor de boardview web local, em português. Versão experimental 0.2.
+Aplicativo de bancada para boardviews, esquemas PDF e pesquisa no acervo local. Esta documentação é da branch `develop-v0.4`.
 
-## Uso
+## Windows
+
+Na execução concluída da branch `develop-v0.4`, baixe o artefato portátil na seção **Artifacts**, extraia o ZIP e abra o executável. O GitHub pode solicitar login para baixar artefatos. A compilação de desenvolvimento é distribuída sem assinatura de código.
+
+- [Execuções da compilação Windows](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/workflows/windows-v04.yml?query=branch%3Adevelop-v0.4)
+
+O aplicativo usa Electron, Chromium e PDF.js incluído no pacote. O executável portátil dispensa instalação e guarda o perfil de trabalho na máquina Windows em `%APPDATA%/upstation-boardview-studio`. O perfil contém configurações, biblioteca, sessões e anotações. Preserve essa pasta ao migrar ou limpar o perfil e exporte sessões importantes em JSON antes disso.
+
+## Biblioteca
+
+Em **Biblioteca**, escolha o tipo de fonte e adicione uma ou mais pastas. Use **Atualizar catálogo** na primeira leitura e após mudanças. Abra os PDFs diretamente na página encontrada ou os boardviews no leitor. A busca cobre metadados, componentes, NETs e texto extraído de PDFs. PDFs digitalizados sem camada de texto ficam disponíveis por nome, pois esta versão não inclui OCR.
+
+Códigos, modelos e revisões sugeridos no catálogo são pistas extraídas do nome do arquivo. Arquivos binários são candidatos a BIOS. Abra **Fontes e alterações** para consultar duplicatas exatas e o último resultado da varredura. Fontes indisponíveis mantêm os registros anteriores. O índice SQLite pode ser recriado; ele fica separado do perfil Chromium e dos arquivos originais.
+
+Para classificar um material, use **Organizar cópia**, informe a identificação comprovada e a evidência, selecione o destino e confira a proposta. A confirmação copia o conteúdo para fabricante/código/revisão e escreve a procedência em um JSON de identificação ao lado. Destinos existentes são recusados. Para a catalogação inicial de um acervo grande, use [CATALOGACAO_CODEX.md](CATALOGACAO_CODEX.md).
+
+## Uso na bancada
+
+Use o seletor de área de trabalho para alternar entre boardview, PDF ou os dois. O leitor PDF inclui abas, navegação por página, zoom, busca textual e marcadores com notas. Transfira o termo entre os leitores pelos controles de busca. Confira o ponto e a revisão antes de usar uma correspondência como referência de bancada.
 
 Abra o site do GitHub Pages, carregue um arquivo compatível e pesquise por NET, referência ou referência.pino. Para XZZPCB, a vista integral mantém o arranjo exportado; TOP/BOTTOM são inferidos somente quando as camadas externas 1 e 16 estão em regiões separadas. Nos demais formatos, as faces vêm do leitor do arquivo; TOP é a vista inicial quando disponível. Confira a orientação usando um componente conhecido antes de medir. Os números das camadas são IDs do arquivo, não uma afirmação da pilha física.
 
 - Zoom com scroll, mover arrastando, girar e espelhar pela barra.
 - Clique em pad/via para selecionar; clique em trilha para selecionar NET; a lista de pads permite localizar pontos alternativos.
-- Registre tipo, valor, unidade, condição e observação. A sessão fica no navegador, vinculada ao SHA-256 do arquivo.
-- Copie o contexto para ChatGPT ou exporte JSON. O modelo pode responder com um roteiro no formato abaixo. Importe o JSON para destacar os pontos solicitados.
+- Registre tipo, valor, unidade, condição e observação. A sessão fica no perfil local, vinculada ao SHA-256 do arquivo. O aplicativo restaura o último boardview decodificado sem chave e as abas PDF.
+- Copie o resumo para ChatGPT ou exporte a sessão completa em JSON. O resumo inclui as medições e limita os exemplos de pinos para reduzir o tamanho do texto. O modelo pode responder com um roteiro no formato abaixo. Importe o JSON para destacar os pontos solicitados.
 - Não há IA/API embutida nem envio de arquivos: tudo é processado localmente. A transferência ao ChatGPT é explícita pelo usuário. Não há servidor MCP nesta versão.
 
 ```json
@@ -38,14 +56,25 @@ Testes locais com exemplos públicos de BoardLoupe (não incluídos no repositó
 
 ## Desenvolvimento
 
-Sirva a pasta por HTTP local (ex.: `python -m http.server 8000`) ou HTTPS Pages. Não requer dependências externas. Canvas 2D, Web Worker para parsing, armazenamento local. Não abra diretamente via file://, pois o browser pode bloquear módulos/workers.
+Use Node.js 24 e execute:
 
 ```sh
-node tests/parser.test.mjs
-node tests/formats.test.mjs
-node tests/parser.test.mjs /caminho/privado/placa.pcb
+npm ci
+npm run prepare:pdf
+npm test
+npx playwright install chromium
+npm run test:ui
+npm start
+npm run build:win
 ```
 
-O teste opcional lê a placa apenas localmente. Veja THIRD_PARTY.md para créditos e licenças.
+O build Windows produz o executável portátil em `dist/`. A rotina de CI executa os testes de interface no Chromium e no Electron, inclusive no aplicativo Windows empacotado antes de disponibilizar o artefato. Os testes usam materiais sintéticos.
 
-Para um teste visual sem arquivo privado, adicione `?demo=1` ao endereço. A placa sintética contém um pad R1.1, uma via e duas trilhas; nenhuma medição real.
+Para validação com arquivos autorizados mantidos fora do repositório:
+
+```sh
+node tests/parser.test.mjs /caminho/privado/placa.pcb
+node tests/formats.test.mjs /caminho/local/de/exemplos-autorizados
+```
+
+A variante web pode ser servida por HTTP local depois de `npm run prepare:pdf`. Use `?demo=1` para abrir a placa sintética. A biblioteca de pastas requer o aplicativo desktop. Veja THIRD_PARTY.md para créditos e licenças.

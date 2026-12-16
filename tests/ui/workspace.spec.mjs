@@ -1,0 +1,81 @@
+import { test, expect } from '@playwright/test';
+import { _electron as electron } from 'playwright';
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import { syntheticBoard, syntheticPdf } from '../fixtures.mjs';
+
+const hash = createHash('sha256').update(syntheticBoard).digest('hex');
+const file = (name, buffer, mimeType = 'application/octet-stream') => ({ name, buffer, mimeType });
+const json = (name, data) => file(name, Buffer.from(JSON.stringify(data)), 'application/json');
+
+async function bench(page) {
+  await page.locator('#file').setInputFiles(file('synthetic.bdv', syntheticBoard));
+  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+  await page.locator('#search').fill('R1.1');
+  await page.locator('#results button').first().click();
+  await page.locator('#value').fill('3.3');
+  await page.locator('#save').click();
+  await expect(page.locator('#history')).toContainText('3.3 V');
+  await page.locator('input[accept=".json"]').last().setInputFiles(json('map.json', {
+    board: { sha256: hash }, components: { R1: 'Alias de bancada' },
+  }));
+  await page.locator('#search').fill('Alias de bancada');
+  await expect(page.locator('#results')).toContainText('R1');
+  await page.locator('#import').setInputFiles(json('route.json', {
+    board: { sha256: hash }, requests: [{ net: 'GND', instruction: 'Conferir referência', condition: 'Standby' }],
+  }));
+  await expect(page.locator('#requests')).toContainText('Conferir referência');
+  await page.getByLabel('Área de trabalho').selectOption('pdf');
+  await expect(page.locator('#viewport')).toBeHidden();
+  await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf', syntheticPdf(), 'application/pdf'));
+  await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
+  await expect.poll(() => page.locator('#pdf-canvas').evaluate(canvas => canvas.width)).toBeGreaterThan(100);
+  await page.locator('#pdf-query').fill('VCC');
+  await page.locator('#pdf-find').click();
+  await expect(page.locator('#pdf-results')).toContainText('R1 VCC GND');
+  await page.getByRole('button', { name: 'Buscar no boardview', exact: true }).click();
+  await expect(page.locator('#results')).toContainText('VCC');
+  await page.getByRole('button', { name: 'Marcadores / notas' }).click();
+  await page.getByRole('button', { name: 'Adicionar marcador / nota nesta página' }).click();
+  await page.locator('dialog input').fill('Nota sintética');
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(page.locator('#pdf-notes')).toContainText('Nota sintética');
+}
+
+async function recovered(page) {
+  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+  await expect(page.locator('#history')).toContainText('3.3 V');
+  await expect(page.locator('#requests')).toContainText('Conferir referência');
+  await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
+  await page.getByRole('button', { name: 'Marcadores / notas' }).click();
+  await expect(page.locator('#pdf-notes')).toContainText('Nota sintética');
+}
+
+test('Chromium offline workspace, measurements, aliases, routes, PDF search and recovery', async ({ page }) => {
+  await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:8127/') ? route.continue() : route.abort());
+  await page.goto('/');
+  await bench(page);
+  await page.reload();
+  await recovered(page);
+});
+
+test('desktop renderer, isolated bridge and persistence across restarts', async ({}, testInfo) => {
+  test.skip(process.env.UPSTATION_SKIP_ELECTRON === '1', 'O ambiente não permite iniciar Electron');
+  const profile = testInfo.outputPath('profile');
+  const executablePath = process.env.UPSTATION_TEST_EXECUTABLE;
+  const launch = () => electron.launch({
+    executablePath: executablePath ? resolve(executablePath) : undefined,
+    args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + profile],
+  });
+  let app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
+    expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
+    expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
+    await bench(page);
+    await app.close();
+    app = await launch();
+    await recovered(await app.firstWindow());
+  } finally { await app.close(); }
+});

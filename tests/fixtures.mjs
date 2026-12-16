@@ -1,0 +1,24 @@
+export const syntheticBoard = Buffer.from(
+  '<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart R1 (T)\r\n1 A 0.2 0.3 1 VCC 1\r\n2 B 0.3 0.3 1 GND 2\r\n',
+);
+
+export function syntheticPdf() {
+  const stream = 'BT /F1 20 Tf 25 110 Td (R1 VCC GND) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 250 160] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += 'xref\n0 6\n0000000000 65535 f \n';
+  for (const offset of offsets) pdf += String(offset).padStart(10, '0') + ' 00000 n \n';
+  return Buffer.from(pdf + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+}

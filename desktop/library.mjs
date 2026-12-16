@@ -1,0 +1,178 @@
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID, createHash } from 'node:crypto';
+import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative } from 'node:path';
+import { scanLibrary } from '../library/catalog.mjs';
+import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
+import { indexDocument } from '../library/index-content.mjs';
+import { parseBoard } from '../formats.js';
+
+const documentKinds = new Set(['schematic', 'boardview']);
+export const maxDocumentBytes = 100 * 1024 * 1024;
+const contains = (root, file) => {
+  const rel = relative(root, file);
+  return rel !== '' && !isAbsolute(rel) && !/^\.\.(?:[\\/]|$)/.test(rel);
+};
+
+function classify(entry) {
+  const boardCode = entry.name.match(/\b(?:EDM[-_ ]?\d{3}|HEG-CPU-\d{2}|HAC-CPU-\d{2}|LA-[A-Z0-9]{4,8}|820-\d{4,6})\b/i)?.[0];
+  const revision = entry.name.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
+  const model = entry.name.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
+  return { ...entry, boardCode, revision, model, identityStatus: 'unconfirmed' };
+}
+
+export function openLibrary(database, { loadPdf, getSources, saveSources }) {
+  const db = new DatabaseSync(database);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS documents (
+      id TEXT PRIMARY KEY, path TEXT UNIQUE, data TEXT NOT NULL, indexed INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS content (
+      document TEXT REFERENCES documents(id) ON DELETE CASCADE,
+      kind TEXT, page INTEGER, text TEXT
+    );
+    CREATE INDEX IF NOT EXISTS content_document ON content(document);
+  `);
+  const listSources = () => getSources();
+  let scanTask;
+  const all = db.prepare('SELECT * FROM documents');
+  const get = db.prepare('SELECT * FROM documents WHERE id = ?');
+  const upsert = db.prepare('INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, indexed=excluded.indexed');
+  const remove = db.prepare('DELETE FROM documents WHERE id = ?');
+  const clearContent = db.prepare('DELETE FROM content WHERE document = ?');
+  const insertContent = db.prepare('INSERT INTO content VALUES (?, ?, ?, ?)');
+
+  async function addSources(paths, type) {
+    if (!['personal', 'course', 'incoming'].includes(type)) throw Error('Tipo de fonte inválido');
+    const normalized = await Promise.all(paths.map(path => realpath(path)));
+    const roots = listSources();
+    for (const path of normalized) {
+      if (!roots.some(root => relative(root.path, path) === '')) roots.push({ id: randomUUID(), path, type });
+    }
+    await saveSources(roots);
+    return roots;
+  }
+
+  async function rebuild() {
+    const old = new Map(all.all().map(row => [row.path, row]));
+    const previous = [...old.values()].map(row => JSON.parse(row.data));
+    const report = await scanLibrary(listSources(), previous);
+    const counts = { added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
+    const updates = [];
+    for (const file of report.files) {
+      const entry = classify(file);
+      const prior = old.get(file.path);
+      const id = prior?.id ?? randomUUID();
+      let indexed = file.change === 'unchanged' && prior?.indexed ? 1 : 0;
+      let records;
+      if (!indexed && documentKinds.has(file.kind)) {
+        try {
+          if (file.size > maxDocumentBytes) throw Error('Arquivo acima de 100 MB');
+          records = await indexDocument(file, { parseBoard, loadPdf });
+          indexed = 1;
+        } catch (error) {
+          entry.indexError = error.message;
+          counts.indexErrors++;
+        }
+      }
+      if (file.change !== 'unchanged') counts[file.change]++;
+      updates.push({ id, entry, indexed, records });
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const file of report.removed) remove.run(old.get(file.path).id);
+      for (const file of report.unavailable) {
+        const row = old.get(file.path);
+        upsert.run(row.id, row.path, JSON.stringify(file), row.indexed);
+      }
+      for (const { id, entry, indexed, records } of updates) {
+        upsert.run(id, entry.path, JSON.stringify(entry), indexed);
+        if (records || !indexed) clearContent.run(id);
+        for (const record of records ?? []) insertContent.run(id, record.kind, record.page ?? null, record.text);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    return { ...counts, duplicateGroups: report.duplicates, changes: [...report.files.filter(file => file.change !== 'unchanged'), ...report.removed, ...report.unavailable].slice(0, 300) };
+  }
+
+  const searchRows = db.prepare(`
+    SELECT id, data, NULL AS page, NULL AS match, NULL AS kind
+    FROM documents
+    WHERE instr(lower(json_extract(data, '$.name') || ' ' || path || ' ' ||
+      coalesce(json_extract(data, '$.model'), '') || ' ' || coalesce(json_extract(data, '$.boardCode'), '') || ' ' ||
+      coalesce(json_extract(data, '$.revision'), '') || ' ' || json_extract(data, '$.kind')), ?) > 0
+    UNION ALL
+    SELECT d.id, d.data, c.page, substr(c.text, max(1, instr(lower(c.text), ?) - 36), 130), c.kind
+    FROM content c JOIN documents d ON c.document = d.id
+    WHERE json_extract(d.data, '$.change') <> 'unavailable' AND instr(lower(c.text), ?) > 0
+    LIMIT 200
+  `);
+  async function catalogEntry(id) {
+    const row = get.get(id);
+    if (!row) throw Error('Documento fora do catálogo');
+    const entry = JSON.parse(row.data);
+    if (entry.change === 'unavailable') throw Error('Documento indisponível para leitura');
+    const source = listSources().find(root => root.id === entry.source);
+    const canonical = await realpath(row.path);
+    if (!source || !contains(source.path, canonical) || relative(row.path, canonical) !== '') throw Error('Origem do documento alterada');
+    return entry;
+  }
+  async function readDocument(id, page) {
+    const entry = await catalogEntry(id);
+    if (!documentKinds.has(entry.kind)) throw Error('Formato não abre no visualizador');
+    const canonical = entry.path;
+    const info = await stat(canonical);
+    if (!info.isFile() || info.size > maxDocumentBytes) throw Error('Documento inválido ou acima de 100 MB');
+    const bytes = await readFile(canonical);
+    if (bytes.length > maxDocumentBytes || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Arquivo alterado. Atualize o catálogo.');
+    return { bytes: Uint8Array.from(bytes), name: entry.name, kind: entry.kind, page };
+  }
+  return {
+    listSources, addSources, readDocument,
+    async planCopy(id, identity, directory) {
+      const entry = await catalogEntry(id);
+      const root = await realpath(directory);
+      if (listSources().some(source => relative(source.path, root) === '' || contains(source.path, root))) {
+        throw Error('Selecione um destino fora das pastas de origem');
+      }
+      const { proposed, unclassified } = planOrganization([{ ...entry, identity }], root);
+      if (!proposed.length) throw Error(unclassified[0]?.error || 'Identificação sem evidência');
+      return { ...proposed[0], root };
+    },
+    async copyDocument(id, identity, root, approved) {
+      const item = await this.planCopy(id, identity, root);
+      if (item.source !== approved.source || item.destination !== approved.destination || item.sha256 !== approved.sha256) {
+        throw Error('O plano mudou. Confirme novamente.');
+      }
+      const entry = await catalogEntry(id);
+      await copyPlannedFile(item, root);
+      const { manufacturer, model, boardCode, revision, evidence } = identity;
+      const record = { manufacturer, model, boardCode, revision, evidence, sources: [{
+        sha256: item.sha256, kind: entry.kind, path: item.source,
+      }] };
+      try {
+        await writeFile(join(dirname(item.destination), 'board-' + randomUUID() + '.json'), JSON.stringify(record, null, 2), { flag: 'wx' });
+      } catch (error) {
+        throw Error('Cópia criada em ' + item.destination + '. Falha ao salvar identificação: ' + error.message);
+      }
+      return item.destination;
+    },
+    scan() {
+      scanTask ??= rebuild().finally(() => { scanTask = null; });
+      return scanTask;
+    },
+    search(query) {
+      const q = query.trim().slice(0, 240).toLowerCase();
+      const rows = q ? searchRows.all(q, q, q) : db.prepare("SELECT * FROM documents LIMIT 200").all();
+      return rows.map(row => ({
+        ...JSON.parse(row.data), id: row.id, page: row.page, match: row.match, matchKind: row.kind,
+      }));
+    },
+    close: () => db.close(),
+  };
+}

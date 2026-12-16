@@ -1,0 +1,32 @@
+name: BoardView Studio v0.4 Windows
+on:
+  push:
+    branches: [develop-v0.4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/develop-v0.4'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prepare:pdf
+      - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:ui
+      - run: npm run build:win
+      - run: npm run test:ui -- --grep "desktop"
+        env:
+          UPSTATION_TEST_EXECUTABLE: dist/win-unpacked/UPStation BoardView Studio.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UPStation-BoardView-Studio-v0.4-Windows-Portatil
+          path: dist/*-Portatil.exe
+          if-no-files-found: error

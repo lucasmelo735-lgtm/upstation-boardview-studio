@@ -10,3 +10,9 @@
 *.zip
 *-diagnostico.json
 private/
+
+node_modules/
+vendor/pdfjs/
+dist/
+test-results/
+*.sqlite*

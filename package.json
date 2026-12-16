@@ -1,13 +1,22 @@
 {
   "name": "upstation-boardview-studio",
-  "version": "0.4.0-dev",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "prepare:pdf": "node scripts/vendor-pdf.mjs",
-    "test": "node tests/parser.test.mjs && node --test tests/catalog.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "start": "electron .",
+    "build:win": "npm run prepare:pdf && electron-builder --win --x64 --publish never",
+    "test:ui": "playwright test"
   },
   "dependencies": {
     "pdfjs-dist": "4.10.38"
+  },
+  "main": "desktop/main.mjs",
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "electron": "40.10.6",
+    "electron-builder": "26.18.0"
   }
 }

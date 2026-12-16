@@ -1,0 +1,17 @@
+appId: br.com.upstationgames.boardviewstudio
+productName: UPStation BoardView Studio
+artifactName: UPStation-BoardView-Studio-${version}-Windows-${arch}.${ext}
+files:
+  - "*.html"
+  - "*.js"
+  - "*.css"
+  - desktop/**
+  - library/**
+  - schemas/**
+  - vendor/**
+  - LICENSE-*
+  - THIRD_PARTY.md
+win:
+  target: portable
+portable:
+  artifactName: UPStation-BoardView-Studio-${version}-Windows-${arch}-Portatil.exe
