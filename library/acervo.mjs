@@ -14,7 +14,7 @@ export async function partialHash(path,size){
   return hash.digest('hex');
  }finally{await handle.close();}
 }
-export async function auditCollection(sources,cache=null){
+export async function auditCollection(sources,cache=null,checkpoint=async()=>{}){
  async function cachedHash(file,kind,compute){
   const stamp=JSON.stringify([file.size,file.mtimeMs,file.ctimeMs,file.ino,file.dev]);
   const prior=cache?.get(file.path,kind,stamp);
@@ -27,6 +27,7 @@ export async function auditCollection(sources,cache=null){
  async function walk(dir,source){
   let entries;try{entries=await readdir(dir,{withFileTypes:true});}catch(e){errors.push({path:dir,error:e.message});return;}
   for(const entry of entries){
+   await checkpoint('inventory');
    const path=join(dir,entry.name);
    if(entry.isSymbolicLink()||entry.name==='.upstation-quarantine')continue;
    try{
@@ -47,12 +48,14 @@ export async function auditCollection(sources,cache=null){
   const partials=new Map(),hashes=new Map();
   for(const file of files){
    try{
+    await checkpoint('partial');
     const key=await cachedHash(file,'partial',()=>partialHash(file.path,file.size));
     const matches=partials.get(key)||[];matches.push(file);partials.set(key,matches);
    }catch(e){errors.push({path:file.path,error:e.message});}
   }
   for(const file of [...partials.values()].filter(g=>g.length>1).flat()){
    try{
+    await checkpoint('full');
     const sha256=await cachedHash(file,'full',()=>hashFile(file.path)),after=await stat(file.path);
     if(after.size!==file.size||after.mtimeMs!==file.mtimeMs)throw Error('Arquivo alterado durante leitura');
     const matches=hashes.get(sha256)||[];matches.push(file);hashes.set(sha256,matches);
