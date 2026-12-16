@@ -12,8 +12,18 @@ const view=document.createElement('select');
 view.setAttribute('aria-label','Área de trabalho');
 for(const [value,label] of [['board','Boardview'],['pdf','PDF'],['both','Boardview + PDF']])view.add(new Option(label,value));
 toggle.after(view);
+const panels=document.createElement('button');
+panels.textContent='Painéis da placa';
+view.after(panels);
+function showBoardPanels(show){
+ main.classList.toggle('board-panels-hidden',!show);
+ panels.setAttribute('aria-pressed',String(show));
+ localStorage.setItem('upstation-board-panels',String(show));
+}
+showBoardPanels(localStorage.getItem('upstation-board-panels')!=='false');
+panels.onclick=()=>showBoardPanels(main.classList.contains('board-panels-hidden'));
 function setMode(mode){
- view.value=mode;root.hidden=mode==='board';
+ view.value=mode;root.hidden=mode==='board';panels.hidden=mode==='pdf';
  main.classList.toggle('pdf-open',mode==='both');
  main.classList.toggle('pdf-only',mode==='pdf');
  localStorage.setItem('upstation-view',mode);
@@ -77,7 +87,7 @@ function page(n){if(active&&Number.isFinite(n)){active.page=Math.max(1,Math.min(
 $('pdf-prev').onclick=()=>page(active?.page-1);$('pdf-next').onclick=()=>page(active?.page+1);$('pdf-page').onchange=e=>page(Number(e.target.value));
 function zoom(f){if(active){active.scale=Math.max(.25,Math.min(4,active.scale*f));render();savePdfState();}}
 $('pdf-minus').onclick=()=>zoom(.8);$('pdf-plus').onclick=()=>zoom(1.25);
-let searchSeq=0;$('pdf-find').onclick=async()=>{const t=active,q=$('pdf-query').value.trim().toLowerCase(),seq=++searchSeq,box=$('pdf-results');box.replaceChildren();if(!t||!q)return;try{let hits=0;for(let i=1;i<=t.doc.numPages;i++){if(seq!==searchSeq||active!==t)return;const p=await t.doc.getPage(i),text=await p.getTextContent();const joined=text.items.map(x=>x.str||'').join(' ');const at=joined.toLowerCase().indexOf(q);if(at>=0){hits++;const b=document.createElement('button');b.textContent='Pág. '+i+' · '+joined.slice(Math.max(0,at-35),at+q.length+45);b.onclick=()=>page(i);const locate=document.createElement('button');locate.textContent='Buscar no boardview';locate.onclick=()=>{if(view.value==='pdf')setMode('both');const input=$('search');input.value=q;input.dispatchEvent(new Event('input'));};box.append(b,locate);}status('Busca '+i+'/'+t.doc.numPages+' · '+hits+' páginas');}}catch(e){status(e.message);}};
+let searchSeq=0;$('pdf-find').onclick=async()=>{const t=active,q=$('pdf-query').value.trim().toLowerCase(),seq=++searchSeq,box=$('pdf-results');box.replaceChildren();if(!t||!q)return;try{let hits=0;for(let i=1;i<=t.doc.numPages;i++){if(seq!==searchSeq||active!==t)return;const p=await t.doc.getPage(i),text=await p.getTextContent();const joined=text.items.map(x=>x.str||'').join(' ');const at=joined.toLowerCase().indexOf(q);if(at>=0){hits++;const b=document.createElement('button');b.textContent='Pág. '+i+' · '+joined.slice(Math.max(0,at-35),at+q.length+45);b.onclick=()=>page(i);const locate=document.createElement('button');locate.textContent='Buscar no boardview';locate.onclick=()=>{if(view.value==='pdf')setMode('both');showBoardPanels(true);const input=$('search');input.value=q;input.dispatchEvent(new Event('input'));};box.append(b,locate);}status('Busca '+i+'/'+t.doc.numPages+' · '+hits+' páginas');}}catch(e){status(e.message);}};
 $('pdf-query').onkeydown=e=>{if(e.key==='Enter')$('pdf-find').click();};
 
 const fromBoard=document.createElement('button');fromBoard.textContent='Buscar seleção do boardview';fromBoard.onclick=()=>{const q=boardSearchTerm();if(q){$('pdf-query').value=q;$('pdf-find').click();}else status('Digite uma referência ou NET na busca do boardview.');};$('pdf-find').after(fromBoard);

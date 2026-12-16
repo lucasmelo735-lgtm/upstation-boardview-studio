@@ -54,7 +54,13 @@ async function recovered(page) {
 
 test('Chromium offline workspace, measurements, aliases, routes, PDF search and recovery', async ({ page }) => {
   await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:8127/') ? route.continue() : route.abort());
+  await page.setViewportSize({ width: 1000, height: 768 });
   await page.goto('/');
+  await page.getByLabel('Área de trabalho').selectOption('both');
+  await expect(page.locator('#search')).toBeVisible();
+  await page.getByRole('button', { name: 'Painéis da placa' }).click();
+  await expect(page.locator('#search')).toBeHidden();
+  await page.getByRole('button', { name: 'Painéis da placa' }).click();
   await bench(page);
   await page.reload();
   await recovered(page);
