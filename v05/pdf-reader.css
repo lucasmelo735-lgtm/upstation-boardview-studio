@@ -1,0 +1,23 @@
+#pdf-panel[hidden]{display:none!important}main.pdf-open{grid-template-columns:minmax(150px,.55fr) minmax(240px,1fr) minmax(210px,.7fr) minmax(300px,1.4fr)}#pdf-panel{min-width:0;min-height:0;display:flex;flex-direction:column;background:#111d24;border-left:1px solid #40515b;overflow:hidden}.pdf-tools,#pdf-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:6px;align-items:center}.pdf-tools input[type=number]{width:55px}.pdf-tools input[type=file]{max-width:160px}.pdf-tools input#pdf-query{min-width:90px;flex:1}#pdf-scroll{overflow:auto;flex:1;min-height:0;background:#374047}#pdf-canvas{display:block;margin:8px auto;background:white}#pdf-results{max-height:130px;overflow:auto}#pdf-results button{display:block;text-align:left;width:100%}#pdf-status{padding:4px 8px;font-size:12px}#pdf-tabs .active{border-color:#43dbab}
+main.pdf-only{grid-template-columns:minmax(0,1fr)}
+main.pdf-only>*:not(#pdf-panel){display:none}
+#pdf-notes:not([hidden]){max-height:140px;overflow:auto;padding:6px}
+dialog{color:#e4edf0;background:#15232c;border:1px solid #526674;border-radius:8px;padding:16px}
+dialog form,dialog label{display:grid;gap:8px}
+dialog form{min-width:min(340px,70vw)}
+dialog::backdrop{background:#0009}
+
+main.board-panels-hidden{grid-template-columns:minmax(0,1fr)}
+main.pdf-open.board-panels-hidden{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+main.board-panels-hidden>.left,main.board-panels-hidden>.right{display:none}
+@media (max-width:1100px){
+ main.pdf-open{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(145px,31%)}
+ main.pdf-open>.workspace{grid-area:1/1}
+ main.pdf-open>#pdf-panel{grid-area:1/2}
+ main.pdf-open>.left{grid-area:2/1}
+ main.pdf-open>.right{grid-area:2/2}
+ main.pdf-open.board-panels-hidden{grid-template-rows:minmax(0,1fr)}
+}
+
+
+#pdf-sheet{position:relative;margin:8px auto}#pdf-sheet #pdf-canvas{margin:0}#pdf-links{position:absolute;inset:0;pointer-events:none}.pdf-reference-link{position:absolute;padding:0;min-width:0;min-height:0;border:1px solid transparent;background:transparent;pointer-events:auto;transform-origin:left bottom;border-radius:0}.pdf-reference-link:hover,.pdf-reference-link:focus-visible{background:#43dbab35;border-color:#217e60;outline:1px solid #217e60}
