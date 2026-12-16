@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "prepare:pdf": "node scripts/vendor-pdf.mjs",
-    "test": "node tests/parser.test.mjs"
+    "test": "node tests/parser.test.mjs && node --test tests/catalog.test.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "4.10.38"
