@@ -1,0 +1,28 @@
+name: BoardView Studio v0.5 validation
+on:
+  push:
+    branches: [develop-v0.5]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prepare:pdf
+      - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:ui
+      - run: npm run build:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoardView-v05-development
+          path: dist/*-Portatil.exe
+          if-no-files-found: error
