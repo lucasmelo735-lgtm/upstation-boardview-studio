@@ -46,3 +46,21 @@ jobs:
         run: |
           gh release view v0.4-preview >/dev/null 2>&1 || gh release create v0.4-preview --target "$GITHUB_SHA" --prerelease --title "BoardView Studio v0.4 Preview" --notes "Tested Windows portable and web bundle. Preview build."
           gh release upload v0.4-preview dist/*-Portatil.exe UPStation-Web-v0.4.zip --clobber
+      - name: Deploy preview to main Pages subdirectory
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          git worktree add --detach ../pages-main origin/main
+          mkdir -p ../pages-main/v04
+          cp -r web-preview/. ../pages-main/v04/
+          cat > ../pages-main/v04/download.html <<'EOF'
+          <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BoardView Studio v0.4</title><style>body{background:#101820;color:#eee;font:18px system-ui;max-width:720px;margin:70px auto;padding:24px}a{display:block;color:#7dd3fc;padding:20px;border:1px solid #456;margin:16px 0;border-radius:8px}</style><h1>UPStation BoardView Studio v0.4</h1><p>Versão de testes</p><a href="./index.html">Abrir versão web</a><a href="https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.4-preview">Baixar versão Windows portátil</a></html>
+          EOF
+          cd ../pages-main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add v04
+          git diff --cached --quiet || git commit -m "Publish tested v0.4 preview"
+          git push origin HEAD:main
