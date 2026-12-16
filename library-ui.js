@@ -8,7 +8,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <p data-role="status" role="status"></p>
 <div><select data-role="type" aria-label="Tipo de fonte"><option value="personal">Pessoal</option>
 <option value="course">Curso</option><option value="incoming">Entrada</option></select>
-<button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="scan">Atualizar catálogo</button>
+<button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button>
 <div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Fontes e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div data-role="results"></div>`;
@@ -169,3 +169,17 @@ window.addEventListener('upstation-import-ready',e=>{
  try{void importBatch(JSON.parse(e.detail));}catch(error){status(error.message);}
 });
 window.addEventListener('upstation-import-error',e=>status(String(e.detail)));
+
+action('audit').disabled=!api?.auditCollection;
+action('audit').onclick=async()=>{
+ const button=action('audit');button.disabled=true;
+ try{
+  status('Verificando duplicados no acervo. Nenhum arquivo será alterado.');
+  const report=await api.auditCollection();
+  const dialog=document.createElement('dialog');
+  dialog.append(line(report.scanned+' arquivos · '+report.groups.length+' grupos · '+(report.recoverableBytes/1e9).toFixed(2)+' GB potencialmente recuperáveis · '+report.errors.length+' erros'));
+  const results=document.createElement('div');results.style.maxHeight='55vh';results.style.overflow='auto';
+  for(const group of report.groups){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=group.files.length+' cópias · '+group.files[0].path;details.append(summary,...group.files.map(f=>line(f.source+' · '+f.path)));results.append(details);}
+  dialog.append(results);const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();status('Varredura concluída. Nenhum arquivo alterado.');
+ }catch(error){status(error.message);}finally{button.disabled=false;}
+};
