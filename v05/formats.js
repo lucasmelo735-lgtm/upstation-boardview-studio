@@ -19,14 +19,18 @@ function adapt(m){
  const parts=Array.from({length:m.parts.count},(_,i)=>({ref:m.parts.name[i],x:coord(m.parts.x[i]),y:coord(m.parts.y[i]),side:sideName(m.parts.side[i]),pins:[]}));
  const pins=Array.from({length:m.pins.count},(_,i)=>{
    const p=m.pins,owner=parts[p.part[i]],w=coord(p.w[i]),h=coord(p.h[i]);
-   const pin={id:'p'+i,ref:owner?.ref||'TESTPOINT',pin:p.number[i]||p.name[i]||String(i+1),x:coord(p.x[i]),y:coord(p.y[i]),w:w||5,h:h||w||5,shape:p.shape[i]===1||p.shape[i]===0?1:2,angle:Number.isFinite(p.rot[i])?p.rot[i]:0,net:net(p.net[i]),side:sideName(p.side[i]),testpoint:!owner,padSizeKnown:p.w[i]>0&&p.h[i]>0};owner?.pins.push(pin);return pin;
+   const pin={id:'p'+i,ref:owner?.ref||'TESTPOINT',pin:p.number[i]||p.name[i]||String(i+1),pinNumberKnown:Boolean(p.number[i]||p.name[i]),x:coord(p.x[i]),y:coord(p.y[i]),w:w||5,h:h||w||5,shape:p.shape[i]===1||p.shape[i]===0?1:2,angle:Number.isFinite(p.rot[i])?p.rot[i]:0,net:net(p.net[i]),side:sideName(p.side[i]),testpoint:!owner,padSizeKnown:p.w[i]>0&&p.h[i]>0};owner?.pins.push(pin);return pin;
  });
  const layersRaw=[...m.layers];for(const l of new Set(m.traces.layer))if(!layersRaw.some(x=>x.id===l))layersRaw.push({id:l,name:'Camada '+l,kind:'other'});
  const layerById=new Map(layersRaw.map((l,i)=>[l.id,i+1])),layerNames=Object.fromEntries(layersRaw.map((l,i)=>[i+1,l.name])),layerSides=Object.fromEntries(layersRaw.map((l,i)=>[i+1,l.kind==='top'?'TOP':l.kind==='bottom'?'BOTTOM':'AMBOS']));
  const traces=Array.from({length:m.traces.count},(_,i)=>{let j=i*4,t=m.traces;return {layer:layerById.get(t.layer[i]),x:coord(t.segs[j]),y:coord(t.segs[j+1]),x2:coord(t.segs[j+2]),y2:coord(t.segs[j+3]),width:coord(t.width[i]),net:net(t.net[i])};});
  const vias=Array.from({length:m.vias.count},(_,i)=>({id:'v'+i,x:coord(m.vias.x[i]),y:coord(m.vias.y[i]),w:coord(m.vias.d[i])||5,drill:null,from:null,to:null,net:net(m.vias.net[i]),side:'indefinido'}));
  const segs=(a,side)=>{let r=[];for(let j=0;j<a.length;j+=4)r.push({x:coord(a[j]),y:coord(a[j+1]),x2:coord(a[j+2]),y2:coord(a[j+3]),side});return r;};
- const outline=segs(m.outline.segs,'AMBOS'),silk=[];for(let i=0;i<parts.length;i++)silk.push(...segs(m.parts.bodySegs.subarray(m.parts.bodyStart[i]*4,m.parts.bodyStart[i+1]*4),parts[i].side));
+ const outline=segs(m.outline.segs,'AMBOS'),silk=[];
+ for(let i=0;i<parts.length;i++){
+  const p=parts[i];p.bodySegments=segs(m.parts.bodySegs.subarray(m.parts.bodyStart[i]*4,m.parts.bodyStart[i+1]*4),p.side);
+  if(m.parts.bboxFromFile[i]){const j=i*4,b=m.parts.bbox;p.bodyBounds={minX:coord(b[j]),minY:coord(b[j+1]),maxX:coord(b[j+2]),maxY:coord(b[j+3])};}
+ }
  const bounds=Object.fromEntries(Object.entries(m.bounds).map(([k,v])=>[k,coord(v)]));
  if(!pins.length&&!vias.length&&!traces.length)throw Error('Arquivo sem pads, vias ou trilhas legíveis.');
  const warnings=[m.source.formatName+' · '+(traces.length?'Trilhas físicas disponíveis':'Sem trilhas físicas extraídas (apenas dados disponíveis no arquivo)')+(known?'':' · unidades nativas desconhecidas')];
@@ -47,3 +51,4 @@ export function parseBoard(bytes,name='',keyText=''){
  }
  throw Error('Formato ou variante não reconhecida'+(errors.length?' — '+errors.slice(0,3).join(' | '):'. Envie um exemplo para análise.'));
 }
+
