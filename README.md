@@ -87,3 +87,9 @@ A variante web pode ser servida por HTTP local depois de `npm run prepare:pdf`. 
 - Quarentena separada e restaurável, sem exclusão definitiva. Os arquivos originais de fontes protegidas não são alterados.
 - Web: visualizador e diagnóstico local; organização de pastas e SQLite requerem o desktop.
 - Build e publicação de preview v0.5 somente após testes, inclusive do executável empacotado.
+
+### v0.5.1 — Navegação
+- Zoom com âncora no cursor e escalas relativas ao enquadramento, independentemente das unidades da placa.
+- Arraste com qualquer botão do mouse; clique esquerdo para selecionar. Clique direito não altera a seleção.
+- Face alinhada, rotação e espelhamento preservam centro e magnificação. F ajusta; R gira; M espelha; 0/1/2 alternam faces; +/− aumentam/reduzem o zoom (com foco na placa).
+- Índice espacial reduz geometria desenhada e pesquisada quando ampliada. As referências não são inventadas; as seleções e registros permanecem vinculados ao SHA-256.

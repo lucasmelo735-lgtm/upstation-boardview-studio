@@ -43,15 +43,15 @@ jobs:
           cp THIRD_PARTY.md LICENSE-* web-preview/
           printf '%s\n' "$GITHUB_SHA" > web-preview/build.txt
           cd web-preview
-          7z a ../UPStation-Web-v0.5.zip .
+          7z a ../UPStation-Web-v0.5.1.zip .
       - name: Publish tested prerelease
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.5-preview >/dev/null 2>&1 || gh release create v0.5-preview --target "$GITHUB_SHA" --prerelease --title "BoardView Studio v0.5 Preview" --notes "Preview: web and Windows portable, tested before publication."
+          gh release view v0.5.1-preview >/dev/null 2>&1 || gh release create v0.5.1-preview --target "$GITHUB_SHA" --prerelease --title "BoardView Studio v0.5.1 Preview" --notes "Preview: web and Windows portable, tested before publication."
           for attempt in 1 2 3; do
-            if gh release upload v0.5-preview dist/*-Portatil.exe UPStation-Web-v0.5.zip --clobber; then exit 0; fi
+            if gh release upload v0.5.1-preview dist/*-Portatil.exe UPStation-Web-v0.5.1.zip --clobber; then exit 0; fi
             sleep 15
           done
           exit 1
@@ -63,11 +63,11 @@ jobs:
           mkdir -p ../pages-main/v05
           cp -r web-preview/. ../pages-main/v05/
           cat > ../pages-main/v05/download.html <<'HTML'
-          <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>UPStation BoardView Studio v0.5</title><style>body{background:#101820;color:#eee;font:18px system-ui;max-width:720px;margin:70px auto;padding:24px}a{display:block;color:#7dd3fc;padding:20px;border:1px solid #456;margin:16px 0;border-radius:8px}small{color:#a5b8c4}</style><h1>UPStation BoardView Studio v0.5</h1><p>Versão de testes. Processamento local.</p><a href="./index.html">Abrir versão web</a><a href="https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5-preview/UPStation-BoardView-Studio-0.5.0-Windows-x64-Portatil.exe">Baixar Windows portátil (64 bits)</a><small>O catálogo de pastas e a quarentena estão disponíveis no desktop.</small></html>
+          <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>UPStation BoardView Studio v0.5.1</title><style>body{background:#101820;color:#eee;font:18px system-ui;max-width:720px;margin:70px auto;padding:24px}a{display:block;color:#7dd3fc;padding:20px;border:1px solid #456;margin:16px 0;border-radius:8px}small{color:#a5b8c4}</style><h1>UPStation BoardView Studio v0.5.1</h1><p>Versão de testes. Processamento local.</p><a href="./index.html">Abrir versão web</a><a href="https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.1-preview/UPStation-BoardView-Studio-0.5.1-Windows-x64-Portatil.exe">Baixar Windows portátil (64 bits)</a><small>O catálogo de pastas e a quarentena estão disponíveis no desktop.</small></html>
           HTML
           cd ../pages-main
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add v05
-          git diff --cached --quiet || git commit -m "Publish tested v0.5 preview"
+          git diff --cached --quiet || git commit -m "Publish tested v0.5.1 navigation preview"
           git push origin HEAD:main

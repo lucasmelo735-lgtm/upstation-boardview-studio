@@ -116,3 +116,52 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   } finally { await app.close(); }
 });
 
+
+test('board navigation anchors zoom, preserves camera on orientation and separates dragging from selection',async({page})=>{
+  const {parseBoard}=await import('../../formats.js');
+  const {worldToScreen,screenToWorld}=await import('../../navigation.js');
+  await page.setViewportSize({width:1280,height:820});
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(file('navigation-test.bdv',syntheticBoard));
+  await expect(page.locator('#filename')).toHaveText('navigation-test.bdv');
+  const c=page.locator('#board'),getView=()=>page.evaluate(hash=>JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}').view,hash);
+  const bounds=await c.boundingBox();const W=bounds.width,H=bounds.height;
+  await expect.poll(async()=>Boolean(await getView())).toBe(true);
+  const first=await getView(),cursor={x:W*.65,y:H*.4};
+  const target=screenToWorld(cursor.x,cursor.y,{...first,W,H});
+  await page.mouse.move(bounds.x+cursor.x,bounds.y+cursor.y);
+  await page.mouse.wheel(0,-120);
+  await expect.poll(async()=>(await getView()).zoom).toBeGreaterThan(first.zoom);
+  const magnified=await getView(),anchored=worldToScreen(target,{...magnified,W,H});
+  expect(Math.abs(anchored.x-cursor.x)).toBeLessThan(.5);
+  expect(Math.abs(anchored.y-cursor.y)).toBeLessThan(.5);
+  await page.locator('#rotate').click();
+  await expect.poll(async()=>(await getView()).angle).toBe(90);
+  const rotated=await getView();
+  expect(rotated.zoom).toBeCloseTo(magnified.zoom,8);expect(rotated.cx).toBeCloseTo(magnified.cx,8);expect(rotated.cy).toBeCloseTo(magnified.cy,8);
+  await page.locator('[data-side="BOTTOM"]').click();
+  await expect.poll(async()=>(await getView()).side).toBe('BOTTOM');
+  const bottom=await getView();
+  expect(bottom.cx).toBeCloseTo(rotated.cx,8);expect(bottom.cy).toBeCloseTo(rotated.cy,8);expect(bottom.zoom).toBeCloseTo(rotated.zoom,8);
+  await page.locator('[data-side="TOP"]').click();
+  await c.focus();
+  await page.keyboard.press('f');
+  await expect(page.locator('#zoom-level')).toHaveText('100%');
+  await page.mouse.move(bounds.x+W*.5,bounds.y+H*.5);
+  await page.mouse.down({button:'right'});
+  await page.mouse.move(bounds.x+W*.5+50,bounds.y+H*.5+40,{steps:8});
+  await page.mouse.up({button:'right'});
+  await expect(page.locator('#save')).toBeDisabled();
+  await expect.poll(async()=>{const v=await getView();return Math.hypot(v.cx-bottom.cx,v.cy-bottom.cy);}).toBeGreaterThan(0);
+  await c.focus();await page.keyboard.press('f');
+  await expect.poll(async()=>{const v=await getView();return v.cx;}).toBeCloseTo(first.cx,5);
+  const v=await getView(),board=parseBoard(syntheticBoard,'navigation-test.bdv');
+  const pad=board.pins[0],p=worldToScreen(pad,{...v,W,H});
+  await page.mouse.click(bounds.x+p.x,bounds.y+p.y);
+  await expect(page.locator('#selection')).toContainText('pino 1');
+  await expect(page.locator('#save')).toBeEnabled();
+  // Even if right-click is exactly over a valid pad, it must never change selection.
+  const before=await page.locator('#selection').innerText();
+  await page.mouse.click(bounds.x+p.x+5,bounds.y+p.y+5,{button:'right'});
+  await expect(page.locator('#selection')).toHaveText(before);
+});
