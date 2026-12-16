@@ -8,7 +8,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <p data-role="status" role="status"></p>
 <div><select data-role="type" aria-label="Tipo de fonte"><option value="personal">Pessoal</option>
 <option value="course">Curso</option><option value="incoming">Entrada</option></select>
-<button data-action="folder">Adicionar pastas</button><button data-action="scan">Atualizar catálogo</button>
+<button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="scan">Atualizar catálogo</button>
 <input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Fontes e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div data-role="results"></div>`;
@@ -136,3 +136,30 @@ action('scan').onclick = async () => {
 action('folder').disabled = action('scan').disabled = !api;
 let timer;
 get('query').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
+
+action('import').disabled=!api?.inspectBatch;
+action('import').onclick=async()=>{
+ const button=action('import');button.disabled=true;
+ try{
+  status('Analisando documentos…');
+  const batch=await api.inspectBatch();if(!batch){status('Importação cancelada');return;}
+  const dialog=document.createElement('dialog'),form=document.createElement('form');
+  form.append(line('Confirme a identificação de todos os documentos do mesmo equipamento.'));
+  for(const entry of batch.entries)form.append(line(entry.name+(entry.warning?' · '+entry.warning:'')));
+  if(batch.warning)form.append(line(batch.warning));
+  const category=document.createElement('select');category.name='category';
+  for(const value of ['Notebooks','Consoles','Outros'])category.add(new Option(value,value));
+  form.append(category);
+  for(const [name,label,value] of [['manufacturer','Fabricante',''],['model','Modelo',''],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação','']]){
+   const field=document.createElement('label'),input=document.createElement('input');
+   input.name=name;input.value=value||'';input.required=true;input.maxLength=500;field.append(label,input);form.append(field);
+  }
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
+  const submit=document.createElement('button');submit.textContent='Revisar destino';form.append(cancel,submit);
+  form.onsubmit=async e=>{e.preventDefault();const fields=Object.fromEntries(new FormData(form));dialog.close();button.disabled=true;
+   try{const result=await api.organizeBatch(fields);status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados · '+result.folder:'Importação cancelada');}
+   catch(error){status(error.message);}finally{button.disabled=false;}
+  };
+  dialog.append(form);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ }catch(error){status(error.message);}finally{button.disabled=false;}
+};
