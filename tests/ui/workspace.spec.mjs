@@ -17,7 +17,7 @@ async function bench(page) {
   await page.locator('#value').fill('3.3');
   await page.locator('#save').click();
   await expect(page.locator('#history')).toContainText('3.3 V');
-  await page.locator('input[accept=".json"]').last().setInputFiles(json('map.json', {
+  await page.locator('#mapping-input').setInputFiles(json('map.json', {
     board: { sha256: hash }, components: { R1: 'Alias de bancada' },
   }));
   await page.locator('#search').fill('Alias de bancada');
@@ -34,6 +34,7 @@ async function bench(page) {
   await page.locator('#pdf-query').fill('VCC');
   await page.locator('#pdf-find').click();
   await expect(page.locator('#pdf-results')).toContainText('R1 VCC GND');
+  await expect(page.getByRole('button',{name:'Localizar texto correspondente: R1',exact:true})).toBeVisible();
   await page.getByRole('button', { name: 'Buscar no boardview', exact: true }).click();
   await expect(page.locator('#results')).toContainText('VCC');
   await page.getByRole('button', { name: 'Marcadores / notas' }).click();
@@ -96,9 +97,22 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('Pág. 1');
     await page.locator('#library-panel [data-role="results"] > div').filter({ hasText: 'Pág. 1' }).getByRole('button', { name: 'Abrir', exact: true }).click();
     await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
+    await writeFile(join(sources,'Identificacao.json'),JSON.stringify({
+      status:'confirmed',category:'Notebooks',manufacturer:'Example',model:'Synthetic',boardCode:'EDM-044',revision:'1',evidence:['synthetic'],
+      documents:[{name:'EDM-044-synthetic.bdv',kind:'boardview',sha256:hash},{name:'synthetic.pdf',kind:'schematic',sha256:createHash('sha256').update(syntheticPdf()).digest('hex')}]
+    }));
+    await writeFile(join(sources,'Sequencia_Start.json'),JSON.stringify({version:1,kind:'start-sequence',title:'Start sintético',board:{sha256:hash},entries:[{instruction:'Conferir GND',net:'GND',status:'documented',evidence:['fixture']}]}));
+    await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+    await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
+    await expect(page.locator('#library-panel [data-role="changes"]')).toContainText('2 novos');
+    await page.locator('#library-panel input').fill('EDM-044-synthetic.bdv');
+    await page.locator('#library-panel [data-role="results"] > div').filter({hasText:'EDM-044-synthetic.bdv'}).getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+    await expect(page.locator('#filename')).toHaveText('EDM-044-synthetic.bdv');
+    await expect(page.getByText('Start sintético',{exact:true})).toBeVisible();
     await bench(page);
     await app.close();
     app = await launch();
     await recovered(await app.firstWindow());
   } finally { await app.close(); }
 });
+

@@ -3,13 +3,16 @@ const patterns = [
   /\bLA[-_ ]?\d{4}[A-Z]\b/gi,
   /\bDA0[A-Z0-9]{5,12}\b/gi,
   /\bNM[-_ ]?[A-Z]\d{3,4}\b/gi,
+  /\b(?:HEG|HAC|HDH)[-_ ]?CPU[-_ ]?\d{2}\b/gi,
   /\bEDM[-_ ]?\d{3}\b/gi,
   /\b820[-_ ]?\d{4,5}[A-Z]?\b/gi
 ];
 export function identityHints({name='',text='' }={}) {
   const sources=[['filename',name.replace(/_/g,' ')],['document',text]];
-  const codes=new Map(), revisions=new Set();
+  const codes=new Map(), revisions=new Set(), manufacturers=new Set(), models=new Set();
   for(const [source,value] of sources){
+    for(const m of value.matchAll(/\b(Dell|Lenovo|HP|Asus|Acer|Samsung|Apple|Nintendo|Sony|Microsoft|Avell)\b/gi))manufacturers.add(m[1].toUpperCase());
+    for(const m of value.matchAll(/\b(?:Switch(?:[ -](?:OLED|Lite))?|PS[2345](?:[ -](?:SLIM|FAT|PRO))?|Xbox[ -](?:360|One|Series)(?:[ -][SX])?|(?:NP|XPS|Inspiron|Latitude|ThinkPad|IdeaPad)[ -]?[A-Z0-9-]{3,15})\b/gi))models.add(m[0].toUpperCase());
     for(const pattern of patterns) for(const match of value.matchAll(pattern)){
       const code=match[0].toUpperCase().replace(/[-_ ]/g,'');
       if(!codes.has(code))codes.set(code,new Set());
@@ -17,7 +20,7 @@ export function identityHints({name='',text='' }={}) {
     }
     for(const m of value.matchAll(/\brev(?:ision)?[. _:-]*([0-9]+(?:\.[0-9]+)?[A-Z]?)/gi))revisions.add(m[1].toUpperCase());
   }
-  return {codes:[...codes].map(([code,evidence])=>({code,evidence:[...evidence]})),revisions:[...revisions]};
+  return {codes:[...codes].map(([code,evidence])=>({code,evidence:[...evidence]})),revisions:[...revisions],manufacturers:[...manufacturers],models:[...models]};
 }
 export function proposeAssociation(pdf,board){
   const a=identityHints(pdf),b=identityHints(board);
@@ -29,3 +32,4 @@ export function proposeAssociation(pdf,board){
     revision:!conflict?(a.revisions[0]||b.revisions[0]||null):null,
     evidence:{pdf:a,board:b},requiresConfirmation:true};
 }
+

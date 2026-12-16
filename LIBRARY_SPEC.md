@@ -10,3 +10,10 @@ Course updates: compare successful scans, report added/modified/removed files, p
 Organization: produce a dry-run proposal before copying files. Never overwrite existing originals. Keep source provenance.
 PDF text and boardview component/NET indexes are derived data. Do not infer electrical equivalence from matching text alone.
 Technical knowledge is authored externally, not inferred by the reader. Board-specific Sequencia_Start.json, Medicoes_Referencia.json and Historico_Reparos.json are portable records. Shared IC diagnostics and architecture templates require explicit board-specific mapping before highlighting any NET. Each step must preserve evidence and distinguish inferred, documented, repair-observed and known-good validated information. Never treat a defective-board observation as a reference value. Missing or mismatched board hashes must prevent automatic geometry mapping.
+
+
+## V0.5
+- Atualização incremental reaproveita SHA-256 somente com tamanho, mtime, ctime, dispositivo e inode iguais; a revalidação completa é explícita. A reconciliação periódica é de metadados (30 minutos). Abrir documento e agir sobre duplicatas sempre verifica o conteúdo novamente.
+- Identidade continua exigindo confirmação humana. Duplicatas exatas em outras fontes são sinalizadas, sem impedir uma cópia organizada; duplicatas na pasta de destino não são recopiadas.
+- Abrir equipamento lê somente documentos registrados em Identificacao.json e complementos imutáveis do mesmo diretório, por nome e SHA-256. Múltiplas placas ou esquemas requerem seleção; registros técnicos com hash incorreto são ignorados com aviso. JSONs locais reconhecidos: Sequencia_Start, Medicoes_Referencia, Historico_Reparos, Mapeamento, Diagnostico_CI (sufixos opcionais). Conflitos com registros locais existentes não são sobrescritos.
+- Quarentena reversível, por operação confirmada, somente de cópias independentes em fontes pessoais. Arquivos JSON, pastas com JSON técnico, fontes de curso/entrada e hardlinks não são movidos. Registro é criado antes da renomeação. A restauração nunca sobrescreve. Quarentena não libera espaço em disco; não há exclusão definitiva automática.

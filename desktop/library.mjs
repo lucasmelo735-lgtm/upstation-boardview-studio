@@ -1,4 +1,4 @@
-import {quarantineDuplicate,restoreDuplicate} from '../library/quarantine.mjs';
+import {quarantineDuplicate,restoreDuplicate,listQuarantine} from '../library/quarantine.mjs';
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
@@ -10,6 +10,7 @@ import { indexDocument } from '../library/index-content.mjs';
 import { reconcileDuplicates } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
+import { readEquipment } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -45,7 +46,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const hashPut=db.prepare("INSERT INTO audit_hashes VALUES(?,?,?,?) ON CONFLICT(path,kind) DO UPDATE SET stamp=excluded.stamp,hash=excluded.hash");
   const auditCache={get:(path,kind,stamp)=>hashGet.get(path,kind,stamp)?.hash,put:(path,kind,stamp,hash)=>hashPut.run(path,kind,stamp,hash)};
   const listSources = () => getSources();
-  let scanTask,auditTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
+  let scanTask,auditTask,mutationTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
   const all = db.prepare('SELECT * FROM documents');
   const get = db.prepare('SELECT * FROM documents WHERE id = ?');
   const upsert = db.prepare('INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, indexed=excluded.indexed');
@@ -64,14 +65,15 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     return roots;
   }
 
-  async function rebuild() {
+  async function rebuild(force=false) {
     const old = new Map(all.all().map(row => [row.path, row]));
     const previous = [...old.values()].map(row => JSON.parse(row.data));
-    const report = await scanLibrary(listSources(), previous);
-    const counts = { added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
+    const report = await scanLibrary(listSources(), previous,{force});
+    const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     const updates = [];
     for (const file of report.files) {
       const entry = classify(file);
+      delete entry.indexError;
       const prior = old.get(file.path);
       const id = prior?.id ?? randomUUID();
       let indexed = file.change === 'unchanged' && prior?.indexed ? 1 : 0;
@@ -144,14 +146,16 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     return { bytes: Uint8Array.from(bytes), name: entry.name, kind: entry.kind, page };
   }
   const monitor=setInterval(()=>{
-    if(scanTask||auditTask||!listSources().length)return;
+    if(scanTask||auditTask||mutationTask||!listSources().length)return;
     scanTask=rebuild().catch(error=>{console.error('Catalog monitor:',error.message);}).finally(()=>{scanTask=null;});
-  },300000);
+  },1800000);
   monitor.unref();
   return {
     listSources, addSources, readDocument,
+    async readEquipment(id){return readEquipment(await catalogEntry(id));},
     auditCollection(){
       if(auditTask)return auditTask;
+      if(scanTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
       auditPaused=false;auditProgress={phase:'inventory',processed:0};
       auditTask=auditCollection(listSources(),auditCache,async phase=>{
         while(auditPaused)await new Promise(resolve=>setTimeout(resolve,200));
@@ -161,22 +165,35 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     },
     auditStatus:()=>({...auditProgress,paused:auditPaused}),
     pauseAudit:paused=>{auditPaused=Boolean(paused)&&Boolean(auditTask);return auditPaused;},
-    quarantineDuplicate: selection => quarantineDuplicate(selection,listSources()),
-    restoreDuplicate: (root,id) => restoreDuplicate(root,id,listSources()),
+    listQuarantine: () => listQuarantine(listSources()),
+    async quarantineDuplicate(selection){
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      mutationTask=quarantineDuplicate(selection,listSources());
+      try{return await mutationTask;}finally{mutationTask=null;}
+    },
+    async restoreDuplicate(root,id){
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      mutationTask=restoreDuplicate(root,id,listSources());
+      try{return await mutationTask;}finally{mutationTask=null;}
+    },
     inspectBatch: paths => inspectBatch(paths, loadPdf),
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
       const plan = planBatchImport(entries, identity, root);
       if(listSources().some(source => source.type !== 'personal' && (source.path===root || contains(source.path,root) || contains(root,source.path))))throw Error('Destino sobrepõe uma fonte protegida');
       const candidates = [...new Set(entries.map(e=>e.sha256))].flatMap(hash=>byHash.all(hash).map(row=>JSON.parse(row.data)));
-      return {...await reconcileDuplicates(plan,candidates,root),root};
+      return {...await reconcileDuplicates(plan,candidates,root,listSources()),root};
     },
     async copyBatch(entries, identity, root, approved) {
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      const operation=(async()=>{
       const plan = await this.planBatch(entries,identity,root);
       if(JSON.stringify(plan)!==JSON.stringify(approved))throw Error('Plano alterado; confirme novamente');
-      if(!plan.proposed.length)return {folder:plan.folder,copied:[],duplicates:plan.duplicates,existingDuplicates:plan.existingDuplicates};
       const result=await executeBatch(plan,root);
-      return {...result,existingDuplicates:plan.existingDuplicates};
+      await addSources([root],'personal');
+      return {...result,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
+      })();
+      mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
     },
     async planCopy(id, identity, directory) {
       const entry = await catalogEntry(id);
@@ -206,8 +223,9 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       return item.destination;
     },
-    scan() {
-      scanTask ??= rebuild().finally(() => { scanTask = null; });
+    scan(force=false) {
+      if(auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      scanTask ??= rebuild(force===true).finally(() => { scanTask = null; });
       return scanTask;
     },
     search(query) {
@@ -220,3 +238,4 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     close: () => {clearInterval(monitor);db.close();},
   };
 }
+

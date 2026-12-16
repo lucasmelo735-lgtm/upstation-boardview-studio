@@ -3,17 +3,19 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   readRecord: (hash, type) => ipcRenderer.invoke('library:readRecord', hash, type),
   writeRecord: (hash, type, value) => ipcRenderer.invoke('library:writeRecord', hash, type, value),
   inspectBatch: () => ipcRenderer.invoke('library:inspectBatch'),
-  organizeBatch: fields => ipcRenderer.invoke('library:organizeBatch', fields),
+  organizeBatch: (fields,id) => ipcRenderer.invoke('library:organizeBatch', fields,id),
   quarantineDuplicate: (hash,path,keep) => ipcRenderer.invoke('library:quarantineDuplicate',hash,path,keep),
-  restoreDuplicate: () => ipcRenderer.invoke('library:restoreDuplicate'),
+  listQuarantine: () => ipcRenderer.invoke('library:listQuarantine'),
+  restoreDuplicate: (root,id) => ipcRenderer.invoke('library:restoreDuplicate',root,id),
   auditStatus:()=>ipcRenderer.invoke('library:auditStatus'),
   pauseAudit:paused=>ipcRenderer.invoke('library:pauseAudit',paused),
   auditCollection: () => ipcRenderer.invoke('library:auditCollection'),
   listSources: () => ipcRenderer.invoke('library:list'),
   addSource: type => ipcRenderer.invoke('library:folders', type),
-  scan: () => ipcRenderer.invoke('library:scan'),
+  scan: force => ipcRenderer.invoke('library:scan',force===true),
   search: query => ipcRenderer.invoke('library:search', query),
   organize: (id, fields) => ipcRenderer.invoke('library:organize', id, fields),
+  openEquipment: id => ipcRenderer.invoke('library:equipment',id),
   openDocument: (id, page = null) => ipcRenderer.invoke('library:open', id, page),
 });
 
@@ -29,3 +31,4 @@ window.addEventListener('drop', async e => {
   window.dispatchEvent(new CustomEvent('upstation-import-ready',{detail:JSON.stringify(result)}));
  } catch(error) { window.dispatchEvent(new CustomEvent('upstation-import-error',{detail:error.message})); }
 },true);
+

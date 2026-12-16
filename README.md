@@ -78,3 +78,12 @@ node tests/formats.test.mjs /caminho/local/de/exemplos-autorizados
 ```
 
 A variante web pode ser servida por HTTP local depois de `npm run prepare:pdf`. Use `?demo=1` para abrir a placa sintética. A biblioteca de pastas requer o aplicativo desktop. Veja THIRD_PARTY.md para créditos e licenças.
+
+
+### v0.5 preview
+- Desktop: importar por seleção ou arraste, confirmar identificação, copiar para a estrutura Categoria/Fabricante/Modelo/Placa/Revisão e detectar cópias por SHA-256.
+- Atualização incremental do índice; revalidação completa opcional. Auditoria local com pausa/retomada durante a sessão.
+- Abrir equipamento: manifesto confirmado, boardview/esquema verificados e conhecimento técnico compatível com o hash da placa.
+- Quarentena separada e restaurável, sem exclusão definitiva. Os arquivos originais de fontes protegidas não são alterados.
+- Web: visualizador e diagnóstico local; organização de pastas e SQLite requerem o desktop.
+- Build e publicação de preview v0.5 somente após testes, inclusive do executável empacotado.

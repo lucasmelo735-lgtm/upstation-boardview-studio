@@ -1,4 +1,4 @@
-import { openFile } from './app.js';
+import { openFile,importEquipmentRecords } from './app.js';
 import { openPdf } from './pdf-reader.js';
 
 const panel = document.createElement('section');
@@ -8,7 +8,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <p data-role="status" role="status"></p>
 <div><select data-role="type" aria-label="Tipo de fonte"><option value="personal">Pessoal</option>
 <option value="course">Curso</option><option value="incoming">Entrada</option></select>
-<button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button>
+<button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
 <div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Fontes e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div data-role="results"></div>`;
@@ -97,11 +97,33 @@ async function search() {
               const doc = await api.openDocument(row.id, row.page ?? null);
               const file = new File([doc.bytes], doc.name);
               if (doc.kind === 'schematic') await openPdf(file, doc.page);
-              else openFile(file);
+              else if(!await openFile(file))throw Error('Não foi possível abrir a placa');
               panel.hidden = true;
             } catch (error) { status(error.message); }
           };
           item.append(open);
+          if(api.openEquipment){
+           const equipment=document.createElement('button');
+           equipment.textContent='Abrir equipamento';
+           equipment.onclick=async()=>{
+            equipment.disabled=true;
+            try{
+             const workspace=await api.openEquipment(row.id);
+             if(!workspace)throw Error('Sem identificação confirmada para este documento. Use Abrir.');
+             const warnings=[...workspace.warnings];
+             if(workspace.board){
+              const hash=await openFile(new File([workspace.board.bytes],workspace.board.name));
+              if(hash!==workspace.board.sha256)throw Error('Não foi possível abrir a placa confirmada');
+              const imported=importEquipmentRecords(hash,workspace.records);
+              warnings.push(...imported.warnings);
+             }
+             if(workspace.pdf)await openPdf(new File([workspace.pdf.bytes],workspace.pdf.name),row.kind==='schematic'?row.page:null);
+             panel.hidden=true;
+             if(warnings.length)alert(warnings.join('\n'));
+            }catch(error){status(error.message);}finally{equipment.disabled=false;}
+           };
+           item.append(equipment);
+          }
         }
         const copy = document.createElement('button');
         copy.textContent = 'Organizar cópia';
@@ -119,21 +141,23 @@ action('folder').onclick = async () => {
   try { await api.addSource(get('type').value); await refresh(); }
   catch (error) { status(error.message); }
 };
-action('scan').onclick = async () => {
+async function scan(force=false) {
   try {
-    action('scan').disabled = true;
+    action('scan').disabled = action('rehash').disabled = true;
     status('Atualizando catálogo local…');
-    const report = await api.scan();
+    const report = await api.scan(force);
     get('changes').replaceChildren(
-      line(`${report.added} novos · ${report.modified} alterados · ${report.removed} removidos · ${report.unavailable} indisponíveis · ${report.indexErrors} erros de indexação · ${report.errors} erros de leitura`),
+      line(`${report.reused} hashes reaproveitados · ${report.hashed} calculados · ${report.added} novos · ${report.modified} alterados · ${report.removed} removidos · ${report.unavailable} indisponíveis · ${report.indexErrors} erros de indexação · ${report.errors} erros de leitura`),
       ...report.changes.map(file => line(file.change + ' · ' + file.path)),
       ...report.duplicateGroups.slice(0, 100).map(group => line('Duplicado · ' + group.paths.join(' · '))),
     );
     await refresh();
   } catch (error) { status(error.message); }
-  finally { action('scan').disabled = false; }
+  finally { action('scan').disabled = action('rehash').disabled = false; }
 };
-action('folder').disabled = action('scan').disabled = !api;
+action('scan').onclick=()=>scan();
+action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};
+action('folder').disabled = action('scan').disabled = action('rehash').disabled = !api;
 let timer;
 get('query').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
 
@@ -150,14 +174,14 @@ async function importBatch(inspected=null){
   const category=document.createElement('select');category.name='category';
   for(const value of ['Notebooks','Consoles','Outros'])category.add(new Option(value,value));
   form.append(category);
-  for(const [name,label,value] of [['manufacturer','Fabricante',''],['model','Modelo',''],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação','']]){
+  for(const [name,label,value] of [['manufacturer','Fabricante',batch.manufacturer],['model','Modelo',batch.model],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação','']]){
    const field=document.createElement('label'),input=document.createElement('input');
    input.name=name;input.value=value||'';input.required=true;input.maxLength=500;field.append(label,input);form.append(field);
   }
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';form.append(cancel,submit);
   form.onsubmit=async e=>{e.preventDefault();const fields=Object.fromEntries(new FormData(form));dialog.close();button.disabled=true;
-   try{const result=await api.organizeBatch(fields);status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados · '+result.folder:'Importação cancelada');}
+   try{const result=await api.organizeBatch(fields,batch.batchId);status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder:'Importação cancelada');}
    catch(error){status(error.message);}finally{button.disabled=false;}
   };
   dialog.append(form);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
@@ -180,18 +204,35 @@ action('audit').onclick=async()=>{
   status('Verificando duplicados no acervo. Nenhum arquivo será alterado.');
   const report=await api.auditCollection();
   const dialog=document.createElement('dialog');
-  dialog.append(line(report.scanned+' arquivos · '+report.groups.length+' grupos · '+(report.recoverableBytes/1e9).toFixed(2)+' GB potencialmente recuperáveis · '+report.errors.length+' erros'));
+  dialog.append(line(report.scanned+' arquivos · '+report.groups.length+' grupos · '+(report.recoverableBytes/1e9).toFixed(2)+' GB de duplicatas pessoais potencialmente recuperáveis (estimativa lógica) · '+report.errors.length+' erros'));
   const results=document.createElement('div');results.style.maxHeight='55vh';results.style.overflow='auto';
   for(const group of report.groups){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=group.files.length+' cópias · '+group.files[0].path;details.append(summary,...group.files.map(f=>line(f.source+' · '+f.path)));const keep=document.createElement('select');keep.setAttribute('aria-label','Cópia a preservar');
  for(const f of group.files)keep.add(new Option(f.path,f.path));
  details.append(line('Preservar:'),keep);
  for(const f of group.files.filter(f=>f.source==='personal')){
  const move=document.createElement('button');move.textContent='Quarentena: '+f.path;
- move.disabled=true;move.title='Bloqueado até validação de segurança';
- move.onclick=async()=>{try{if(f.path===keep.value)throw Error('Escolha outra cópia para preservar');const result=await api.quarantineDuplicate(group.sha256,f.path,keep.value);if(result){dialog.close();status('Arquivo em quarentena. Atualize a análise.');}}catch(e){status(e.message);}};
+ move.disabled=f.nlink!==1;move.title='Apenas cópias independentes de fontes pessoais; pastas técnicas são protegidas';
+ move.onclick=async()=>{try{if(f.path===keep.value)throw Error('Escolha outra cópia para preservar');const result=await api.quarantineDuplicate(group.sha256,f.path,keep.value);if(result){dialog.close();status('Arquivo preservado na quarentena. Nenhum espaço foi liberado. Atualize a análise.');}}catch(e){status(e.message);}};
  details.append(move);
  }
  results.append(details);}
-  dialog.append(results);const restore=document.createElement('button');restore.textContent='Restaurar da quarentena';restore.disabled=true;restore.title='Bloqueado até validação de segurança';restore.onclick=async()=>{try{const path=await api.restoreDuplicate();if(path){dialog.close();status('Restaurado: '+path);}}catch(e){status(e.message);}};dialog.append(restore);const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();status('Varredura concluída. Nenhum arquivo alterado.');
+  dialog.append(results);const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();status('Varredura concluída. Nenhum arquivo alterado.');
  }catch(error){status(error.message);}finally{button.disabled=false;clearInterval(progress);pause.remove();}
+};
+
+action('quarantine').disabled=!api?.listQuarantine;
+action('quarantine').onclick=async()=>{
+ try{
+  const records=await api.listQuarantine(),dialog=document.createElement('dialog');
+  dialog.append(line('Quarentena reversível. Não libera espaço em disco.'));
+  if(!records.length)dialog.append(line('Nenhum arquivo em quarentena.'));
+  for(const record of records){
+   const row=document.createElement('div'),restore=document.createElement('button');
+   row.append(line(record.path),line('Preservado: '+record.keep));
+   restore.textContent='Restaurar';
+   restore.onclick=async()=>{restore.disabled=true;try{const path=await api.restoreDuplicate(record.root,record.id);if(path){row.remove();status('Restaurado: '+path);}}catch(e){alert(e.message);}finally{restore.disabled=false;}};
+   row.append(restore);dialog.append(row);
+  }
+  const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ }catch(e){status(e.message);}
 };

@@ -1,5 +1,5 @@
 import {readdir,stat,realpath,open} from 'node:fs/promises';
-import {join,relative} from 'node:path';
+import {join,relative,isAbsolute,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {hashFile} from './duplicates.mjs';
 export async function partialHash(path,size){
@@ -29,19 +29,19 @@ export async function auditCollection(sources,cache=null,checkpoint=async()=>{})
   for(const entry of entries){
    await checkpoint('inventory');
    const path=join(dir,entry.name);
-   if(entry.isSymbolicLink()||entry.name==='.upstation-quarantine')continue;
+   if(entry.isSymbolicLink()||entry.name.toLowerCase()==='.upstation-quarantine')continue;
    try{
     if(relative(path,await realpath(path))!=='')continue;
     if(entry.isDirectory()){await walk(path,source);continue;}
-    if(!entry.isFile()||seen.has(path))continue;
+    if(!entry.isFile()||seen.has(path)||/\.json$/i.test(entry.name))continue;
     seen.add(path);const info=await stat(path);
     if(!info.size)continue;
     const files=sizes.get(info.size)||[];
-    files.push({path,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,ino:info.ino,dev:info.dev,source:source.type});sizes.set(info.size,files);
+    files.push({path,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,ino:info.ino,dev:info.dev,nlink:info.nlink,source:sources.some(s=>{const r=relative(resolve(s.path),path);return s.type!=='personal'&&r&&!isAbsolute(r)&&!/^\.\.(?:[\\/]|$)/.test(r);})?'protected':source.type});sizes.set(info.size,files);
    }catch(e){errors.push({path,error:e.message});}
   }
  }
- for(const source of sources)await walk(await realpath(source.path).catch(()=>source.path),source);
+ for(const source of sources){const root=resolve(source.path);try{if(relative(root,await realpath(root))!=='')throw Error('Fonte redirecionada');await walk(root,source);}catch(e){errors.push({path:root,error:e.message});}}
  let recoverableBytes=0;
  for(const files of sizes.values()){
   if(files.length<2)continue;
@@ -62,9 +62,11 @@ export async function auditCollection(sources,cache=null,checkpoint=async()=>{})
    }catch(e){errors.push({path:file.path,error:e.message});}
   }
   for(const [sha256,matches] of hashes)if(matches.length>1){
-   const bytes=matches[0].size*(matches.length-1);recoverableBytes+=bytes;
+   const independent=matches.filter(f=>f.nlink===1);
+   const bytes=matches[0].size*Math.max(0,independent.filter(f=>f.source==='personal').length-(independent.some(f=>f.source!=='personal')?0:1));recoverableBytes+=bytes;
    groups.push({sha256,files:matches,recoverableBytes:bytes});
   }
  }
  return {scanned:seen.size,groups,recoverableBytes,errors};
 }
+

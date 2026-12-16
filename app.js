@@ -105,7 +105,44 @@ function compactContext(data){
 export function boardSearchTerm(){return selected?.ref?(selected.ref+'.'+selected.pin):net!==null?netName(net):part||$('search').value.trim();}
 $('copy').onclick=async()=>{try{let data=exportData();await navigator.clipboard.writeText('Analise o diagnóstico abaixo. Sugira testes usando apenas referências/pinos confirmados nos dados; se faltar informação, solicite a NET ou componente. Para criar um roteiro, retorne JSON com board.sha256 e requests [{net, instruction}] ou [{pointId, instruction}]. Não suponha tensões esperadas sem evidência.\n'+JSON.stringify(compactContext(data)));status('Copiado! Cole na conversa do ChatGPT.');}catch(e){status('Não foi possível copiar; use Exportar JSON.');}};
 $('import').onchange=async e=>{try{if(!board)throw Error('Abra a placa primeiro');const activeFingerprint=fingerprint;const d=JSON.parse(await e.target.files[0].text());if(fingerprint!==activeFingerprint)throw Error('A placa mudou durante a importação');if(d.board?.sha256!==fingerprint)throw Error('Roteiro não corresponde ao arquivo aberto (SHA-256).');let next=[];for(const r of d.requests||[]){next.push(normalizeRequest(r));}if(Array.isArray(d.measurements)){for(const m of d.measurements){let p=locate(m.pointId);if(!p||m.netId!==p.net||String(m.ref)!==String(p.ref||'VIA')||String(m.pin)!==String(p.pin||p.id))throw Error('Medição não corresponde ao pad original.');}const merged=new Map(measures.map(m=>[m.id,m]));for(const m of d.measurements){if(typeof m.id!=='string'||!m.id)throw Error('ID de medição inválido');if(!merged.has(m.id))merged.set(m.id,m);}measures=[...merged.values()];}if(Array.isArray(d.requests))requests=next;if(typeof d.symptom==='string')$('symptom').value=d.symptom;persist();history();schedule();status('Roteiro / sessão importado');}catch(err){status(err.message);}finally{e.target.value='';}};
-export async function openFile(f,key=''){if(!f)return;if(f.size>100*1024*1024){status('Limite: 100 MB');return;}persist();let seq=++loadSeq;worker?.terminate();$('loading').hidden=false;status('Lendo '+f.name);try{const bytes=await f.arrayBuffer(),hash=await crypto.subtle.digest('SHA-256',bytes);if(seq!==loadSeq)return;const fp=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');worker=new Worker('worker.js',{type:'module'});worker.onmessage=async e=>{if(seq!==loadSeq)return;worker.terminate();$('loading').hidden=true;if(e.data.error){status(e.data.error);if(e.data.code==='key-required'){const k=await askText('Arquivo criptografado. Se possuir uma chave RC6 autorizada (44 palavras hexadecimais), informe-a aqui. A chave não será salva.');if(k&&seq===loadSeq)openFile(f,k);}return;}try{await recoverRecords(fp);}catch(error){console.warn(error.message);}if(seq!==loadSeq)return;board=e.data.board;name=f.name;fingerprint=fp;loadAliases();renderKnowledge();if(!key&&!new URLSearchParams(location.search).has('demo'))cacheBoard(f).catch(()=>status('Não foi possível salvar o arquivo para recuperação automática.'));selected=null;net=null;part=null;angle=0;mirror=1;side='all';enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}');measures=m.measures||[];requests=m.requests||[];$('symptom').value=m.symptom||'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all');try{const v=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=v.angle||0;mirror=v.mirror===-1?-1:1;enabled=new Set((v.enabled||board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');};worker.onerror=()=>{if(seq!==loadSeq)return;$('loading').hidden=true;status('Falha ao carregar decodificador local');worker.terminate();};worker.postMessage({bytes,name:f.name,key},[bytes]);}catch(err){if(seq===loadSeq){$('loading').hidden=true;status(err.message);}}}
+let cancelDecode=null;
+export async function openFile(f,key=''){
+ if(!f)return null;
+ if(f.size>100*1024*1024){status('Limite: 100 MB');return null;}
+ persist();
+ const seq=++loadSeq;
+ cancelDecode?.();worker?.terminate();
+ $('loading').hidden=false;status('Lendo '+f.name);
+ try{
+  const bytes=await f.arrayBuffer(),hash=await crypto.subtle.digest('SHA-256',bytes);
+  if(seq!==loadSeq)return null;
+  const fp=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+  const decoder=worker=new Worker('worker.js',{type:'module'});
+  const decoded=await new Promise(resolve=>{
+   cancelDecode=()=>resolve(null);
+   decoder.onmessage=e=>resolve(e.data);
+   decoder.onerror=()=>resolve({error:'Falha ao carregar decodificador local'});
+   decoder.postMessage({bytes,name:f.name,key},[bytes]);
+  }).finally(()=>decoder.terminate());
+  if(seq!==loadSeq)return null;
+  cancelDecode=null;$('loading').hidden=true;
+  if(!decoded)return null;
+  if(decoded.error){
+   status(decoded.error);
+   if(decoded.code==='key-required'){
+    const k=await askText('Arquivo criptografado. Se possuir uma chave RC6 autorizada (44 palavras hexadecimais), informe-a aqui. A chave não será salva.');
+    if(k&&seq===loadSeq)return openFile(f,k);
+   }
+   return null;
+  }
+  try{await recoverRecords(fp);}catch(error){console.warn(error.message);}
+  if(seq!==loadSeq)return null;
+  board=decoded.board;name=f.name;fingerprint=fp;loadAliases();renderKnowledge();if(!key&&!new URLSearchParams(location.search).has('demo'))cacheBoard(f).catch(()=>status('Não foi possível salvar o arquivo para recuperação automática.'));selected=null;net=null;part=null;angle=0;mirror=1;side='all';enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}');measures=m.measures||[];requests=m.requests||[];$('symptom').value=m.symptom||'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all');try{const v=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=v.angle||0;mirror=v.mirror===-1?-1:1;enabled=new Set((v.enabled||board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
+ window.dispatchEvent(new Event('upstation-board-ready'));
+ return fp;
+ }catch(err){if(seq===loadSeq){$('loading').hidden=true;status(err.message);}return null;}
+}
+
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value='';};vp.ondragover=e=>e.preventDefault();vp.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0]);};
 resize();
 
@@ -124,7 +161,15 @@ function aliasFor(kind,key){return Object.hasOwn(aliases[kind]||{},key)?aliases[
 const mappingInput=el('input');mappingInput.type='file';mappingInput.accept='.json';mappingInput.hidden=true;
 const mappingButton=btn('Importar nomes / referências',()=>mappingInput.click());
 $('import').parentElement.after(mappingButton,mappingInput);
-mappingInput.onchange=async()=>{try{if(!board)throw Error('Abra uma placa primeiro');const activeFingerprint=fingerprint;const d=JSON.parse(await mappingInput.files[0].text());if(fingerprint!==activeFingerprint)throw Error('A placa mudou durante a importação');if(d.board?.sha256!==fingerprint)throw Error('Mapeamento de outra placa');const next={components:Object.create(null),nets:Object.create(null)};for(const kind of ['components','nets']){if(d[kind]!==undefined&&(!d[kind]||typeof d[kind]!=='object'||Array.isArray(d[kind])))throw Error('Mapa inválido: '+kind);for(const [k,v] of Object.entries(d[kind]||{})){if(typeof v!=='string'||!v.trim()||v.length>200)throw Error('Nome inválido: '+k);if(!(kind==='components'?board.parts.some(p=>p.ref===k):[...board.nets.values()].includes(k)))throw Error('Referência original inexistente: '+k);next[kind][k]=v.trim();}}localStorage.setItem('upstation-alias:'+fingerprint,JSON.stringify(next));aliases=next;backupRecord('mapping',next);renderSelection();$('search').oninput();schedule();status('Mapeamento local importado');}catch(e){status(e.message);}finally{mappingInput.value='';}};
+function importMapping(d,automatic=false){
+ if(!board)throw Error('Abra uma placa primeiro');
+ if(d.board?.sha256!==fingerprint)throw Error('Mapeamento de outra placa');const next={components:Object.create(null),nets:Object.create(null)};for(const kind of ['components','nets']){if(d[kind]!==undefined&&(!d[kind]||typeof d[kind]!=='object'||Array.isArray(d[kind])))throw Error('Mapa inválido: '+kind);for(const [k,v] of Object.entries(d[kind]||{})){if(typeof v!=='string'||!v.trim()||v.length>200)throw Error('Nome inválido: '+k);if(!(kind==='components'?board.parts.some(p=>p.ref===k):[...board.nets.values()].includes(k)))throw Error('Referência original inexistente: '+k);next[kind][k]=v.trim();}}const storageKey='upstation-alias:'+fingerprint;
+ if(automatic&&localStorage.getItem(storageKey)){const previous=JSON.parse(localStorage.getItem(storageKey));for(const kind of ['components','nets'])for(const [k,v] of Object.entries(previous[kind]||{})){if(Object.hasOwn(next[kind],k)&&next[kind][k]!==v)throw Error('Mapeamento local diferente; preserve a edição existente');next[kind][k]=v;}}
+ localStorage.setItem(storageKey,JSON.stringify(next));aliases=next;backupRecord('mapping',next);renderSelection();$('search').oninput();schedule();
+}
+mappingInput.id='mapping-input';
+mappingInput.onchange=async()=>{try{const hash=fingerprint;const d=JSON.parse(await mappingInput.files[0].text());if(hash!==fingerprint)throw Error('A placa mudou durante a importação');importMapping(d);status('Mapeamento local importado');}catch(e){status(e.message);}finally{mappingInput.value='';}};
+
 if(!new URLSearchParams(location.search).has('demo'))restoreBoard().catch(()=>status('Não foi possível recuperar o último arquivo local.'));
 
 const knowledgeInput=el('input');knowledgeInput.type='file';knowledgeInput.accept='.json';knowledgeInput.hidden=true;
@@ -133,8 +178,10 @@ $('import').parentElement.after(knowledgeButton,knowledgeInput,knowledgePanel);
 function validateKnowledge(d){
  if(!board||d?.version!==1||!['start-sequence','reference-measurements','repair-history','ic-diagnostic'].includes(d.kind)||typeof d.title!=='string'||!Array.isArray(d.entries)||d.entries.length>2000)throw Error('Arquivo técnico inválido');
  if(d.board?.sha256!==fingerprint)throw Error('Conhecimento sem vínculo confirmado com esta placa');
+ if(d.kind==='ic-diagnostic'&&(typeof d.component!=='string'||!d.component.trim()))throw Error('CI não informado');
  for(const e of d.entries){
  if(typeof e.instruction!=='string'||!e.instruction.trim()||!['inferred','documented','repair-observed','validated'].includes(e.status)||!Array.isArray(e.evidence)||!e.evidence.length||!e.evidence.every(v=>typeof v==='string'&&v.trim()))throw Error('Etapa técnica inválida');
+ if(e.reference!==undefined&&(typeof e.reference!=='string'||!(board.parts.some(p=>p.ref===e.reference)||board.pins.some(p=>p.ref+'.'+p.pin===e.reference))))throw Error('Referência não confirmada: '+e.reference);
  if(e.net!==undefined&&(typeof e.net!=='string'||[...board.nets.values()].filter(n=>n===e.net).length!==1))throw Error('NET não confirmada: '+e.net);
  }
  return d;
@@ -151,4 +198,33 @@ function renderKnowledge(){
  details.append(row);}
  knowledgePanel.append(details);}
 }
-knowledgeInput.onchange=async()=>{try{const hash=fingerprint;const d=JSON.parse(await knowledgeInput.files[0].text());if(hash!==fingerprint)throw Error('Placa alterada');validateKnowledge(d);const key='upstation-knowledge:'+hash;const docs=JSON.parse(localStorage.getItem(key)||'[]');localStorage.setItem(key,JSON.stringify([...docs.filter(v=>v.kind!==d.kind||v.title!==d.title),d]));renderKnowledge();status('Conhecimento técnico importado');}catch(e){status(e.message);}finally{knowledgeInput.value='';}};
+function importKnowledge(d,automatic=false){
+ validateKnowledge(d);
+ const key='upstation-knowledge:'+fingerprint,docs=JSON.parse(localStorage.getItem(key)||'[]');
+ const prior=docs.find(v=>v.kind===d.kind&&v.title===d.title);
+ if(automatic&&prior&&JSON.stringify(prior)!==JSON.stringify(d))throw Error('Registro local diferente; preserve a edição existente');
+ localStorage.setItem(key,JSON.stringify([...docs.filter(v=>v.kind!==d.kind||v.title!==d.title),d]));
+ renderKnowledge();
+}
+knowledgeInput.id='knowledge-input';
+knowledgeInput.onchange=async()=>{try{const hash=fingerprint;const d=JSON.parse(await knowledgeInput.files[0].text());if(hash!==fingerprint)throw Error('Placa alterada');importKnowledge(d);status('Conhecimento técnico importado');}catch(e){status(e.message);}finally{knowledgeInput.value='';}};
+export function importEquipmentRecords(hash,records){
+ if(!board||hash!==fingerprint)throw Error('Placa alterada');
+ const warnings=[];let imported=0;
+ for(const rec of records){try{
+  if(rec.data.kind)importKnowledge(rec.data,true);
+  else importMapping(rec.data,true);
+  imported++;
+ }catch(e){warnings.push(rec.name+': '+e.message);}}
+ window.dispatchEvent(new Event('upstation-board-ready'));
+ return {warnings,imported};
+}
+export function exactBoardTarget(term,activate=false){
+ if(!board||typeof term!=='string'||!term.trim())return false;
+ const q=term.trim().toLowerCase(),matches=[];
+ for(const p of board.parts)if([p.ref,aliasFor('components',p.ref)].some(n=>n.toLowerCase()===q))matches.push(()=>selectPart(p));
+ for(const [id,n] of board.nets)if([n,aliasFor('nets',n)].some(x=>x.toLowerCase()===q))matches.push(()=>selectNet(id));
+ if(matches.length!==1)return false;
+ if(activate)matches[0]();
+ return true;
+}

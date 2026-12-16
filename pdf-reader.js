@@ -1,10 +1,10 @@
 import { askText } from './ui-dialog.js';
-import { boardSearchTerm } from './app.js';
+import { boardSearchTerm,exactBoardTarget } from './app.js';
 // Local PDF reader. PDF.js distribution must be installed by the desktop build.
 const $=id=>document.getElementById(id);
 const tabs=[];let active=null, generation=0, task=null, pdfjs;
 const root=document.createElement('section');root.id='pdf-panel';root.hidden=true;
-root.innerHTML='<div class="pdf-tools"><input type="file" accept=".pdf" multiple id="pdf-files"><button id="pdf-prev">‹</button><input id="pdf-page" type="number" min="1" value="1"><span id="pdf-count"></span><button id="pdf-next">›</button><button id="pdf-minus">−</button><button id="pdf-plus">+</button><input id="pdf-query" placeholder="Componente ou NET"><button id="pdf-find">Buscar</button><button id="pdf-close">Ocultar</button></div><div id="pdf-tabs"></div><div id="pdf-status" role="status"></div><div id="pdf-results"></div><div id="pdf-scroll"><canvas id="pdf-canvas"></canvas></div>';
+root.innerHTML='<div class="pdf-tools"><input type="file" accept=".pdf" multiple id="pdf-files"><button id="pdf-prev">‹</button><input id="pdf-page" type="number" min="1" value="1"><span id="pdf-count"></span><button id="pdf-next">›</button><button id="pdf-minus">−</button><button id="pdf-plus">+</button><input id="pdf-query" placeholder="Componente ou NET"><button id="pdf-find">Buscar</button><button id="pdf-close">Ocultar</button></div><div id="pdf-tabs"></div><div id="pdf-status" role="status"></div><div id="pdf-results"></div><div id="pdf-scroll"><div id="pdf-sheet"><canvas id="pdf-canvas"></canvas><div id="pdf-links"></div></div></div>';
 document.querySelector('main').append(root);
 const toggle=document.createElement('button');toggle.textContent='Esquemas PDF';document.querySelector('header').append(toggle);
 const main=document.querySelector('main');
@@ -36,7 +36,36 @@ $('pdf-close').onclick=()=>toggle.click();
 const status=t=>$('pdf-status').textContent=t;
 async function engine(){if(!pdfjs){pdfjs=await import('./vendor/pdfjs/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',import.meta.url).href;}return pdfjs;}
 function tabbar(){const box=$('pdf-tabs');box.replaceChildren();for(const t of tabs){const b=document.createElement('button');b.textContent=t.name;b.classList.toggle('active',t===active);b.onclick=()=>{active=t;tabbar();render();savePdfState();};const x=document.createElement('button');x.textContent='×';x.title='Fechar '+t.name;x.onclick=async()=>{const i=tabs.indexOf(t);tabs.splice(i,1);if(active===t){active=tabs[Math.max(0,i-1)]||null;await render();}await t.doc.destroy();tabbar();savePdfState();};box.append(b,x);}}
-async function render(){const seq=++generation;const previous=task;if(previous){previous.cancel();try{await previous.promise;}catch{}}if(seq!==generation)return;const t=active,c=$('pdf-canvas');$('pdf-results').replaceChildren();if(!t){c.width=c.height=0;return;}try{const p=await t.doc.getPage(t.page);if(seq!==generation)return;const v=p.getViewport({scale:t.scale});const ratio=Math.min(devicePixelRatio||1,2);c.width=Math.ceil(v.width*ratio);c.height=Math.ceil(v.height*ratio);c.style.width=v.width+'px';c.style.height=v.height+'px';$('pdf-page').value=t.page;$('pdf-count').textContent='/ '+t.doc.numPages;task=p.render({canvasContext:c.getContext('2d'),viewport:v,transform:[ratio,0,0,ratio,0,0]});await task.promise;if(seq===generation){status(t.name);showNotes();}}catch(e){if(seq===generation&&e.name!=='RenderingCancelledException')status(e.message);}}
+
+let pageWords=[];
+async function showPdfLinks(p,v,seq){
+ try{
+  const text=await p.getTextContent();
+  if(seq!==generation)return;
+  const lib=await engine();if(seq!==generation)return;
+  pageWords=text.items.filter(x=>typeof x.str==='string'&&x.str.trim()&&Array.isArray(x.transform)).map(x=>{
+   const tr=lib.Util.transform(v.transform,x.transform),h=Math.hypot(tr[2],tr[3]);
+   return {term:x.str.trim(),x:tr[4],y:tr[5]-h,w:x.width*v.scale,h,angle:Math.atan2(tr[1],tr[0])};
+  });
+  renderPdfLinks();
+ }catch(e){if(seq===generation)console.warn('Referências PDF:',e.message);}
+}
+function renderPdfLinks(){
+ const links=$('pdf-links');links.replaceChildren();
+ // Only text items that exactly and uniquely match a known reference or alias.
+ for(const item of pageWords){
+  if(!exactBoardTarget(item.term)||!Number.isFinite(item.w)||item.w<=0||item.h<=0)continue;
+  const b=document.createElement('button');
+  b.className='pdf-reference-link';b.title='Localizar texto correspondente: '+item.term;
+  b.setAttribute('aria-label',b.title);
+  Object.assign(b.style,{left:item.x+'px',top:item.y+'px',width:item.w+'px',height:item.h+'px',transform:'rotate('+item.angle+'rad)'});
+  b.onclick=()=>{if(exactBoardTarget(item.term,true)){setMode('both');status(active.name+' · Texto correspondente: '+item.term);}};
+  links.append(b);
+ }
+}
+window.addEventListener('upstation-board-ready',renderPdfLinks);
+
+async function render(){const seq=++generation;const previous=task;if(previous){previous.cancel();try{await previous.promise;}catch{}}if(seq!==generation)return;const t=active,c=$('pdf-canvas');pageWords=[];$('pdf-links').replaceChildren();$('pdf-results').replaceChildren();if(!t){c.width=c.height=0;return;}try{const p=await t.doc.getPage(t.page);if(seq!==generation)return;const v=p.getViewport({scale:t.scale});const ratio=Math.min(devicePixelRatio||1,2);c.width=Math.ceil(v.width*ratio);c.height=Math.ceil(v.height*ratio);c.style.width=v.width+'px';c.style.height=v.height+'px';$('pdf-sheet').style.width=v.width+'px';$('pdf-sheet').style.height=v.height+'px';$('pdf-page').value=t.page;$('pdf-count').textContent='/ '+t.doc.numPages;task=p.render({canvasContext:c.getContext('2d'),viewport:v,transform:[ratio,0,0,ratio,0,0]});await task.promise;if(seq===generation){status(t.name);showNotes();await showPdfLinks(p,v,seq);}}catch(e){if(seq===generation&&e.name!=='RenderingCancelledException')status(e.message);}}
 export async function openPdf(file, targetPage = null, restoring = false, scale = 1.25) {
  if(file.size>100*1024*1024)throw Error('PDF acima de 100 MB');
  if(!restoring&&root.hidden)setMode('both');
@@ -101,3 +130,4 @@ function saveNotes(t){try{localStorage.setItem('upstation-pdf-notes:'+t.hash,JSO
 function showNotes(){notesPanel.replaceChildren();const t=active;if(!t||notesPanel.hidden)return;const add=document.createElement('button');add.textContent='Adicionar marcador / nota nesta página';add.onclick=async()=>{const label=await askText('Nota da página '+t.page,'');if(label===null)return;t.notes.push({id:crypto.randomUUID(),page:t.page,text:label.trim()||'Marcador'});saveNotes(t);showNotes();};notesPanel.append(add);for(const n of t.notes){const line=document.createElement('div'),go=document.createElement('button'),del=document.createElement('button');go.textContent='Pág. '+n.page+' · '+n.text;go.onclick=()=>page(n.page);del.textContent='×';del.title='Excluir nota';del.onclick=()=>{if(confirm('Excluir esta nota?')){t.notes=t.notes.filter(x=>x.id!==n.id);saveNotes(t);showNotes();}};line.append(go,del);notesPanel.append(line);}}
 
 restorePdfs().catch(error=>status('Falha ao restaurar PDFs: '+error.message));
+

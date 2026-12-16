@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 import { openRecords } from './records.mjs';
 import { extname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 const origin = 'upstation://studio';
 const home = origin + '/index.html';
@@ -106,22 +107,20 @@ else app.whenReady().then(() => {
   handle('quarantineDuplicate', async (hash,path,keep)=>{
     const group=audit?.groups.find(g=>g.sha256===hash);
     if(!group||path===keep||!group.files.some(f=>f.path===path&&f.source==='personal')||!group.files.some(f=>f.path===keep))throw Error('Seleção fora da análise');
-    const answer=await dialog.showMessageBox(window,{type:'warning',message:'Mover duplicado para quarentena?',detail:path+'\nPreservar: '+keep,buttons:['Cancelar','Mover'],defaultId:0,cancelId:0});
+    const answer=await dialog.showMessageBox(window,{type:'warning',message:'Mover duplicado para quarentena?',detail:path+'\nPreservar: '+keep+'\nA operação é reversível e não libera espaço em disco.',buttons:['Cancelar','Mover'],defaultId:0,cancelId:0});
     if(answer.response!==1)return null;
     const result=await libraryCall('quarantineDuplicate',{path,keep,sha256:hash});audit=null;return result;
   });
-  handle('restoreDuplicate',async()=>{
-    const selection=await dialog.showOpenDialog(window,{title:'Selecione record.json da quarentena',properties:['openFile'],filters:[{name:'Registro',extensions:['json']}]});
-    if(selection.canceled)return null;
-    const parts=selection.filePaths[0].split(/[\\\\/]/);
-    if(parts.pop()!=='record.json')throw Error('Registro inválido');
-    const id=parts.pop();if(parts.pop()!=='.upstation-quarantine')throw Error('Pasta inválida');
-    const root=parts.join(process.platform==='win32'?'\\\\':'/');
-    const answer=await dialog.showMessageBox(window,{type:'question',message:'Restaurar arquivo sem sobrescrever o destino?',buttons:['Cancelar','Restaurar'],defaultId:0,cancelId:0});
+  handle('listQuarantine',()=>libraryCall('listQuarantine'));
+  handle('restoreDuplicate',async(root,id)=>{
+    const records=await libraryCall('listQuarantine');
+    const record=records.find(r=>r.root===root&&r.id===id);
+    if(!record)throw Error('Registro fora da quarentena');
+    const answer=await dialog.showMessageBox(window,{type:'question',message:'Restaurar arquivo sem sobrescrever o destino?',detail:record.path,buttons:['Cancelar','Restaurar'],defaultId:0,cancelId:0});
     if(answer.response!==1)return null;
     return libraryCall('restoreDuplicate',root,id);
   });
-  handle('scan', () => libraryCall('scan'));
+  handle('scan', force => libraryCall('scan',force===true));
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
     return libraryCall('search', query);
@@ -130,6 +129,10 @@ else app.whenReady().then(() => {
     if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) ||
         (page !== null && (!Number.isSafeInteger(page) || page < 1))) throw Error('Documento inválido');
     return libraryCall('readDocument', id, page);
+  });
+  handle('equipment', id=>{
+    if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');
+    return libraryCall('readEquipment',id);
   });
   handle('organize', async (id, fields) => {
     const keys = ['manufacturer', 'model', 'boardCode', 'revision', 'evidence'];
@@ -152,29 +155,31 @@ else app.whenReady().then(() => {
     if (response !== 1) return null;
     return libraryCall('copyDocument', id, identity, item.root, item);
   });
-  let batch = null;
+  let batch=null,inspecting=false,organizing=false;
+  async function inspect(paths){
+    const inspected=await libraryCall('inspectBatch',paths);
+    batch={id:randomUUID(),entries:inspected.entries};
+    return {...inspected,batchId:batch.id};
+  }
   handle('inspectBatch', async () => {
-    batch = null;
-    const selection = await dialog.showOpenDialog(window, {
-      title: 'Importar documentos do mesmo equipamento',
-      properties: ['openFile','multiSelections'],
-      filters: [{name:'Material técnico',extensions:['pdf','cad','brd','pcb','bv','bvr','bdv','fz','tvw','cae']}],
-    });
-    if(selection.canceled)return null;
-    const inspected=await libraryCall('inspectBatch',selection.filePaths);
-    batch=inspected.entries;
-    return inspected;
+    if(inspecting||organizing)throw Error('Importação em andamento');
+    inspecting=true;batch=null;
+    try{
+      const selection=await dialog.showOpenDialog(window,{title:'Importar documentos do mesmo equipamento',properties:['openFile','multiSelections'],filters:[{name:'Material técnico',extensions:['pdf','cad','brd','pcb','bv','bvr','bdv','fz','tvw','cae']}]});
+      return selection.canceled?null:await inspect(selection.filePaths);
+    }finally{inspecting=false;}
   });
   handle('inspectDroppedBatch', async paths => {
-    batch=null;
+    if(inspecting||organizing)throw Error('Importação em andamento');
     if(!Array.isArray(paths)||!paths.length||paths.length>50||paths.some(p=>typeof p!=='string'||p.length>32768))throw Error('Lote inválido');
-    const inspected=await libraryCall('inspectBatch',paths);
-    batch=inspected.entries;
-    return inspected;
+    inspecting=true;batch=null;
+    try{return await inspect(paths);}finally{inspecting=false;}
   });
-  handle('organizeBatch', async fields => {
-    if(!batch)throw Error('Selecione os documentos primeiro');
-    const entries=batch; batch=null;
+  handle('organizeBatch', async (fields,batchId) => {
+    if(inspecting||organizing||!batch||batch.id!==batchId)throw Error('Lote alterado; selecione novamente os documentos');
+    organizing=true;
+    const entries=batch.entries;batch=null;
+    try{
     const keys=['category','manufacturer','model','boardCode','revision','evidence'];
     if(!keys.every(k=>typeof fields?.[k]==='string'&&fields[k].trim()&&fields[k].length<=500))throw Error('Identificação incompleta');
     const identity=Object.fromEntries(keys.map(k=>[k,fields[k].trim()]));
@@ -182,12 +187,14 @@ else app.whenReady().then(() => {
     const selection=await dialog.showOpenDialog(window,{title:'Raiz da biblioteca organizada',properties:['openDirectory','createDirectory']});
     if(selection.canceled)return null;
     const plan=await libraryCall('planBatch',entries,identity,selection.filePaths[0]);
-    const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Duplicado: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
+    const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Já existe no destino: '+p.existing),...plan.catalogDuplicates.map(p=>'Cópia idêntica em outra pasta: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
     const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar importação',message:plan.proposed.length+' novas cópias',detail,buttons:['Cancelar','Confirmar'],defaultId:0,cancelId:0});
     if(answer.response!==1)return null;
-    return libraryCall('copyBatch',entries,identity,plan.root,plan);
+    return await libraryCall('copyBatch',entries,identity,plan.root,plan);
+    }finally{organizing=false;}
   });
   createWindow();
 });
 app.on('second-instance', () => { if (window?.isMinimized()) window.restore(); window?.focus(); });
 app.on('window-all-closed', () => app.quit());
+

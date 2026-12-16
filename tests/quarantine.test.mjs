@@ -33,3 +33,28 @@ test('restore refuses to overwrite a new file',async t=>{
  assert.equal(await readFile(f.path,'utf8'),'new');
  assert.equal(await readFile(join(f.root,'.upstation-quarantine',record.id,'payload'),'utf8'),'sample');
 });
+
+test('technical folders, unregistered keeper and hardlink aliases are protected',async t=>{
+ const f=await fixture(t);
+ const {link,unlink}=await import('node:fs/promises');
+ await writeFile(join(f.root,'Identificacao.json'),'{}');
+ await assert.rejects(quarantineDuplicate(f,f.sources),/registros técnicos/);
+ await unlink(join(f.root,'Identificacao.json'));
+ const external=await realpath(await mkdtemp(join(tmpdir(),'upstation-external-')));
+ t.after(()=>rm(external,{recursive:true,force:true}));
+ const keep=join(external,'b.pdf');await writeFile(keep,'sample');
+ await assert.rejects(quarantineDuplicate({...f,keep},f.sources),/autorizada/);
+ await unlink(f.keep);await link(f.path,f.keep);
+ await assert.rejects(quarantineDuplicate(f,f.sources),/hardlink/);
+ assert.equal(await readFile(f.path,'utf8'),'sample');
+});
+test('list quarantine is independent of an audit; overlapping protected destination refuses restore',async t=>{
+ const {listQuarantine}=await import('../library/quarantine.mjs');
+ const f=await fixture(t),folder=join(f.root,'protected');
+ await mkdir(folder);const path=join(folder,'a.pdf');await writeFile(path,'sample');
+ const record=await quarantineDuplicate({...f,path},f.sources);
+ assert.equal((await listQuarantine(f.sources))[0].id,record.id);
+ await assert.rejects(restoreDuplicate(f.root,record.id,[...f.sources,{path:folder,type:'course'}]),/protegido/);
+ await restoreDuplicate(f.root,record.id,f.sources);
+ assert.equal((await listQuarantine(f.sources)).length,0);
+});

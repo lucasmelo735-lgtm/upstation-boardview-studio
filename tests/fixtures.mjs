@@ -3,7 +3,7 @@ export const syntheticBoard = Buffer.from(
 );
 
 export function syntheticPdf() {
-  const stream = 'BT /F1 20 Tf 25 110 Td (R1 VCC GND) Tj ET';
+  const stream = 'BT /F1 20 Tf 25 110 Td (R1 VCC GND) Tj 0 -40 Td (R1) Tj ET';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -22,3 +22,4 @@ export function syntheticPdf() {
   for (const offset of offsets) pdf += String(offset).padStart(10, '0') + ' 00000 n \n';
   return Buffer.from(pdf + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
 }
+

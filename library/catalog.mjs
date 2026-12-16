@@ -1,8 +1,41 @@
-import {readdir,stat} from 'node:fs/promises';
+import {readdir,stat,realpath} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {join,extname,resolve} from 'node:path';
+import {join,extname,resolve,relative} from 'node:path';
 const formats={pdf:'schematic',pcb:'boardview',brd:'boardview',bvr:'boardview',bv:'boardview',cad:'boardview',bdv:'boardview',fz:'boardview',tvw:'boardview',cae:'boardview',bin:'binary',rom:'binary',fd:'binary',zip:'archive',rar:'archive','7z':'archive'};
+const stamp=s=>[s.size,s.mtimeMs,s.ctimeMs,s.dev,s.ino];
+const unchanged=(a,b)=>stamp(a).every((v,i)=>v===stamp(b)[i]);
 async function hash(path){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
-export async function scanLibrary(roots,previous=[]){const old=new Map(previous.map(f=>[f.path,f])),files=[],errors=[],seen=new Set(),failed=[];async function walk(dir,source){let entries;try{entries=await readdir(dir,{withFileTypes:true});}catch(e){errors.push({path:dir,error:e.code||e.message});failed.push(dir);return;}for(const e of entries){const path=join(dir,e.name);if(e.isSymbolicLink())continue;if(e.isDirectory()){await walk(path,source);continue;}if(!e.isFile()||seen.has(path))continue;seen.add(path);try{const a=await stat(path),ext=extname(e.name).slice(1).toLowerCase(),prior=old.get(path),sha256=await hash(path),b=await stat(path);if(a.size!==b.size||a.mtimeMs!==b.mtimeMs)throw Error('File changed during scan');files.push({path,source,name:e.name,kind:formats[ext]||'unknown',size:a.size,mtimeMs:a.mtimeMs,sha256,change:!prior?'added':prior.sha256===sha256?'unchanged':'modified'});}catch(e){errors.push({path,error:e.code||e.message});failed.push(path);}}}for(const root of roots)await walk(resolve(root.path),root.id);const removed=previous.filter(f=>!seen.has(f.path)&&!failed.some(p=>f.path===p||f.path.startsWith(p+'/')||f.path.startsWith(p+'\\')));const accounted=new Set([...files,...removed].map(f=>f.path));const unavailable=previous.filter(f=>!accounted.has(f.path)).map(f=>({...f,change:'unavailable'}));const hashes=new Map();for(const f of files){if(!hashes.has(f.sha256))hashes.set(f.sha256,[]);hashes.get(f.sha256).push(f.path);}return {files,removed:removed.map(f=>({...f,change:'removed'})),unavailable,errors,duplicates:[...hashes].filter(([,p])=>p.length>1).map(([sha256,paths])=>({sha256,paths}))};}
+export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false}={}){
+ const old=new Map(previous.map(f=>[f.path,f])),files=[],errors=[],seen=new Set(),failed=[];
+ let reused=0,hashed=0;
+ async function walk(dir,source){
+  let entries;
+  try{if(relative(dir,await realpath(dir))!=='')throw Error('Caminho redirecionado');entries=await readdir(dir,{withFileTypes:true});}
+  catch(e){errors.push({path:dir,error:e.code||e.message});failed.push(dir);return;}
+  for(const e of entries){
+   const path=join(dir,e.name);
+   if(e.isSymbolicLink()||e.name.toLowerCase()==='.upstation-quarantine')continue;
+   if(e.isDirectory()){await walk(path,source);continue;}
+   if(!e.isFile()||seen.has(path))continue;
+   seen.add(path);
+   try{
+    const a=await stat(path),ext=extname(e.name).slice(1).toLowerCase(),prior=old.get(path);
+    const canReuse=!force&&prior&&prior.source===source&&/^[a-f0-9]{64}$/.test(prior.sha256)&&unchanged(a,prior);
+    let sha256;
+    if(canReuse){sha256=prior.sha256;reused++;}
+    else{sha256=await hashFile(path);hashed++;}
+    const b=await stat(path);
+    if(!unchanged(a,b)||relative(path,await realpath(path))!=='')throw Error('File changed during scan');
+    files.push({...prior,path,source,name:e.name,kind:formats[ext]||'unknown',size:a.size,mtimeMs:a.mtimeMs,ctimeMs:a.ctimeMs,dev:a.dev,ino:a.ino,sha256,change:!prior?'added':prior.sha256===sha256?'unchanged':'modified'});
+   }catch(e){errors.push({path,error:e.code||e.message});failed.push(path);}
+  }
+ }
+ for(const root of roots)await walk(resolve(root.path),root.id);
+ const removed=previous.filter(f=>!seen.has(f.path)&&!failed.some(p=>f.path===p||f.path.startsWith(p+'/')||f.path.startsWith(p+'\\')));
+ const accounted=new Set([...files,...removed].map(f=>f.path));
+ const unavailable=previous.filter(f=>!accounted.has(f.path)).map(f=>({...f,change:'unavailable'}));
+ const hashes=new Map();for(const f of files){if(!hashes.has(f.sha256))hashes.set(f.sha256,[]);hashes.get(f.sha256).push(f.path);}
+ return {files,removed:removed.map(f=>({...f,change:'removed'})),unavailable,errors,reused,hashed,duplicates:[...hashes].filter(([,p])=>p.length>1).map(([sha256,paths])=>({sha256,paths}))};
+}
 export function searchCatalog(files,query){const q=query.trim().toLowerCase();return q?files.filter(f=>[f.name,f.path,f.kind,f.boardCode,f.model].some(v=>String(v||'').toLowerCase().includes(q))):[];}
