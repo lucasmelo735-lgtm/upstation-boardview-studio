@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "board",
+    "requests"
+  ],
+  "properties": {
+    "board": {
+      "type": "object",
+      "required": [
+        "sha256"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "instruction"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "net"
+            ]
+          },
+          {
+            "required": [
+              "pointId"
+            ]
+          }
+        ],
+        "properties": {
+          "net": {
+            "type": "string"
+          },
+          "pointId": {
+            "type": "string"
+          },
+          "instruction": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "measurementType": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
