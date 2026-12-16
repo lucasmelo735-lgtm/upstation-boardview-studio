@@ -9,7 +9,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <div><select data-role="type" aria-label="Tipo de fonte"><option value="personal">Pessoal</option>
 <option value="course">Curso</option><option value="incoming">Entrada</option></select>
 <button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="scan">Atualizar catálogo</button>
-<input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
+<div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Fontes e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div data-role="results"></div>`;
 document.body.append(panel);
@@ -138,11 +138,11 @@ let timer;
 get('query').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
 
 action('import').disabled=!api?.inspectBatch;
-action('import').onclick=async()=>{
+async function importBatch(inspected=null){
  const button=action('import');button.disabled=true;
  try{
   status('Analisando documentos…');
-  const batch=await api.inspectBatch();if(!batch){status('Importação cancelada');return;}
+  const batch=inspected??await api.inspectBatch();if(!batch){status('Importação cancelada');return;}
   const dialog=document.createElement('dialog'),form=document.createElement('form');
   form.append(line('Confirme a identificação de todos os documentos do mesmo equipamento.'));
   for(const entry of batch.entries)form.append(line(entry.name+(entry.warning?' · '+entry.warning:'')));
@@ -162,4 +162,10 @@ action('import').onclick=async()=>{
   };
   dialog.append(form);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
  }catch(error){status(error.message);}finally{button.disabled=false;}
-};
+}
+action('import').onclick=()=>importBatch();
+get('import-drop').hidden=!api?.inspectBatch;
+window.addEventListener('upstation-import-ready',e=>{
+ try{void importBatch(JSON.parse(e.detail));}catch(error){status(error.message);}
+});
+window.addEventListener('upstation-import-error',e=>status(String(e.detail)));
