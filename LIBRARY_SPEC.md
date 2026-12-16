@@ -9,4 +9,4 @@ Uncertain identity remains unclassified. Duplicate hashes are reported, never de
 Course updates: compare successful scans, report added/modified/removed files, preserve technician records.
 Organization: produce a dry-run proposal before copying files. Never overwrite existing originals. Keep source provenance.
 PDF text and boardview component/NET indexes are derived data. Do not infer electrical equivalence from matching text alone.
-Future architecture templates are storage-only in v0.4; no automated start-sequence inference.
+Technical knowledge is authored externally, not inferred by the reader. Board-specific Sequencia_Start.json, Medicoes_Referencia.json and Historico_Reparos.json are portable records. Shared IC diagnostics and architecture templates require explicit board-specific mapping before highlighting any NET. Each step must preserve evidence and distinguish inferred, documented, repair-observed and known-good validated information. Never treat a defective-board observation as a reference value. Missing or mismatched board hashes must prevent automatic geometry mapping.
