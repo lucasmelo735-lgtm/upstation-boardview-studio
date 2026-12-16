@@ -166,3 +166,51 @@ test('board navigation anchors zoom, preserves camera on orientation and separat
   await page.mouse.click(bounds.x+other.x,bounds.y+other.y,{button:'right'});
   expect(await page.locator('#selection').textContent()).toBe(before);
 });
+
+test('net visualization isolates selected pin, draws logical links and navigates other faces',async({page})=>{
+  const {syntheticNetBoard}=await import('../fixtures.mjs');
+  const {parseBoard}=await import('../../formats.js');
+  const {worldToScreen}=await import('../../navigation.js');
+  const {boardColors}=await import('../../visualization.js');
+  const geometry=parseBoard(syntheticNetBoard,'net-visual.bdv');
+  const fp=createHash('sha256').update(syntheticNetBoard).digest('hex');
+  await page.setViewportSize({width:1600,height:1000});
+  await page.goto('/');
+  await page.locator('#file').setInputFiles(file('net-visual.bdv',syntheticNetBoard));
+  await expect(page.locator('#filename')).toHaveText('net-visual.bdv');
+  await page.locator('[data-side="TOP"]').click();
+  await page.locator('#labels').uncheck();
+  await page.locator('#search').fill('UE1.27');
+  await page.locator('#results button').first().click();
+  await expect(page.locator('#selection')).toContainText('pino 27');
+  await expect(page.locator('#logical-note')).toContainText('não trilha física');
+  await expect(page.locator('#netpoints')).toContainText('3 pads');
+  await expect(page.locator('#netpoints .point-other-face')).toContainText('JFAN1');
+  await page.locator('#fit-net').click();
+  const c=page.locator('#board'),readView=()=>page.evaluate(fp=>JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view,fp);
+  await expect.poll(async()=>Boolean((await readView())?.pointId)).toBe(true);
+  await expect.poll(async()=>(await readView()).cx).toBeCloseTo(425,0);
+  const {width:W,height:H}=await c.boundingBox();
+  const view={...(await readView()),W,H};
+  const at=p=>worldToScreen(p,view);
+  const [selected,adjacent,other]=geometry.pins.map(at);
+  const rgb=hex=>hex.slice(1).match(/../g).map(s=>parseInt(s,16));
+  const closest=(p,col)=>c.evaluate((canvas,{p,col})=>{
+    const ctx=canvas.getContext('2d'),x=Math.round(p.x*canvas.width/canvas.clientWidth),y=Math.round(p.y*canvas.height/canvas.clientHeight);
+    const bytes=ctx.getImageData(x-1,y-1,3,3).data;
+    let distance=Infinity;for(let i=0;i<bytes.length;i+=4)distance=Math.min(distance,Math.hypot(bytes[i]-col[0],bytes[i+1]-col[1],bytes[i+2]-col[2]));return distance;
+  },{p,col:rgb(col)});
+  await expect.poll(()=>closest(selected,boardColors.selected)).toBeLessThan(30);
+  await expect.poll(()=>closest(adjacent,boardColors.neutral)).toBeLessThan(30);
+  await expect.poll(()=>closest(other,boardColors.net)).toBeLessThan(30);
+  const linkPixels=()=>c.evaluate((canvas,{a,b})=>{
+    const ctx=canvas.getContext('2d'),sx=canvas.width/canvas.clientWidth,sy=canvas.height/canvas.clientHeight;
+    let count=0;for(let t=.25;t<.75;t+=.005){const x=Math.round((a.x+(b.x-a.x)*t)*sx),y=Math.round((a.y+(b.y-a.y)*t)*sy);const px=ctx.getImageData(x-1,y-1,3,3).data;for(let i=0;i<px.length;i+=4)if(px[i+1]>100&&px[i+2]>90&&px[i+1]>px[i]+40)count++;}return count;
+  },{a:selected,b:other});
+  await expect.poll(linkPixels).toBeGreaterThan(0);
+  await page.locator('#link-mode').selectOption('off');
+  await expect.poll(linkPixels).toBe(0);
+  await page.locator('#netpoints .point-other-face').click();
+  await expect(page.locator('[data-side="BOTTOM"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#selection')).toContainText('JFAN1');
+});

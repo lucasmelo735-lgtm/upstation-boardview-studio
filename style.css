@@ -4,3 +4,7 @@
 
 
 #board{cursor:crosshair;outline:none}#board.panning{cursor:grabbing}.toolbar #zoom-level{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:50px;text-align:center;font-weight:600;color:#b5e9dc;flex:0 0 auto}.toolbar #zoom-in,.toolbar #zoom-out{font-size:15px;font-weight:700;width:30px;padding:5px}.toolbar #mirror[aria-pressed=true]{background:#233e3b;border-color:#35675e;color:#98f8df}
+
+.link-setting{display:block;margin-top:12px;font-size:12px}.link-setting select{margin-top:4px;width:100%;font-size:11px}
+.visual-key{display:grid;grid-template-columns:1fr;gap:5px;margin-top:12px;color:#b7c7d0;font-size:11px}.visual-key span{display:flex;align-items:center;gap:7px}.visual-key i{display:inline-block;width:15px;height:8px;border-radius:2px;flex:none}.key-selected{background:#ffcf57;border:1px solid #fff}.key-net{background:#42e7d4}.key-neutral{background:#52636d}.key-component{background:#79bdf6}.visual-key .key-solid,.visual-key .key-dashed{height:0;border-top:2px solid #42e7d4;border-radius:0}.visual-key .key-dashed{border-top-style:dashed}
+#logical-note{font-size:11px;color:#9cb4bc;line-height:1.45;margin-top:8px}#netpoints .net-fit{width:100%;margin:8px 0 4px;color:#42e7d4}#netpoints .point-selected{border-color:#ffcf57;color:#ffcf57}#netpoints .point-net{border-left:2px solid #42e7d4}#netpoints .point-other-face{border-left:2px dashed #627b89}

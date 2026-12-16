@@ -23,3 +23,7 @@ export function syntheticPdf() {
   return Buffer.from(pdf + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
 }
 
+
+export const syntheticNetBoard = Buffer.from(
+  '<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart UE1 (T)\r\n27 A 0.2 0.3 1 PWM_FAN2 1\r\n28 B 0.3 0.3 1 ADJACENT 2\r\nPart RF5 (T)\r\n2 A 0.65 0.65 1 PWM_FAN2 1\r\nPart JFAN1 (B)\r\n3 A 0.8 0.2 2 PWM_FAN2 1\r\n',
+);

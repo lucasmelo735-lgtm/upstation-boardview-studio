@@ -93,3 +93,6 @@ A variante web pode ser servida por HTTP local depois de `npm run prepare:pdf`. 
 - Arraste com qualquer botão do mouse; clique esquerdo para selecionar. Clique direito não altera a seleção.
 - Face alinhada, rotação e espelhamento preservam centro e magnificação. F ajusta; R gira; M espelha; 0/1/2 alternam faces; +/− aumentam/reduzem o zoom (com foco na placa).
 - Índice espacial reduz geometria desenhada e pesquisada quando ampliada. As referências não são inventadas; as seleções e registros permanecem vinculados ao SHA-256.
+
+### v0.5.2 — visualização de NET
+O pad selecionado fica amarelo, os demais pontos da mesma NET ciano e os não relacionados cinza; uma busca por componente usa azul. O destaque segue a geometria real do pad. Quando a NET não possui segmentos de cobre extraídos, o modo automático apresenta ligações tracejadas entre pads confirmados da face visível, **sem representar o caminho físico**. Há modos sempre/ocultar, enquadramento da NET e navegação para pads da outra face. Para redes muito grandes, limita-se o desenho a 100 ligações próximas ao ponto selecionado, sem limitar a associação elétrica ou a exportação.
