@@ -40,18 +40,23 @@ jobs:
           cd web-preview
           7z a ../UPStation-Web-v0.4.zip .
       - name: Publish tested preview release
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view v0.4-preview >/dev/null 2>&1 || gh release create v0.4-preview --target "$GITHUB_SHA" --prerelease --title "BoardView Studio v0.4 Preview" --notes "Tested Windows portable and web bundle. Preview build."
-          gh release upload v0.4-preview dist/*-Portatil.exe UPStation-Web-v0.4.zip --clobber
+          for attempt in 1 2 3; do
+            if gh release upload v0.4-preview dist/*-Portatil.exe UPStation-Web-v0.4.zip --clobber; then exit 0; fi
+            sleep 15
+          done
+          exit 1
       - name: Deploy preview to main Pages subdirectory
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch origin main
+          git fetch origin main:refs/remotes/origin/main
           git worktree add --detach ../pages-main origin/main
           mkdir -p ../pages-main/v04
           cp -r web-preview/. ../pages-main/v04/
