@@ -14,7 +14,15 @@ export async function partialHash(path,size){
   return hash.digest('hex');
  }finally{await handle.close();}
 }
-export async function auditCollection(sources){
+export async function auditCollection(sources,cache=null){
+ async function cachedHash(file,kind,compute){
+  const stamp=JSON.stringify([file.size,file.mtimeMs,file.ctimeMs,file.ino,file.dev]);
+  const prior=cache?.get(file.path,kind,stamp);
+  if(prior)return prior;
+  const value=await compute(),after=await stat(file.path);
+  if(JSON.stringify([after.size,after.mtimeMs,after.ctimeMs,after.ino,after.dev])!==stamp)throw Error('Arquivo alterado durante leitura');
+  cache?.put(file.path,kind,stamp,value);return value;
+ }
  const sizes=new Map(),seen=new Set(),errors=[],groups=[];
  async function walk(dir,source){
   let entries;try{entries=await readdir(dir,{withFileTypes:true});}catch(e){errors.push({path:dir,error:e.message});return;}
@@ -28,7 +36,7 @@ export async function auditCollection(sources){
     seen.add(path);const info=await stat(path);
     if(!info.size)continue;
     const files=sizes.get(info.size)||[];
-    files.push({path,size:info.size,mtimeMs:info.mtimeMs,source:source.type});sizes.set(info.size,files);
+    files.push({path,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,ino:info.ino,dev:info.dev,source:source.type});sizes.set(info.size,files);
    }catch(e){errors.push({path,error:e.message});}
   }
  }
@@ -39,13 +47,13 @@ export async function auditCollection(sources){
   const partials=new Map(),hashes=new Map();
   for(const file of files){
    try{
-    const key=await partialHash(file.path,file.size);
+    const key=await cachedHash(file,'partial',()=>partialHash(file.path,file.size));
     const matches=partials.get(key)||[];matches.push(file);partials.set(key,matches);
    }catch(e){errors.push({path:file.path,error:e.message});}
   }
   for(const file of [...partials.values()].filter(g=>g.length>1).flat()){
    try{
-    const sha256=await hashFile(file.path),after=await stat(file.path);
+    const sha256=await cachedHash(file,'full',()=>hashFile(file.path)),after=await stat(file.path);
     if(after.size!==file.size||after.mtimeMs!==file.mtimeMs)throw Error('Arquivo alterado durante leitura');
     const matches=hashes.get(sha256)||[];matches.push(file);hashes.set(sha256,matches);
    }catch(e){errors.push({path:file.path,error:e.message});}
