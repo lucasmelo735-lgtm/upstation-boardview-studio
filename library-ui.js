@@ -179,7 +179,16 @@ action('audit').onclick=async()=>{
   const dialog=document.createElement('dialog');
   dialog.append(line(report.scanned+' arquivos · '+report.groups.length+' grupos · '+(report.recoverableBytes/1e9).toFixed(2)+' GB potencialmente recuperáveis · '+report.errors.length+' erros'));
   const results=document.createElement('div');results.style.maxHeight='55vh';results.style.overflow='auto';
-  for(const group of report.groups){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=group.files.length+' cópias · '+group.files[0].path;details.append(summary,...group.files.map(f=>line(f.source+' · '+f.path)));results.append(details);}
-  dialog.append(results);const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();status('Varredura concluída. Nenhum arquivo alterado.');
+  for(const group of report.groups){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=group.files.length+' cópias · '+group.files[0].path;details.append(summary,...group.files.map(f=>line(f.source+' · '+f.path)));const keep=document.createElement('select');keep.setAttribute('aria-label','Cópia a preservar');
+ for(const f of group.files)keep.add(new Option(f.path,f.path));
+ details.append(line('Preservar:'),keep);
+ for(const f of group.files.filter(f=>f.source==='personal')){
+ const move=document.createElement('button');move.textContent='Quarentena: '+f.path;
+ move.disabled=true;move.title='Bloqueado até validação de segurança';
+ move.onclick=async()=>{try{if(f.path===keep.value)throw Error('Escolha outra cópia para preservar');const result=await api.quarantineDuplicate(group.sha256,f.path,keep.value);if(result){dialog.close();status('Arquivo em quarentena. Atualize a análise.');}}catch(e){status(e.message);}};
+ details.append(move);
+ }
+ results.append(details);}
+  dialog.append(results);const restore=document.createElement('button');restore.textContent='Restaurar da quarentena';restore.disabled=true;restore.title='Bloqueado até validação de segurança';restore.onclick=async()=>{try{const path=await api.restoreDuplicate();if(path){dialog.close();status('Restaurado: '+path);}}catch(e){status(e.message);}};dialog.append(restore);const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();status('Varredura concluída. Nenhum arquivo alterado.');
  }catch(error){status(error.message);}finally{button.disabled=false;}
 };
