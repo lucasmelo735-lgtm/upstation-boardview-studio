@@ -40,6 +40,10 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     );
     CREATE INDEX IF NOT EXISTS content_document ON content(document);
   `);
+  db.exec("CREATE TABLE IF NOT EXISTS audit_hashes(path TEXT, kind TEXT, stamp TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(path,kind))");
+  const hashGet=db.prepare("SELECT hash FROM audit_hashes WHERE path=? AND kind=? AND stamp=?");
+  const hashPut=db.prepare("INSERT INTO audit_hashes VALUES(?,?,?,?) ON CONFLICT(path,kind) DO UPDATE SET stamp=excluded.stamp,hash=excluded.hash");
+  const auditCache={get:(path,kind,stamp)=>hashGet.get(path,kind,stamp)?.hash,put:(path,kind,stamp,hash)=>hashPut.run(path,kind,stamp,hash)};
   const listSources = () => getSources();
   let scanTask;
   const all = db.prepare('SELECT * FROM documents');
@@ -141,7 +145,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
   return {
     listSources, addSources, readDocument,
-    auditCollection: () => auditCollection(listSources()),
+    auditCollection: () => auditCollection(listSources(),auditCache),
     quarantineDuplicate: selection => quarantineDuplicate(selection,listSources()),
     restoreDuplicate: (root,id) => restoreDuplicate(root,id,listSources()),
     inspectBatch: paths => inspectBatch(paths, loadPdf),
