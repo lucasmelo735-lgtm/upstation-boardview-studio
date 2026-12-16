@@ -143,6 +143,13 @@ else app.whenReady().then(() => {
     batch=inspected.entries;
     return inspected;
   });
+  handle('inspectDroppedBatch', async paths => {
+    batch=null;
+    if(!Array.isArray(paths)||!paths.length||paths.length>50||paths.some(p=>typeof p!=='string'||p.length>32768))throw Error('Lote inválido');
+    const inspected=await libraryCall('inspectBatch',paths);
+    batch=inspected.entries;
+    return inspected;
+  });
   handle('organizeBatch', async fields => {
     if(!batch)throw Error('Selecione os documentos primeiro');
     const entries=batch; batch=null;
