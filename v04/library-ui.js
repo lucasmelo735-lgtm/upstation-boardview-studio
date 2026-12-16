@@ -1,0 +1,138 @@
+import { openFile } from './app.js';
+import { openPdf } from './pdf-reader.js';
+
+const panel = document.createElement('section');
+panel.hidden = true;
+panel.id = 'library-panel';
+panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action="close">Fechar</button></header>
+<p data-role="status" role="status"></p>
+<div><select data-role="type" aria-label="Tipo de fonte"><option value="personal">Pessoal</option>
+<option value="course">Curso</option><option value="incoming">Entrada</option></select>
+<button data-action="folder">Adicionar pastas</button><button data-action="scan">Atualizar catálogo</button>
+<input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
+<details><summary>Fontes e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
+<div data-role="results"></div>`;
+document.body.append(panel);
+const toggle = document.createElement('button');
+toggle.textContent = 'Biblioteca';
+document.querySelector('header').append(toggle);
+const get = role => panel.querySelector('[data-role="' + role + '"]');
+const action = role => panel.querySelector('[data-action="' + role + '"]');
+const api = window.upstationLibrary;
+let sequence = 0;
+const status = message => { get('status').textContent = message; };
+function line(text) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  return p;
+}
+function organize(entry) {
+  const dialog = document.createElement('dialog');
+  const form = document.createElement('form');
+  const fields = [
+    ['manufacturer', 'Fabricante', ''], ['model', 'Modelo', entry.model],
+    ['boardCode', 'Código da placa', entry.boardCode], ['revision', 'Revisão', entry.revision],
+    ['evidence', 'Evidência da identificação', ''],
+  ];
+  for (const [name, text, value] of fields) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.name = name;
+    input.required = true;
+    input.maxLength = 500;
+    input.value = value ?? '';
+    label.append(text, input);
+    form.append(label);
+  }
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancelar';
+  cancel.onclick = () => dialog.close();
+  const submit = document.createElement('button');
+  submit.textContent = 'Selecionar destino';
+  form.append(cancel, submit);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    dialog.close();
+    try {
+      const destination = await api.organize(entry.id, Object.fromEntries(new FormData(form)));
+      if (destination) status('Cópia criada em ' + destination);
+    } catch (error) { status(error.message); }
+  };
+  dialog.append(form);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  panel.append(dialog);
+  dialog.showModal();
+}
+async function refresh() {
+  if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
+  try {
+    const roots = await api.listSources();
+    get('sources').replaceChildren(...roots.map(root => line(root.type + ' · ' + root.path)));
+    await search();
+  } catch (error) { status(error.message); }
+}
+async function search() {
+  if (!api) return;
+  const seq = ++sequence;
+  try {
+    const rows = await api.search(get('query').value.trim());
+    if (seq !== sequence) return;
+    const box = get('results');
+    box.replaceChildren();
+    for (const row of rows) {
+      const item = document.createElement('div');
+      const label = document.createElement('span');
+      label.textContent = [row.name, row.kind === 'binary' ? 'Candidato a BIOS' : '',
+        row.boardCode, row.revision, row.model, row.page ? 'Pág. ' + row.page : '',
+        row.match, row.change === 'unavailable' ? 'Indisponível' : ''].filter(Boolean).join(' · ');
+      label.title = row.indexError || row.path;
+      item.append(label);
+      if (row.change !== 'unavailable') {
+        if (['schematic', 'boardview'].includes(row.kind)) {
+          const open = document.createElement('button');
+          open.textContent = 'Abrir';
+          open.onclick = async () => {
+            try {
+              const doc = await api.openDocument(row.id, row.page ?? null);
+              const file = new File([doc.bytes], doc.name);
+              if (doc.kind === 'schematic') await openPdf(file, doc.page);
+              else openFile(file);
+              panel.hidden = true;
+            } catch (error) { status(error.message); }
+          };
+          item.append(open);
+        }
+        const copy = document.createElement('button');
+        copy.textContent = 'Organizar cópia';
+        copy.onclick = () => organize(row);
+        item.append(copy);
+      }
+      box.append(item);
+    }
+    status(rows.length === 200 ? 'Primeiros 200 resultados. Refine a busca.' : rows.length + ' resultados');
+  } catch (error) { if (seq === sequence) status(error.message); }
+}
+toggle.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) void refresh(); };
+action('close').onclick = () => { panel.hidden = true; };
+action('folder').onclick = async () => {
+  try { await api.addSource(get('type').value); await refresh(); }
+  catch (error) { status(error.message); }
+};
+action('scan').onclick = async () => {
+  try {
+    action('scan').disabled = true;
+    status('Atualizando catálogo local…');
+    const report = await api.scan();
+    get('changes').replaceChildren(
+      line(`${report.added} novos · ${report.modified} alterados · ${report.removed} removidos · ${report.unavailable} indisponíveis · ${report.indexErrors} erros de indexação · ${report.errors} erros de leitura`),
+      ...report.changes.map(file => line(file.change + ' · ' + file.path)),
+      ...report.duplicateGroups.slice(0, 100).map(group => line('Duplicado · ' + group.paths.join(' · '))),
+    );
+    await refresh();
+  } catch (error) { status(error.message); }
+  finally { action('scan').disabled = false; }
+};
+action('folder').disabled = action('scan').disabled = !api;
+let timer;
+get('query').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
