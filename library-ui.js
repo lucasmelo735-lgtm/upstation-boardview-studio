@@ -7,7 +7,7 @@ panel.id = 'library-panel';
 panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action="close">Fechar</button></header>
 <p data-role="status" role="status"></p>
 <div><p data-role="library-location">Nenhuma pasta configurada</p>
-<button data-action="import">Importar material técnico</button><button data-action="folder">Selecionar pasta da biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
+<button data-action="import">Importar material técnico</button><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
 <div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div data-role="results"></div>`;
@@ -67,7 +67,8 @@ async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
     const roots = await api.listSources();
-    get('sources').replaceChildren(...roots.map(root => line(root.path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
+    const config=await api.configuration();action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit'])action(key).disabled=!config.activePath;
+    get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
     await search();
   } catch (error) { status(error.message); }
 }
@@ -137,6 +138,7 @@ async function search() {
 }
 toggle.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) void refresh(); };
 action('close').onclick = () => { panel.hidden = true; };
+action('disable').disabled=!api;action('disable').onclick=async()=>{try{await api.disableLibrary();await refresh();}catch(e){status(e.message);}};
 action('folder').onclick = async () => {
   try { await api.addSource('personal'); await refresh(); }
   catch (error) { status(error.message); }
