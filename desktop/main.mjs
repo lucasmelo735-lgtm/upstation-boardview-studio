@@ -167,6 +167,7 @@ else app.whenReady().then(() => {
   handle('scanStatus',()=>libraryCall('scanStatus'));
   handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
   handle('scan', force => libraryCall('scan',force===true));
+  handle('reviewQueue',offset=>{if(!Number.isSafeInteger(offset)||offset<0)throw Error('Página inválida');return libraryCall('reviewQueue',offset);});
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
     return libraryCall('search', query);
