@@ -132,3 +132,11 @@ A compilação da v0.5.5 pode ser autorizada por execução manual ou commit de 
 **Validação:** preparação dos arquivos PDF.js e testes de lógica/fixture; novos testes de interface web e desktop definidos para verificar arrastar/soltar, seleção, zoom, páginas contínuas, janelas e retorno ao Studio. Não iniciar aplicativo nem compilar antes da autorização. O marcador da próxima compilação é `[build-v056]`. O EXE v0.5.5 é preservado.
 
 **Próximas etapas:** isolamento visual de circuito, régua com unidades comprovadas, favoritos/filtros; casos individuais de reparo com medições antes/depois e referências segregadas; fila de revisão de acervo, checkpoints de varredura/indexação, prévias e gestão de memória de vários documentos grandes; lupa, exportação nativa de páginas PDF e restauração da lista de janelas após reinício. BIOS permanece fora do escopo.
+
+## Escopo de fechamento da v0.5.6
+
+Candidata em desenvolvimento, ainda sem validação integrada ou nova compilação. Inclui leitor PDF contínuo e janelas independentes, abertura conjunta de documentos e pastas, ZIP sem senha (store/deflate, CRC32, limites de extração), sessões de reparo opcionais com OS e medições antes/depois, prévias do acervo, fila de revisão, pausa e checkpoints de indexação, favoritos, isolamento visual e régua. O catálogo não indexa arquivos compactados diretamente.
+
+Para a v0.5.7 ficam a extração de páginas PDF preservando texto/vetores, RAR, 7Z e compactados com senha. Não adicionar integração de IA nem exportação específica para ChatGPT ao novo fluxo de reparo. O intercâmbio JSON técnico existente permanece separado.
+
+Antes de distribuir: revisar persistência e recuperação, executar testes unitários e de interface web/Windows, validar abertura conjunta e arquivos ZIP inválidos, testar fechamento e restauração de janelas, conferir sessões antes/depois e biblioteca opcional. Compilar e publicar somente conforme autorização; preservar a versão estável e não incluir documentos técnicos particulares.
