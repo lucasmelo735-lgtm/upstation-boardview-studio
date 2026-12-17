@@ -117,3 +117,5 @@ Contornos por componente fornecidos pelo arquivo são preservados; limites decla
 - PDFs independentes até associação explícita ou abertura de equipamento confirmado; um PDF pode estar vinculado a várias placas.
 - Pesquisa técnica na placa ativa, seus registros, PDFs abertos e catálogo desktop. Anexos locais (12 MB por arquivo / 64 MB total) e backup de registros, configurações, vínculos e anexos. O acervo original, índice SQLite e cópias recentes devem ser preservados separadamente. A restauração preenche dados ausentes e relata conflitos.
 - O fluxo de validação da v0.5 só é disparado manualmente. As novas alterações aguardam autorização para testes de runtime, empacotamento e publicação; não são uma versão estável validada.
+
+A compilação da v0.5.5 pode ser autorizada por execução manual ou commit de desenvolvimento com o marcador `[build-v055]`. O fluxo gera artefatos de validação e SHA-256, sem publicar release ou modificar GitHub Pages. A publicação é uma etapa separada.

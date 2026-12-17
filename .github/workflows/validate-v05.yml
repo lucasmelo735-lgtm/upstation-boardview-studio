@@ -1,14 +1,17 @@
-name: BoardView Studio v0.5 validation and preview
+name: BoardView Studio v0.5 validation and compilation
 on:
+  push:
+    branches: [develop-v0.5]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: boardview-v05-preview
+  group: boardview-v05-build
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.ref == 'refs/heads/develop-v0.5'
+    # Only an explicitly authorized build commit or a manual dispatch runs.
+    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v055]'))
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -27,12 +30,7 @@ jobs:
         run: npm run test:ui -- --grep "desktop"
         env:
           UPSTATION_TEST_EXECUTABLE: dist/win-unpacked/UPStation BoardView Studio.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BoardView-v05-development
-          path: dist/*-Portatil.exe
-          if-no-files-found: error
-      - name: Package web preview
+      - name: Package web preview (artifact only)
         shell: bash
         run: |
           mkdir -p web-preview
@@ -42,30 +40,15 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > web-preview/build.txt
           cd web-preview
           7z a ../UPStation-Web-v0.5.5.zip .
-      - name: Publish tested prerelease
+      - name: Record checksums
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view v0.5.5-preview >/dev/null 2>&1 || gh release create v0.5.5-preview --target "$GITHUB_SHA" --prerelease --title "BoardView Studio v0.5.5 Preview" --notes "Preview: web and Windows portable, tested before publication."
-          for attempt in 1 2 3; do
-            if gh release upload v0.5.5-preview dist/*-Portatil.exe UPStation-Web-v0.5.5.zip --clobber; then exit 0; fi
-            sleep 15
-          done
-          exit 1
-      - name: Deploy tested web preview under v05 only
-        shell: bash
-        run: |
-          git fetch origin main:refs/remotes/origin/main
-          git worktree add --detach ../pages-main origin/main
-          mkdir -p ../pages-main/v05
-          cp -r web-preview/. ../pages-main/v05/
-          cat > ../pages-main/v05/download.html <<'HTML'
-          <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>UPStation BoardView Studio v0.5.5</title><style>body{background:#101820;color:#eee;font:18px system-ui;max-width:720px;margin:70px auto;padding:24px}a{display:block;color:#7dd3fc;padding:20px;border:1px solid #456;margin:16px 0;border-radius:8px}small{color:#a5b8c4}</style><h1>UPStation BoardView Studio v0.5.5</h1><p>Versão de testes. Processamento local.</p><a href="./index.html">Abrir versão web</a><a href="https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.5-preview/UPStation-BoardView-Studio-0.5.5-Windows-x64-Portatil.exe">Baixar Windows portátil (64 bits)</a><small>O catálogo de pastas e a quarentena estão disponíveis no desktop.</small></html>
-          HTML
-          cd ../pages-main
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add v05
-          git diff --cached --quiet || git commit -m "Publish tested v0.5.5 visual preview"
-          git push origin HEAD:main
+        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.5.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UPStation-BoardView-Studio-v0.5.5-validated
+          path: |
+            dist/*-Portatil.exe
+            UPStation-Web-v0.5.5.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

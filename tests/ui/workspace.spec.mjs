@@ -30,7 +30,9 @@ async function bench(page) {
   await expect(page.locator('#viewport')).toBeHidden();
   await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf', syntheticPdf(), 'application/pdf'));
   await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
-  await page.getByRole('button',{name:'Vincular PDF à placa',exact:true}).click();
+  const link=page.getByRole('button',{name:'Vincular PDF à placa',exact:true});
+  if(await link.isVisible())await link.click();
+  await expect(page.locator('#pdf-association')).toHaveText('PDF vinculado à placa atual');
   await expect.poll(() => page.locator('#pdf-canvas').evaluate(canvas => canvas.width)).toBeGreaterThan(100);
   await page.locator('#pdf-query').fill('VCC');
   await page.locator('#pdf-find').click();
@@ -40,7 +42,7 @@ async function bench(page) {
   await expect(page.locator('#results')).toContainText('VCC');
   await page.getByRole('button', { name: 'Marcadores / notas' }).click();
   await page.getByRole('button', { name: 'Adicionar marcador / nota nesta página' }).click();
-  await page.locator('dialog input').fill('Nota sintética');
+  await page.locator('dialog[open] input').fill('Nota sintética');
   await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(page.locator('#pdf-notes')).toContainText('Nota sintética');
 }
@@ -341,4 +343,31 @@ test('red branding, local attachments and unified technical search',async({page}
  await modal.locator('input').fill('Teste de anexo');
  await modal.getByRole('button',{name:'Pesquisar',exact:true}).click();
  await expect(modal).toContainText('observacao.txt');
+});
+
+test('technical backup restores missing local records and attachments without replacing conflicts',async({page})=>{
+ await page.goto('/');
+ const result=await page.evaluate(async hash=>{
+  const {saveAttachment,deleteAttachment,getAttachments,createTechnicalBackup,readTechnicalBackup,restoreTechnicalBackup}=await import('/technical-store.js');
+  const noteKey='upstation-notes:'+hash,pdfKey='upstation-pdf-notes:'+hash;
+  const notes=[{id:'n1',kind:'components',target:'R1',text:'original'}];
+  localStorage.setItem(noteKey,JSON.stringify(notes));
+  localStorage.setItem(pdfKey,JSON.stringify([{id:'p1',page:1,text:'nota PDF sintética'}]));
+  const attachment=await saveAttachment(hash,new File(['synthetic record'],'record.txt'),'captura','R1');
+  const backup=await createTechnicalBackup();
+  const imported=await readTechnicalBackup(new File([JSON.stringify(backup)],'backup.json'));
+  localStorage.setItem(noteKey,JSON.stringify([{...notes[0],text:'local atualizado'}]));
+  localStorage.removeItem(pdfKey);
+  await deleteAttachment(attachment.id);
+  const restored=await restoreTechnicalBackup(imported);
+  const records=await getAttachments(hash);
+  let biosRejected=false;try{await saveAttachment(hash,new File(['synthetic'],'dummy.bin'),'','');}catch{biosRejected=true;}
+  return {restored,notes:JSON.parse(localStorage.getItem(noteKey)),pdf:JSON.parse(localStorage.getItem(pdfKey)),file:await records[0].blob.text(),biosRejected};
+ },hash);
+ expect(result.restored.conflicts).toContain('upstation-notes:'+hash);
+ expect(result.restored.added).toBe(2);
+ expect(result.notes[0].text).toBe('local atualizado');
+ expect(result.pdf[0].text).toBe('nota PDF sintética');
+ expect(result.file).toBe('synthetic record');
+ expect(result.biosRejected).toBe(true);
 });
