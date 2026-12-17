@@ -82,6 +82,22 @@ function safeRecord(key,v){
   default:return false;
  }
 }
+// Validate a proposed local snapshot before any storage mutation.
+export function validateLocalRecovery(hash,type,value,session,cases,active){
+ if(!hashPattern.test(hash)||value?.board?.sha256!==hash)throw Error('Backup de outra placa');
+ let key,data;
+ if(type==='measurements'||type==='diagnostic'){
+  key='upstation-bv:'+hash;
+  data=type==='measurements'?{...session,measures:value.measurements}:{...session,requests:value.requests,symptom:value.symptom};
+  if(type==='measurements'&&!Array.isArray(value.measurements)||type==='diagnostic'&&!Array.isArray(value.requests))throw Error('Backup incompleto');
+ }else if(type==='mapping'){key='upstation-alias:'+hash;data=value;}
+ else{key='upstation-'+type+':'+hash;data=value.data;}
+ if(!safeRecord(key,data))throw Error('Conteúdo do backup inválido');
+ const nextCases=type==='repair-cases'?data:cases,nextSession=key==='upstation-bv:'+hash?data:session,nextActive=type==='repair-session'?data:active;
+ mergeRepairCaseRecords(nextCases,[],nextSession.measures||[]);
+ if(nextActive?.id&&!nextCases.some(c=>c.id===nextActive.id))throw Error('Caso ativo ausente no backup');
+ return {key,data};
+}
 function fromStorage(key,raw){return key==='upstation-view'?raw:JSON.parse(raw);}
 function toStorage(key,value){return key==='upstation-view'?value:JSON.stringify(value);}
 function base64(bytes){let out='';for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(out);}
