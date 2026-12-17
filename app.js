@@ -629,14 +629,49 @@ function validateKnowledge(d){
  }
  return d;
 }
+function editKnowledge(existing){
+ if(!board||!fingerprint)return;
+ const hash=fingerprint,dialog=el('dialog'),form=el('form');form.method='dialog';
+ const field=(label,value='')=>{const wrap=el('label',label),input=el('input');input.value=value;wrap.append(input);form.append(wrap);return input;};
+ const title=field('Título',existing?.title||'');
+ const kind=el('select');for(const [value,label] of [['start-sequence','Sequência de start'],['reference-measurements','Medições de referência'],['repair-history','Histórico de reparos'],['ic-diagnostic','Diagnóstico de CI']]){const o=el('option',label);o.value=value;kind.append(o);}kind.value=existing?.kind||'start-sequence';form.append(kind);
+ const component=field('CI (quando aplicável)',existing?.component||'');
+ const entries=el('div');form.append(entries);
+ const rows=[];
+ function add(e={}){
+  const row=el('fieldset'),inputs={};
+  for(const [key,label] of [['instruction','Instrução / relato'],['reference','Componente ou pad'],['net','NET original'],['condition','Condição'],['expected','Valor esperado'],['observed','Valor observado'],['evidence','Fonte / evidência']]){
+   const l=el('label',label),i=el('input');i.value=key==='evidence'?(e.evidence||[]).join('; '):(e[key]||'');l.append(i);row.append(l);inputs[key]=i;
+  }
+  const state=el('select');for(const v of ['inferred','documented','repair-observed','validated']){const o=el('option',v);o.value=v;state.append(o);}state.value=e.status||'repair-observed';row.append(state);
+  const item={row,inputs,state};rows.push(item);row.append(btn('Remover etapa',()=>{rows.splice(rows.indexOf(item),1);row.remove();}));entries.append(row);
+ }
+ for(const e of existing?.entries||[{}])add(e);
+ form.append(btn('Adicionar etapa',()=>add()),btn('Cancelar',()=>dialog.close()),btn('Salvar',()=>{
+  try{
+   if(hash!==fingerprint)throw Error('Placa alterada');
+   const d={version:1,kind:kind.value,title:title.value.trim(),board:{sha256:hash},entries:rows.map(({inputs,state})=>{const e={status:state.value};for(const [k,i] of Object.entries(inputs)){const v=i.value.trim();if(k==='evidence')e.evidence=v.split(';').map(x=>x.trim()).filter(Boolean);else if(v)e[k]=v;}return e;})};
+   if(kind.value==='ic-diagnostic')d.component=component.value.trim();
+   if(!d.title||!d.entries.length)throw Error('Informe título e pelo menos uma etapa');
+   validateKnowledge(d);
+   const key='upstation-knowledge:'+hash,docs=JSON.parse(localStorage.getItem(key)||'[]');
+   const remaining=docs.filter(v=>!existing||v.kind!==existing.kind||v.title!==existing.title);
+   if(remaining.some(v=>v.kind===d.kind&&v.title===d.title))throw Error('Já existe um registro com esse título');
+   localStorage.setItem(key,JSON.stringify([...remaining,d]));persist();renderKnowledge();dialog.close();
+  }catch(e){status(e.message);}
+ }));
+ dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+}
 function renderKnowledge(){
  knowledgePanel.replaceChildren();
  if(!fingerprint)return;
+ knowledgePanel.append(btn('Novo registro técnico',()=>editKnowledge()));
  let docs;try{docs=JSON.parse(localStorage.getItem('upstation-knowledge:'+fingerprint)||'[]');}catch{return;}
  for(const d of docs){try{validateKnowledge(d);}catch{continue;}
- const details=el('details');details.append(el('summary',d.title));
+ const details=el('details');details.append(el('summary',d.title),btn('Editar registro',()=>editKnowledge(d)));
  for(const e of d.entries){const row=el('div',undefined,'measurement');
  row.append(el('small',e.status+' · '+e.instruction+(e.condition?' · '+e.condition:'')+(e.expected?' · Esperado: '+e.expected:'')+(e.observed?' · Observado: '+e.observed:'')),el('small','Fonte: '+e.evidence.join('; ')));
+ if(e.reference)row.append(btn(e.reference,()=>{const p=board.parts.find(p=>p.ref===e.reference);if(p)selectPart(p);else status('Localize o pad pela busca: '+e.reference);},'point'));
  if(e.net)row.append(btn(e.net,()=>{const match=[...board.nets].find(([id,n])=>n===e.net);if(match)selectNet(match[0]);},'point'));
  details.append(row);}
  knowledgePanel.append(details);}
