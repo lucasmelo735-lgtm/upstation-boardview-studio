@@ -1,4 +1,4 @@
-import { openFile,importEquipmentRecords } from './app.js';
+import { openFile,importEquipmentRecords,activeBoardHash } from './app.js';
 import { openPdf,showEquipmentMode } from './pdf-reader.js';
 
 const panel = document.createElement('section');
@@ -266,3 +266,16 @@ action('quarantine').onclick=async()=>{
   const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
  }catch(e){status(e.message);}
 };
+
+let recoveredHash=null,recoverySequence=0;
+window.addEventListener('upstation-board-ready',async()=>{
+ const hash=activeBoardHash();
+ if(!hash||hash===recoveredHash||!api?.openEquipmentByHash)return;
+ recoveredHash=hash;const seq=++recoverySequence;
+ try{
+  const workspace=await api.openEquipmentByHash(hash);
+  if(seq!==recoverySequence||activeBoardHash()!==hash||!workspace||workspace.board?.sha256!==hash)return;
+  const result=importEquipmentRecords(hash,workspace.records);
+  status(result.imported+' registros técnicos recuperados'+(result.warnings.length?' · '+result.warnings.join('; '):''));
+ }catch(error){console.warn('Recuperação técnica:',error.message);}
+});
