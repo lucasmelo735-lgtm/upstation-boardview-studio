@@ -221,10 +221,14 @@ else app.whenReady().then(() => {
     organizing=true;
     const entries=batch.entries,originalRoot=batch.activePath;batch=null;
     try{
-    const keys=['category','manufacturer','model','boardCode','revision','evidence'];
-    if(!keys.every(k=>typeof fields?.[k]==='string'&&fields[k].trim()&&fields[k].length<=500))throw Error('Identificação incompleta');
-    const identity=Object.fromEntries(keys.map(k=>[k,fields[k].trim()]));
-    identity.evidence=[identity.evidence];identity.status='confirmed';
+    const keys=['category','manufacturer','model','boardCode','revision','observations'];
+    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=500)||!fields?.boardCode?.trim()||!fields?.category?.trim())throw Error('Informe a categoria e o código da placa');
+    const identity=Object.fromEntries(keys.map(k=>[k,(fields[k]||'').trim()]));
+    identity.manufacturer ||= 'Fabricante não informado';
+    identity.revision ||= 'Revisão não informada';
+    identity.models=[...new Set(identity.model.split(/[;\n]/).map(v=>v.trim()).filter(Boolean))];
+    identity.model=identity.models.join('; ');
+    identity.evidence=['Identificação confirmada manualmente pelo técnico'];identity.status='confirmed';
     const config=await libraryCall('libraryConfiguration');
     if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
     if(originalRoot&&originalRoot!==config.activePath)throw Error('Pasta da biblioteca alterada; abra o documento novamente');
