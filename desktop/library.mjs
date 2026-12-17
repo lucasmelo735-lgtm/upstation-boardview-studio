@@ -122,13 +122,15 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       scanProgress.processed++;
       await new Promise(resolve=>setImmediate(resolve));
     }
+    await scanCheckpoint();
     db.exec('BEGIN IMMEDIATE');
     try {
       for (const row of old.values())if(!documentKinds.has(JSON.parse(row.data).kind))remove.run(row.id);
-      for (const file of report.removed) remove.run(old.get(file.path).id);
+      for (const file of report.removed) {const row=old.get(file.path);if(row)remove.run(row.id);}
       for (const file of report.unavailable) {
         const row = old.get(file.path);
-        upsert.run(row.id, row.path, JSON.stringify(file), row.indexed);
+        if(!row)continue;
+        upsert.run(row.id, row.path, JSON.stringify({...JSON.parse(row.data),...file}), row.indexed);
       }
       db.exec('COMMIT');
     } catch (error) {
