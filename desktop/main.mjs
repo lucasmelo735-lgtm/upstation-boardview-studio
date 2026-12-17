@@ -130,6 +130,7 @@ else app.whenReady().then(() => {
     console.error(error);
   });
   const records = openRecords(app.getPath('userData'));
+  handle('listRecordBackups',(hash,type)=>records.listBackups(hash,type));
   handle('readRecord',async(hash,type)=>{
     const local=await records.read(hash,type);
     if(local!==null)return local;
