@@ -185,11 +185,12 @@ async function importBatch(inspected=null){
   }
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';form.append(cancel,submit);
-  form.onsubmit=async e=>{e.preventDefault();const fields=Object.fromEntries(new FormData(form));dialog.close();button.disabled=true;
+  let finish;const finished=new Promise(resolve=>finish=resolve);let submitting=false;
+  form.onsubmit=async e=>{e.preventDefault();if(submitting)return;submitting=true;submit.disabled=true;cancel.disabled=true;const fields=Object.fromEntries(new FormData(form));button.disabled=true;
    try{const result=await api.organizeBatch(fields,batch.batchId);if(result)await refresh();if(result?.indexWarnings?.length)alert(result.indexWarnings.join('\n'));status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder:'Importação cancelada');}
-   catch(error){status(error.message);}finally{button.disabled=false;}
+   catch(error){status(error.message);}finally{dialog.close();finish();}
   };
-  dialog.append(form);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  dialog.append(form);panel.append(dialog);dialog.addEventListener('cancel',e=>{if(submitting)e.preventDefault();});dialog.addEventListener('close',()=>{dialog.remove();if(!submitting)finish();},{once:true});dialog.showModal();await finished;
  }catch(error){status(error.message);}finally{button.disabled=false;}
 }
 action('import').onclick=()=>importBatch();
@@ -202,8 +203,7 @@ window.addEventListener('upstation-document-opened',e=>{
   const batch=await api.inspectOpenedDocument(file);if(!batch)return;
   panel.hidden=false;
   await importBatch(batch);
-  const dialog=panel.querySelector('dialog[open]');
-  if(dialog)await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+
  }).catch(error=>{console.warn('Catalogação local:',error.message);status(error.message);});
 });
 get('import-drop').hidden=!api?.inspectBatch;
