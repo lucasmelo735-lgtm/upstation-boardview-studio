@@ -1,4 +1,4 @@
-import { openFile,importEquipmentRecords } from './app.js';
+import { openFile,importEquipmentRecords,activeBoardHash } from './app.js';
 import { openPdf,showEquipmentMode } from './pdf-reader.js';
 
 const panel = document.createElement('section');
@@ -6,11 +6,10 @@ panel.hidden = true;
 panel.id = 'library-panel';
 panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action="close">Fechar</button></header>
 <p data-role="status" role="status"></p>
-<div><select data-role="type" aria-label="Tipo de fonte"><option value="personal">Pessoal</option>
-<option value="course">Curso</option><option value="incoming">Entrada</option></select>
-<button data-action="import">Importar material técnico</button><button data-action="folder">Adicionar pastas</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
+<div><p data-role="library-location">Nenhuma pasta configurada</p>
+<button data-action="import">Importar material técnico</button><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
 <div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
-<details><summary>Fontes e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
+<details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div data-role="results"></div>`;
 document.body.append(panel);
 const toggle = document.createElement('button');
@@ -26,49 +25,12 @@ function line(text) {
   p.textContent = text;
   return p;
 }
-function organize(entry) {
-  const dialog = document.createElement('dialog');
-  const form = document.createElement('form');
-  const fields = [
-    ['manufacturer', 'Fabricante', ''], ['model', 'Modelo', entry.model],
-    ['boardCode', 'Código da placa', entry.boardCode], ['revision', 'Revisão', entry.revision],
-    ['evidence', 'Evidência da identificação', ''],
-  ];
-  for (const [name, text, value] of fields) {
-    const label = document.createElement('label');
-    const input = document.createElement('input');
-    input.name = name;
-    input.required = true;
-    input.maxLength = 500;
-    input.value = value ?? '';
-    label.append(text, input);
-    form.append(label);
-  }
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.textContent = 'Cancelar';
-  cancel.onclick = () => dialog.close();
-  const submit = document.createElement('button');
-  submit.textContent = 'Selecionar destino';
-  form.append(cancel, submit);
-  form.onsubmit = async event => {
-    event.preventDefault();
-    dialog.close();
-    try {
-      const destination = await api.organize(entry.id, Object.fromEntries(new FormData(form)));
-      if (destination) status('Cópia criada em ' + destination);
-    } catch (error) { status(error.message); }
-  };
-  dialog.append(form);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
-  panel.append(dialog);
-  dialog.showModal();
-}
 async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
     const roots = await api.listSources();
-    get('sources').replaceChildren(...roots.map(root => line(root.type + ' · ' + root.path)));
+    const config=await api.configuration();action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit'])action(key).disabled=!config.activePath;
+    get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
     await search();
   } catch (error) { status(error.message); }
 }
@@ -81,10 +43,11 @@ async function search() {
     const box = get('results');
     box.replaceChildren();
     for (const row of rows) {
+      if(row.kind==='binary')continue;
       const item = document.createElement('div');
       const label = document.createElement('span');
-      label.textContent = [row.name, row.kind === 'binary' ? 'Candidato a BIOS' : '',
-        row.boardCode, row.revision, row.model, row.page ? 'Pág. ' + row.page : '',
+      label.textContent = [row.name, 
+        row.boardCode, row.revision, row.model, row.identityStatus==='confirmed'?'Confirmado':'A confirmar', row.page ? 'Pág. ' + row.page : '',
         row.match, row.change === 'unavailable' ? 'Indisponível' : ''].filter(Boolean).join(' · ');
       label.title = row.indexError || row.path;
       item.append(label);
@@ -102,7 +65,20 @@ async function search() {
             } catch (error) { status(error.message); }
           };
           item.append(open);
-          if(api.openEquipment){
+          if(api.addCompatibleModels&&row.identityStatus==='confirmed'){
+            const edit=document.createElement('button');edit.textContent='Editar modelos';
+            edit.onclick=()=>{
+              const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input');
+              input.placeholder='Modelos separados por ponto e vírgula';input.value=row.model||'';input.required=false;input.maxLength=25000;
+              const save=document.createElement('button');save.textContent='Salvar';
+              const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();
+              form.append(line('Edite os modelos compatíveis. Deixe vazio para remover todos.'),input,save,cancel);d.append(form);panel.append(d);
+              d.addEventListener('close',()=>d.remove(),{once:true});
+              form.onsubmit=async e=>{e.preventDefault();save.disabled=true;cancel.disabled=true;try{await api.addCompatibleModels(row.id,input.value.split(';').map(v=>v.trim()).filter(Boolean));d.close();await search();}catch(error){status(error.message);}finally{save.disabled=false;cancel.disabled=false;}};
+              d.showModal();
+            };item.append(edit);
+          }
+          if(api.openEquipment&&row.identityStatus==='confirmed'){
            const equipment=document.createElement('button');
            equipment.textContent='Abrir equipamento';
            equipment.onclick=async()=>{
@@ -126,10 +102,16 @@ async function search() {
            item.append(equipment);
           }
         }
-        const copy = document.createElement('button');
-        copy.textContent = 'Organizar cópia';
-        copy.onclick = () => organize(row);
-        item.append(copy);
+        if(api.inspectCatalogDocument&&row.identityStatus!=='confirmed'){
+          const copy = document.createElement('button');
+          copy.textContent = 'Catalogar';
+          copy.onclick = async () => {
+            copy.disabled=true;
+            try{await importBatch(await api.inspectCatalogDocument(row.id));}
+            catch(error){status(error.message);}finally{copy.disabled=false;}
+          };
+          item.append(copy);
+        }
       }
       box.append(item);
     }
@@ -138,8 +120,9 @@ async function search() {
 }
 toggle.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) void refresh(); };
 action('close').onclick = () => { panel.hidden = true; };
+action('disable').disabled=!api;action('disable').onclick=async()=>{try{await api.disableLibrary();await refresh();}catch(e){status(e.message);}};
 action('folder').onclick = async () => {
-  try { await api.addSource(get('type').value); await refresh(); }
+  try { await api.addSource('personal'); await refresh(); }
   catch (error) { status(error.message); }
 };
 async function scan(force=false) {
@@ -174,21 +157,37 @@ async function importBatch(inspected=null){
   if(batch.warning)form.append(line(batch.warning));
   const category=document.createElement('select');category.name='category';
   for(const value of ['Notebooks','Consoles','Outros'])category.add(new Option(value,value));
+  const model=(batch.model||'').toUpperCase();
+  if(/^(PS[2345]|XBOX|SWITCH)/.test(model))category.value='Consoles';
+  else if(/^(XPS|INSPIRON|LATITUDE|THINKPAD|IDEAPAD|NP)/.test(model))category.value='Notebooks';
   form.append(category);
-  for(const [name,label,value] of [['manufacturer','Fabricante',batch.manufacturer],['model','Modelo',batch.model],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação','']]){
+  for(const [name,label,value] of [['manufacturer','Fabricante (opcional)',batch.manufacturer],['model','Modelos compatíveis (opcional; separados por ponto e vírgula)',batch.model],['boardCode','Código da placa',batch.boardCode],['revision','Revisão (opcional)',batch.revision],['observations','Observações (opcional)','']]){
    const field=document.createElement('label'),input=document.createElement('input');
-   input.name=name;input.value=value||'';input.required=true;input.maxLength=500;field.append(label,input);form.append(field);
+   input.name=name;input.value=value||'';input.required=name==='boardCode';input.maxLength=name==='model'?25000:500;field.append(label,input);form.append(field);
   }
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';form.append(cancel,submit);
-  form.onsubmit=async e=>{e.preventDefault();const fields=Object.fromEntries(new FormData(form));dialog.close();button.disabled=true;
+  let finish;const finished=new Promise(resolve=>finish=resolve);let submitting=false;
+  form.onsubmit=async e=>{e.preventDefault();if(submitting)return;submitting=true;submit.disabled=true;cancel.disabled=true;const fields=Object.fromEntries(new FormData(form));button.disabled=true;
    try{const result=await api.organizeBatch(fields,batch.batchId);if(result)await refresh();if(result?.indexWarnings?.length)alert(result.indexWarnings.join('\n'));status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder:'Importação cancelada');}
-   catch(error){status(error.message);}finally{button.disabled=false;}
+   catch(error){status(error.message);}finally{dialog.close();finish();}
   };
-  dialog.append(form);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+  dialog.append(form);panel.append(dialog);dialog.addEventListener('cancel',e=>{if(submitting)e.preventDefault();});dialog.addEventListener('close',()=>{dialog.remove();if(!submitting)finish();},{once:true});dialog.showModal();await finished;
  }catch(error){status(error.message);}finally{button.disabled=false;}
 }
 action('import').onclick=()=>importBatch();
+let openedQueue=Promise.resolve();
+window.addEventListener('upstation-document-opened',e=>{
+ const file=e.detail;
+ if(!api?.inspectOpenedDocument||!(file instanceof File))return;
+ openedQueue=openedQueue.catch(()=>{}).then(async()=>{
+  const config=await api.configuration();if(!config.activePath)return;
+  const batch=await api.inspectOpenedDocument(file);if(!batch)return;
+  panel.hidden=false;
+  await importBatch(batch);
+
+ }).catch(error=>{console.warn('Catalogação local:',error.message);status(error.message);});
+});
 get('import-drop').hidden=!api?.inspectBatch;
 window.addEventListener('upstation-import-ready',e=>{
  try{void importBatch(JSON.parse(e.detail));}catch(error){status(error.message);}
@@ -248,4 +247,61 @@ action('quarantine').onclick=async()=>{
   }
   const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();dialog.append(close);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
  }catch(e){status(e.message);}
+};
+
+let recoveredHash=null,recoverySequence=0;
+window.addEventListener('upstation-board-ready',async()=>{
+ const hash=activeBoardHash();
+ if(!hash||hash===recoveredHash||!api?.openEquipmentByHash)return;
+ recoveredHash=hash;const seq=++recoverySequence;
+ try{
+  const workspace=await api.openEquipmentByHash(hash);
+  if(seq!==recoverySequence||activeBoardHash()!==hash||!workspace||workspace.board?.sha256!==hash)return;
+  const result=importEquipmentRecords(hash,workspace.records);
+  status(result.imported+' registros técnicos recuperados'+(result.warnings.length?' · '+result.warnings.join('; '):''));
+ }catch(error){console.warn('Recuperação técnica:',error.message);}
+});
+
+/* Recent documents are local, independent of the optional library. */
+const recentButton=document.createElement('button');
+recentButton.type='button';recentButton.textContent='Recentes';
+document.getElementById('filename').after(recentButton);
+function recentDB(){return new Promise((resolve,reject)=>{
+ const req=indexedDB.open('upstation-recent-documents',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('files',{keyPath:'hash'});
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+});}
+async function recentTransaction(mode,operation){
+ const db=await recentDB();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('files',mode),request=operation(tx.objectStore('files'));
+  tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+ });}finally{db.close();}
+}
+let recentQueue=Promise.resolve();
+window.addEventListener('upstation-document-opened',e=>{
+ const file=e.detail;if(!(file instanceof File)||file.size>100*1024*1024)return;
+ recentQueue=recentQueue.catch(()=>{}).then(async()=>{
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+  await recentTransaction('readwrite',store=>store.put({hash,file,name:file.name,at:Date.now()}));
+  const rows=await recentTransaction('readonly',store=>store.getAll());
+  let total=0;for(const [i,row] of rows.sort((a,b)=>b.at-a.at).entries()){
+   total+=row.file.size;if(i>=12||total>250*1024*1024)await recentTransaction('readwrite',store=>store.delete(row.hash));
+  }
+ }).catch(error=>console.warn('Recentes:',error.message));
+});
+recentButton.onclick=async()=>{
+ try{
+  const rows=await recentTransaction('readonly',store=>store.getAll());
+  const dialog=document.createElement('dialog');dialog.append(line('Arquivos recentes · cópias locais'));
+  for(const row of rows.sort((a,b)=>b.at-a.at)){
+   const open=document.createElement('button');open.textContent=row.name;
+   open.onclick=async()=>{dialog.close();try{const file=new File([row.file],row.name);if(/\.pdf$/i.test(row.name))await openPdf(file);else await openFile(file);}catch(error){status(error.message);}};
+   dialog.append(open);
+  }
+  if(!rows.length)dialog.append(line('Nenhum arquivo recente.'));
+  const clear=document.createElement('button');clear.textContent='Limpar recentes';clear.onclick=async()=>{await recentTransaction('readwrite',store=>store.clear());dialog.close();};
+  const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();
+  dialog.append(clear,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ }catch(error){status(error.message);}
 };

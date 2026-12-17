@@ -483,6 +483,11 @@ function backupRecord(type, fields){
 async function recoverRecords(hash){
  const api=window.upstationLibrary;
  if(!api)return;
+ for(const [type,prefix] of Object.entries(optionalRecords)){
+  const key=prefix+hash;
+  if(localStorage.getItem(key)!==null)continue;
+  try{const record=await api.readRecord(hash,type);if(record?.board?.sha256===hash&&record.data!==undefined&&localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(record.data));}catch(error){console.warn('Recuperação opcional:',error.message);}
+ }
  const sessionKey='upstation-bv:'+hash,mappingKey='upstation-alias:'+hash;
  if(!localStorage.getItem(sessionKey)){
   const [measurement,diagnostic]=await Promise.all([api.readRecord(hash,'measurements'),api.readRecord(hash,'diagnostic')]);
@@ -495,8 +500,12 @@ async function recoverRecords(hash){
   if(map&&!localStorage.getItem(mappingKey))localStorage.setItem(mappingKey,JSON.stringify(map));
  }
 }
+const optionalRecords={notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:'};
 function persist(){
  if(!fingerprint)return;
+ for(const [type,prefix] of Object.entries(optionalRecords)){
+  try{const raw=localStorage.getItem(prefix+fingerprint);if(raw!==null)backupRecord(type,{data:JSON.parse(raw)});}catch(error){console.warn('Registro opcional:',error.message);}
+ }
  const symptom=$('symptom').value;
  try{localStorage.setItem('upstation-bv:'+fingerprint,JSON.stringify({measures,requests,symptom,view:{zoom,cx,cy,angle,mirror,side,enabled:[...enabled],pointId:selected?.id,net,part}}));}
  catch{status('Armazenamento local indisponível; exporte a sessão.');}
@@ -563,6 +572,7 @@ export async function openFile(f,key=''){
   if(seq!==loadSeq)return null;
   board=decoded.board;buildIndexes();name=f.name;fingerprint=fp;loadAliases();renderKnowledge();if(!key&&!new URLSearchParams(location.search).has('demo'))cacheBoard(f).catch(()=>status('Não foi possível salvar o arquivo para recuperação automática.'));selected=null;net=null;part=null;angle=0;mirror=1;side='all';$('mirror').setAttribute('aria-pressed','false');enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}');measures=m.measures||[];requests=m.requests||[];$('symptom').value=m.symptom||'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all',true);try{const v=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=v.angle||0;mirror=v.mirror===-1?-1:1;$('mirror').setAttribute('aria-pressed',String(mirror===-1));updateFitScale();enabled=new Set((v.enabled||board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
  window.dispatchEvent(new Event('upstation-board-ready'));
+ if(!new URLSearchParams(location.search).has('demo'))window.dispatchEvent(new CustomEvent('upstation-document-opened',{detail:f}));
  return fp;
  }catch(err){if(seq===loadSeq){$('loading').hidden=true;status(err.message);}return null;}
 }
