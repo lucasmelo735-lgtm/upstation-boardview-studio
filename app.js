@@ -467,6 +467,21 @@ try{const saved=JSON.parse(localStorage.getItem('upstation-bv:colors')||'{}');fo
 function applyColors(){for(const [key,input] of colorInputs){input.value=visualColors[key];document.documentElement.style.setProperty('--bv-'+key,visualColors[key]);}try{localStorage.setItem('upstation-bv:colors',JSON.stringify(Object.fromEntries(Object.keys(colorFields).map(k=>[k,visualColors[k]]))));}catch{}schedule();}
 for(const [key,label] of Object.entries(colorFields)){const row=el('label',label),input=el('input');input.type='color';input.id='color-'+key;input.setAttribute('aria-label',label);input.oninput=()=>{visualColors[key]=input.value;applyColors();};row.append(input);$('board-colors').append(row);colorInputs.set(key,input);}
 $('reset-colors').onclick=()=>{visualColors={...boardColors};applyColors();};
+const appearanceDialog=el('dialog'),appearancePanel=document.querySelector('.color-options');
+appearanceDialog.setAttribute('aria-label','Aparência da placa');
+const appearanceTitle=el('h2','Aparência da placa');
+appearancePanel.open=true;appearancePanel.querySelector('summary').hidden=true;
+appearanceDialog.append(appearanceTitle,appearancePanel,btn('Fechar',()=>appearanceDialog.close()));
+document.body.append(appearanceDialog);
+const appearanceButton=btn('Aparência',()=>{openSettings(false);appearanceDialog.showModal();});
+appearanceButton.title='Configurar cores da placa e do fundo';
+settingsButton.after(appearanceButton);
+for(const [key,palette] of Object.entries({surface:['#292e28','#181818','#eeeeee','#205d3c','#244d78','#78282b'],background:['#424242','#181818','#777777','#dddddd','#ffffff']})){
+ const input=colorInputs.get(key),row=el('div');row.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
+ for(const color of palette){const swatch=btn('',()=>{visualColors[key]=color;applyColors();});swatch.title=color;swatch.setAttribute('aria-label',colorFields[key]+' '+color);swatch.style.cssText='background:'+color+';width:28px;height:28px;border:1px solid #888';row.append(swatch);}
+ input.parentElement.after(row);
+}
+
 applyColors();
 const recorded = new Map();
 function backupRecord(type, fields){
@@ -595,7 +610,7 @@ const closeBoardButton=btn('×',async()=>{
  $('filename').textContent='Nenhuma placa aberta';$('empty').hidden=false;$('loading').hidden=true;$('search').value='';$('results').replaceChildren();$('results').hidden=true;$('layers').replaceChildren();$('stats').textContent='Abra um arquivo de boardview.';$('selection').textContent='Clique em um pad, via ou trilha.';$('netpoints').replaceChildren();$('logical-note').hidden=true;$('history').replaceChildren();$('requests').replaceChildren();$('symptom').value='';$('value').value='';$('notes').value='';$('save').disabled=true;closeBoardButton.hidden=true;renderKnowledge();hideHover();updateZoomLabel();schedule();
  try{await clearCachedBoard();status('Placa fechada');}catch{status('Placa fechada; falha ao limpar recuperação local.');}
 });
-closeBoardButton.id='close-board';closeBoardButton.title='Fechar boardview';closeBoardButton.setAttribute('aria-label','Fechar boardview');closeBoardButton.hidden=true;$('filename').after(closeBoardButton);
+closeBoardButton.id='close-board';closeBoardButton.title='Fechar boardview';closeBoardButton.setAttribute('aria-label','Fechar boardview');closeBoardButton.hidden=true;const filenameGroup=el('span');filenameGroup.style.cssText='display:inline-flex;align-items:center;gap:6px;min-width:0';$('filename').before(filenameGroup);filenameGroup.append($('filename'),closeBoardButton);
 window.addEventListener('upstation-board-ready',()=>{closeBoardButton.hidden=!board;});
 async function restoreBoard(){const db=await sessionDB();try{const saved=await new Promise((resolve,reject)=>{const q=db.transaction('session').objectStore('session').get('last');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});if(saved&&!board&&!loadSeq)openFile(new File([saved.file],saved.name));}finally{db.close();}}
 let aliases={components:{},nets:{}};
