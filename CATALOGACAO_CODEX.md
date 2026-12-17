@@ -3,17 +3,17 @@
 Copie o bloco abaixo para uma sessão do Codex com acesso local ao acervo. Preencha os caminhos primeiro.
 
 ```text
-Catalogue meu acervo local para o UPStation BoardView Studio v0.4.
+Catalogue apenas os esquemas PDF e boardviews do meu acervo local para o UPStation BoardView Studio v0.5.5.
 
 Fontes de cursos: [caminhos]
 Fontes pessoais: [caminhos]
 Materiais de entrada: [caminhos]
 Pasta da biblioteca organizada: [caminho separado das fontes]
-Repositório do aplicativo, se disponível localmente: [caminho], branch develop-v0.4.
+Repositório do aplicativo, se disponível localmente: [caminho], branch develop-v0.5.
 
 Leia AGENTS.md, LIBRARY_SPEC.md e os schemas JSON do projeto. Trabalhe na primeira etapa somente em leitura nas fontes. Inventarie extensão, bytes, data de modificação e SHA-256. Registre erros de acesso em separado. Compare com o inventário anterior, quando houver, e indique adições, mudanças e remoções confirmadas. Mantenha registros de fontes indisponíveis.
 
-Identifique fabricante, modelo, código de placa e revisão com evidência observada. Separe pistas de nome de arquivo das identificações confirmadas. Mantenha casos ambíguos sem classificação. Agrupe duplicatas exatas por SHA-256. Trate imagens binárias como candidatas a BIOS até haver evidência. Use os módulos locais para indexar referências, NETs e texto de PDFs. Preserve os nomes e referências originais. Relacione dados de geometria e registros técnicos pelo hash da placa. Não infira fatos elétricos a partir de nomes e coincidências de texto.
+Identifique categoria, código de placa, fabricante, revisão e modelos comerciais compatíveis quando houver evidência observada. Categoria e código são obrigatórios para confirmação; os outros campos são opcionais. Separe pistas de nome de arquivo das identificações confirmadas. Mantenha casos ambíguos sem classificação. Agrupe duplicatas exatas por SHA-256. Ignore BIOS, firmware, BIN, ROM e arquivos compactados; não indexe, organize ou mova esses materiais. Use os módulos locais para indexar referências, NETs e texto de PDFs. Preserve os nomes e referências originais. Relacione dados de geometria e registros técnicos pelo hash da placa. Não infira fatos elétricos a partir de nomes e coincidências de texto.
 
 Entregue um resumo curto e um plano de cópia com origem, destino, SHA-256 e evidência. Deixe tudo que envolva cópia para depois da minha confirmação. Se eu aprovar, verifique de novo os hashes, crie apenas destinos novos e registre a procedência. Preserve os originais, as medições, os mapas de aliases, os roteiros e as anotações existentes. Não envie materiais, conteúdo textual dos documentos, caminhos ou inventários privados ao GitHub nem para APIs externas. Gere o relatório detalhado localmente e mantenha a conversa restrita a contagens, problemas e decisões.
 ```

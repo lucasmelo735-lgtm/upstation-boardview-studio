@@ -2,6 +2,7 @@ import {readdir,stat,realpath,open} from 'node:fs/promises';
 import {join,relative,isAbsolute,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {hashFile} from './duplicates.mjs';
+import {documentKind} from './catalog.mjs';
 export async function partialHash(path,size){
  const handle=await open(path,'r');
  try{
@@ -33,7 +34,7 @@ export async function auditCollection(sources,cache=null,checkpoint=async()=>{})
    try{
     if(relative(path,await realpath(path))!=='')continue;
     if(entry.isDirectory()){await walk(path,source);continue;}
-    if(!entry.isFile()||seen.has(path)||/\.json$/i.test(entry.name))continue;
+    if(!entry.isFile()||seen.has(path)||!documentKind(entry.name))continue;
     seen.add(path);const info=await stat(path);
     if(!info.size)continue;
     const files=sizes.get(info.size)||[];

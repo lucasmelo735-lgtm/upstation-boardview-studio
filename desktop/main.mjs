@@ -206,6 +206,18 @@ else app.whenReady().then(() => {
       return {...result,batchId:batch.id};
     }finally{inspecting=false;}
   });
+  handle('inspectCatalogDocument',async id=>{
+    if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');
+    if(inspecting||organizing)throw Error('Importação em andamento');
+    inspecting=true;batch=null;
+    try{
+      const config=await libraryCall('libraryConfiguration');
+      if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
+      const result=await libraryCall('inspectCatalogDocument',id);
+      batch={id:randomUUID(),entries:result.entries,activePath:config.activePath};
+      return {...result,batchId:batch.id};
+    }finally{inspecting=false;}
+  });
   handle('inspectBatch', async () => {
     if(inspecting||organizing)throw Error('Importação em andamento');
     inspecting=true;batch=null;
@@ -226,7 +238,7 @@ else app.whenReady().then(() => {
     const entries=batch.entries,originalRoot=batch.activePath;batch=null;
     try{
     const keys=['category','manufacturer','model','boardCode','revision','observations'];
-    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=500)||!fields?.boardCode?.trim()||!fields?.category?.trim())throw Error('Informe a categoria e o código da placa');
+    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=(k==='model'?25000:500))||!fields?.boardCode?.trim()||!fields?.category?.trim())throw Error('Informe a categoria e o código da placa');
     const identity=Object.fromEntries(keys.map(k=>[k,(fields[k]||'').trim()]));
     identity.manufacturer ||= 'Fabricante não informado';
     identity.revision ||= 'Revisão não informada';

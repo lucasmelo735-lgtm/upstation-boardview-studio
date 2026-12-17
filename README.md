@@ -1,6 +1,6 @@
 # UPStation BoardView Studio
 
-Aplicativo de bancada para boardviews, esquemas PDF e pesquisa no acervo local. Esta documentação é da branch `develop-v0.4`.
+Aplicativo de bancada para boardviews, esquemas PDF e pesquisa no acervo local. Esta documentação é da branch de desenvolvimento `develop-v0.5`; a versão estável permanece separada.
 
 ## Windows
 
@@ -12,11 +12,11 @@ O aplicativo usa Electron, Chromium e PDF.js incluído no pacote. O executável 
 
 ## Biblioteca
 
-Em **Biblioteca**, escolha o tipo de fonte e adicione uma ou mais pastas. Use **Atualizar catálogo** na primeira leitura e após mudanças. Abra os PDFs diretamente na página encontrada ou os boardviews no leitor. A busca cobre metadados, componentes, NETs e texto extraído de PDFs. PDFs digitalizados sem camada de texto ficam disponíveis por nome, pois esta versão não inclui OCR.
+A biblioteca de pastas é opcional e está disponível na versão desktop. O leitor funciona normalmente sem ela. Em **Biblioteca**, selecione a pasta ativa e use **Atualizar catálogo** na primeira leitura e após mudanças. A pesquisa inclui nomes de arquivos, placa, revisão, modelos compatíveis, componentes, NETs e texto de PDFs. PDFs digitalizados sem camada de texto continuam disponíveis por nome; não há OCR.
 
-Códigos, modelos e revisões sugeridos no catálogo são pistas extraídas do nome do arquivo. Arquivos binários são candidatos a BIOS. Abra **Fontes e alterações** para consultar duplicatas exatas e o último resultado da varredura. Fontes indisponíveis mantêm os registros anteriores. O índice SQLite pode ser recriado; ele fica separado do perfil Chromium e dos arquivos originais.
+Abra ou arraste esquemas e boardviews, ou selecione **Importar material técnico** para reunir documentos do mesmo equipamento. Revise as pistas de identificação e confirme a categoria e o código da placa. Fabricante, revisão e modelos comerciais são opcionais. Em resultados sem identificação confirmada, use **Catalogar**. O programa propõe cópias em categoria/fabricante/código/revisão e mantém os originais intactos. A lista de modelos compatíveis pode ser editada (inclusive removida) sem mover a pasta. Confira o destino antes de confirmar.
 
-Para classificar um material, use **Organizar cópia**, informe a identificação comprovada e a evidência, selecione o destino e confira a proposta. A confirmação copia o conteúdo para fabricante/código/revisão e escreve a procedência em um JSON de identificação ao lado. Destinos existentes são recusados. Para a catalogação inicial de um acervo grande, use [CATALOGACAO_CODEX.md](CATALOGACAO_CODEX.md).
+Somente esquemas PDF e boardviews reconhecidos entram no catálogo e na análise de duplicados. BIOS, firmware, arquivos binários e compactados ficam fora dessa função. Abra **Acervo existente e alterações** para consultar a última varredura. Fontes indisponíveis conservam os registros anteriores. **Organizar acervo** sugere duplicatas por SHA-256, com quarentena reversível apenas mediante confirmação. O índice SQLite pode ser reconstruído sem apagar a identificação, as medições ou os registros técnicos. Em uma pasta de equipamento confirmada e única, os registros também podem ser espelhados em `Registros_UPStation/<SHA-256>`. Veja [LIBRARY_SPEC.md](LIBRARY_SPEC.md) e [CATALOGACAO_CODEX.md](CATALOGACAO_CODEX.md).
 
 ## Uso na bancada
 

@@ -3,6 +3,7 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join,extname,resolve,relative} from 'node:path';
 const formats={pdf:'schematic',pcb:'boardview',brd:'boardview',bvr:'boardview',bv:'boardview',cad:'boardview',bdv:'boardview',fz:'boardview',tvw:'boardview',cae:'boardview',bin:'binary',rom:'binary',fd:'binary',zip:'archive',rar:'archive','7z':'archive'};
+export const documentKind=name=>{const kind=formats[extname(name).slice(1).toLowerCase()];return ['schematic','boardview'].includes(kind)?kind:null;};
 const stamp=s=>[s.size,s.mtimeMs,s.ctimeMs,s.dev,s.ino];
 const unchanged=(a,b)=>stamp(a).every((v,i)=>v===stamp(b)[i]);
 async function hash(path){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
@@ -18,7 +19,7 @@ export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,d
    if(e.isSymbolicLink()||e.name.toLowerCase()==='.upstation-quarantine')continue;
    if(e.isDirectory()){await walk(path,source);continue;}
    if(!e.isFile()||seen.has(path))continue;
-   if(documentOnly&&!['schematic','boardview'].includes(formats[extname(e.name).slice(1).toLowerCase()]))continue;
+   if(documentOnly&&!documentKind(e.name))continue;
    seen.add(path);
    try{
     const a=await stat(path),ext=extname(e.name).slice(1).toLowerCase(),prior=old.get(path);

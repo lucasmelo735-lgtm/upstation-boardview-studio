@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {scanLibrary} from '../library/catalog.mjs';
 import {planBatchImport} from '../library/organize.mjs';
 test('document-only scan ignores firmware',async()=>{
- const root=await mkdtemp(join(tmpdir(),'upstation-v055-'));
+ const root=await realpath(await mkdtemp(join(tmpdir(),'upstation-v055-')));
  try{
   await writeFile(join(root,'firmware.bin'),'synthetic');
   await writeFile(join(root,'board.brd'),'synthetic');
@@ -25,7 +25,7 @@ test('board folder is independent of commercial model',()=>{
 import {readEquipment} from '../library/workspace.mjs';
 import {createHash} from 'node:crypto';
 test('explicit empty compatible model list overrides legacy manifests',async()=>{
- const root=await mkdtemp(join(tmpdir(),'upstation-models-'));
+ const root=await realpath(await mkdtemp(join(tmpdir(),'upstation-models-')));
  try{
   const name='Boardview.brd',bytes='synthetic board',sha256=createHash('sha256').update(bytes).digest('hex');
   const identity={category:'Notebooks',manufacturer:'Maker',boardCode:'TEST-01',revision:'A'};

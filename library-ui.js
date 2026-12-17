@@ -25,44 +25,6 @@ function line(text) {
   p.textContent = text;
   return p;
 }
-function organize(entry) {
-  const dialog = document.createElement('dialog');
-  const form = document.createElement('form');
-  const fields = [
-    ['manufacturer', 'Fabricante', ''], ['model', 'Modelo', entry.model],
-    ['boardCode', 'Código da placa', entry.boardCode], ['revision', 'Revisão', entry.revision],
-    ['evidence', 'Evidência da identificação', ''],
-  ];
-  for (const [name, text, value] of fields) {
-    const label = document.createElement('label');
-    const input = document.createElement('input');
-    input.name = name;
-    input.required = true;
-    input.maxLength = 500;
-    input.value = value ?? '';
-    label.append(text, input);
-    form.append(label);
-  }
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.textContent = 'Cancelar';
-  cancel.onclick = () => dialog.close();
-  const submit = document.createElement('button');
-  submit.textContent = 'Selecionar destino';
-  form.append(cancel, submit);
-  form.onsubmit = async event => {
-    event.preventDefault();
-    dialog.close();
-    try {
-      const destination = await api.organize(entry.id, Object.fromEntries(new FormData(form)));
-      if (destination) status('Cópia criada em ' + destination);
-    } catch (error) { status(error.message); }
-  };
-  dialog.append(form);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
-  panel.append(dialog);
-  dialog.showModal();
-}
 async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
@@ -85,7 +47,7 @@ async function search() {
       const item = document.createElement('div');
       const label = document.createElement('span');
       label.textContent = [row.name, 
-        row.boardCode, row.revision, row.model, row.page ? 'Pág. ' + row.page : '',
+        row.boardCode, row.revision, row.model, row.identityStatus==='confirmed'?'Confirmado':'A confirmar', row.page ? 'Pág. ' + row.page : '',
         row.match, row.change === 'unavailable' ? 'Indisponível' : ''].filter(Boolean).join(' · ');
       label.title = row.indexError || row.path;
       item.append(label);
@@ -107,7 +69,7 @@ async function search() {
             const edit=document.createElement('button');edit.textContent='Editar modelos';
             edit.onclick=()=>{
               const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input');
-              input.placeholder='Modelos separados por ponto e vírgula';input.value=row.model||'';input.required=false;input.maxLength=500;
+              input.placeholder='Modelos separados por ponto e vírgula';input.value=row.model||'';input.required=false;input.maxLength=25000;
               const save=document.createElement('button');save.textContent='Salvar';
               const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();
               form.append(line('Edite os modelos compatíveis. Deixe vazio para remover todos.'),input,save,cancel);d.append(form);panel.append(d);
@@ -116,7 +78,7 @@ async function search() {
               d.showModal();
             };item.append(edit);
           }
-          if(api.openEquipment){
+          if(api.openEquipment&&row.identityStatus==='confirmed'){
            const equipment=document.createElement('button');
            equipment.textContent='Abrir equipamento';
            equipment.onclick=async()=>{
@@ -140,10 +102,16 @@ async function search() {
            item.append(equipment);
           }
         }
-        const copy = document.createElement('button');
-        copy.textContent = 'Organizar cópia';
-        copy.onclick = () => organize(row);
-        item.append(copy);
+        if(api.inspectCatalogDocument&&row.identityStatus!=='confirmed'){
+          const copy = document.createElement('button');
+          copy.textContent = 'Catalogar';
+          copy.onclick = async () => {
+            copy.disabled=true;
+            try{await importBatch(await api.inspectCatalogDocument(row.id));}
+            catch(error){status(error.message);}finally{copy.disabled=false;}
+          };
+          item.append(copy);
+        }
       }
       box.append(item);
     }
@@ -195,7 +163,7 @@ async function importBatch(inspected=null){
   form.append(category);
   for(const [name,label,value] of [['manufacturer','Fabricante (opcional)',batch.manufacturer],['model','Modelos compatíveis (opcional; separados por ponto e vírgula)',batch.model],['boardCode','Código da placa',batch.boardCode],['revision','Revisão (opcional)',batch.revision],['observations','Observações (opcional)','']]){
    const field=document.createElement('label'),input=document.createElement('input');
-   input.name=name;input.value=value||'';input.required=name==='boardCode';input.maxLength=500;field.append(label,input);form.append(field);
+   input.name=name;input.value=value||'';input.required=name==='boardCode';input.maxLength=name==='model'?25000:500;field.append(label,input);form.append(field);
   }
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';form.append(cancel,submit);

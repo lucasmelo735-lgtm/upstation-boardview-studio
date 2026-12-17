@@ -2,6 +2,7 @@ import {realpath,lstat,stat,mkdir,link,unlink,writeFile,readFile,readdir,rename}
 import {join,relative,isAbsolute,dirname,extname,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {hashFile} from './duplicates.mjs';
+import {documentKind} from './catalog.mjs';
 const marker='.upstation-quarantine';
 const inside=(root,path)=>{const r=relative(root,path);return r!==''&&!isAbsolute(r)&&!/^\.\.(?:[\\/]|$)/.test(r);};
 const quarantinePath=p=>p.split(/[\\/]/).some(x=>x.toLowerCase()===marker);
@@ -31,6 +32,7 @@ async function verify(path,sha){
 }
 export async function quarantineDuplicate({path,keep,sha256},sources){
  if(path===keep||! /^[a-f0-9]{64}$/.test(sha256)||quarantinePath(path)||quarantinePath(keep))throw Error('Seleção inválida');
+ if(!documentKind(path)||documentKind(path)!==documentKind(keep))throw Error('A quarentena aceita somente esquemas ou boardviews do mesmo tipo');
  const root=await authorized(path,sources,true);
  await authorized(keep,sources);
  await noTechnicalRecords(path,root);

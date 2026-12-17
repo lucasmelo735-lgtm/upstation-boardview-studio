@@ -1,4 +1,5 @@
 import {join,resolve,relative,isAbsolute} from 'node:path';
+import {documentKind} from './catalog.mjs';
 function segment(v){if(typeof v!=='string'||!v.trim()||/[<>:"/\\|?*\x00-\x1f]/.test(v)||/^\.{1,2}$/.test(v)||/[. ]$/.test(v)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(v))throw Error('Invalid folder segment');return v;}
 export function planOrganization(entries,root){const proposed=[],unclassified=[],destinations=new Set();for(const e of entries){if(e.identity?.status!=='confirmed'||!e.identity.evidence?.length){unclassified.push(e.path);continue;}try{const i=e.identity,folder=join(resolve(root),...['manufacturer','boardCode','revision'].map(k=>segment(i[k]))),destination=join(folder,segment(e.name));const rel=relative(resolve(root),destination);if(rel.startsWith('..')||isAbsolute(rel))throw Error('Outside library');const key=destination.toLowerCase();if(destinations.has(key))throw Error('Destination conflict');destinations.add(key);proposed.push({source:e.path,destination,sha256:e.sha256,action:'copy-only',requiresApproval:true});}catch(error){unclassified.push({path:e.path,error:error.message});}}return {proposed,unclassified};}
 
@@ -39,8 +40,11 @@ export async function copyPlannedFile(item, root) {
 
  // Batch import uses confirmed identity and a canonical naming convention.
 export function planBatchImport(entries, identity, root) {
-  if(identity?.status!=='confirmed'||!Array.isArray(identity.evidence)||!identity.evidence.length)throw Error('Confirme a identificação e evidência');
+  if(identity?.status!=='confirmed'||!Array.isArray(identity.evidence)||!identity.evidence.length||!identity.evidence.every(v=>typeof v==='string'&&v.trim()))throw Error('Confirme a identificação e evidência');
   if(!['Notebooks','Consoles','Outros'].includes(identity.category))throw Error('Categoria inválida');
+  const models=[...new Set([...(Array.isArray(identity.models)?identity.models:[]),...(typeof identity.model==='string'?identity.model.split(/[;\n]/):[])].filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];
+  if(models.length>50||models.some(v=>v.length>500))throw Error('Modelos inválidos');
+  identity={...identity,manufacturer:identity.manufacturer?.trim()||'Fabricante não informado',revision:identity.revision?.trim()||'Revisão não informada',models,model:models.join('; ')};
   const folder=join(resolve(root),...['category','manufacturer','boardCode','revision'].map(k=>segment(identity[k])));
   const seen=new Set(), names=new Set(), duplicates=[], proposed=[];
   for(const e of entries){
@@ -48,7 +52,7 @@ export function planBatchImport(entries, identity, root) {
     if(seen.has(e.sha256)){duplicates.push(e.path);continue;}
     seen.add(e.sha256);
     const ext=e.name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase();
-    if(!ext||!(e.kind==='schematic'&&ext==='.pdf'||e.kind==='boardview'&&ext!=='.pdf'))throw Error('Formato inválido');
+    if(!ext||!documentKind(e.name)||documentKind(e.name)!==e.kind)throw Error('Formato inválido');
     const base=e.kind==='schematic'?'Esquema':'Boardview';
     let name=base+ext,n=2;
     while(names.has(name.toLowerCase()))name=base+'-'+n+++ext;

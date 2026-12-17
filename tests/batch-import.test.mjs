@@ -11,5 +11,8 @@ test('canonical names and duplicate detection',()=>{
 });
 test('reject unconfirmed and unsafe paths',()=>{
  assert.throws(()=>planBatchImport(entries,{...identity,status:'candidate'},resolve('library')));
- assert.throws(()=>planBatchImport(entries,{...identity,model:'..'},resolve('library')));
+ assert.throws(()=>planBatchImport(entries,{...identity,boardCode:'..'},resolve('library')));
+ assert.throws(()=>planBatchImport(entries,{...identity,revision:'../escape'},resolve('library')));
+ assert.throws(()=>planBatchImport([{...entries[0],name:'firmware.bin',kind:'boardview'}],identity,resolve('library')));
+ assert.equal(planBatchImport(entries,{...identity,model:'A / B'},resolve('library')).folder,planBatchImport(entries,identity,resolve('library')).folder);
 });

@@ -3,14 +3,14 @@ import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFile, realpath, stat, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { scanLibrary } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
 import { indexDocument } from '../library/index-content.mjs';
 import { reconcileDuplicates,hashFile } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
-import { readEquipment } from '../library/workspace.mjs';
+import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -24,32 +24,17 @@ function classify(entry) {
   const boardCode = entry.name.match(/\b(?:EDM[-_ ]?\d{3}|HEG-CPU-\d{2}|HAC-CPU-\d{2}|LA-[A-Z0-9]{4,8}|820-\d{4,6})\b/i)?.[0];
   const revision = entry.name.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = entry.name.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
-  return { ...entry, boardCode, revision, model, identityStatus: 'unconfirmed' };
+  return { ...entry, manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
 }
 
 async function enrichIdentity(entry){
   if(!documentKinds.has(entry.kind))return entry;
   try{
-    const folder=dirname(entry.path);
-    if(relative(folder,await realpath(folder))!=='')return entry;
-    const names=await readdir(folder);
-    const models=new Set();let identity;
-    for(const name of names.filter(n=>/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i.test(n))){
-      const path=join(folder,name);
-      if(relative(path,await realpath(path))!==''||(await stat(path)).size>2*1024*1024)continue;
-      const m=JSON.parse(await readFile(path,'utf8'));
-      if(m.status!=='confirmed'||!m.documents?.some(d=>d.name===entry.name&&d.sha256===entry.sha256&&d.kind===entry.kind))continue;
-      if(identity&&['category','manufacturer','boardCode','revision'].some(k=>identity[k]!==m[k]))return entry;
-      identity=m;
-      for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())models.add(v.trim());
+    const metadata=await readEquipmentMetadata(dirname(entry.path));
+    if(matchesDocument(metadata,entry)){
+      const {boardCode,revision,manufacturer,model}=metadata.identity;
+      return {...entry,boardCode,revision,manufacturer,model,identityStatus:'confirmed'};
     }
-    if(identity&&names.includes('Modelos_Compativeis.json')){
-      const p=join(folder,'Modelos_Compativeis.json');
-      if(relative(p,await realpath(p))!==''||(await stat(p)).size>2*1024*1024)return entry;
-      const m=JSON.parse(await readFile(p,'utf8'));
-      if(['category','manufacturer','boardCode','revision'].every(k=>m[k]===identity[k])&&Array.isArray(m.models)&&m.models.every(v=>typeof v==='string'&&v.trim()&&v.length<=500)){models.clear();for(const v of m.models)models.add(v);}
-    }
-    if(identity)return {...entry,boardCode:identity.boardCode,revision:identity.revision,manufacturer:identity.manufacturer,model:[...models].join('; '),identityStatus:'confirmed'};
   }catch{}
   return entry;
 }
@@ -75,6 +60,9 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const listSources = () => getSources();
   let scanTask,auditTask,mutationTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
   const all = db.prepare('SELECT * FROM documents');
+  const folderRows = db.prepare('SELECT * FROM documents WHERE path >= ? AND path < ?');
+  const inFolder=folder=>folderRows.all(folder+sep,folder+String.fromCharCode(sep.charCodeAt(0)+1)).filter(row=>dirname(row.path)===folder);
+
   const get = db.prepare('SELECT * FROM documents WHERE id = ?');
   const upsert = db.prepare('INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, indexed=excluded.indexed');
   const remove = db.prepare('DELETE FROM documents WHERE id = ?');
@@ -95,7 +83,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   async function rebuild(force=false) {
     const old = new Map(all.all().map(row => [row.path, row]));
     const activeIds=new Set(listSources().map(root=>root.id));
-    const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source));
+    const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind));
     const report = await scanLibrary(listSources(), previous,{force,documentOnly:true});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     const updates = [];
@@ -122,6 +110,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     }
     db.exec('BEGIN IMMEDIATE');
     try {
+      for (const row of old.values())if(!documentKinds.has(JSON.parse(row.data).kind))remove.run(row.id);
       for (const file of report.removed) remove.run(old.get(file.path).id);
       for (const file of report.unavailable) {
         const row = old.get(file.path);
@@ -160,6 +149,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         db.exec('BEGIN IMMEDIATE');
         try{upsert.run(id,path,JSON.stringify(entry),indexed);clearContent.run(id);for(const rec of records)insertContent.run(id,rec.kind,rec.page??null,rec.text);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       }catch(e){warnings.push(item.destination+': '+e.message);}
+    }
+    for(const row of inFolder(plan.folder)){
+      const data=JSON.parse(row.data);
+      if(dirname(data.path)!==plan.folder||!documentKinds.has(data.kind))continue;
+      upsert.run(row.id,row.path,JSON.stringify(await enrichIdentity(classify(data))),row.indexed);
     }
     return warnings;
   }
@@ -252,18 +246,12 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         if(await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado');
         const equipment=await readEquipment(entry);
         if(!equipment)throw Error('Confirme a identificação da placa primeiro');
-        const merged=[...new Set(models.map(v=>v.trim()))];
-        const folder=dirname(entry.path);
-        if(relative(folder,await realpath(folder))!=='')throw Error('Pasta redirecionada');
-        const record={...equipment.identity,models:merged,model:merged.join('; '),updatedAt:new Date().toISOString()};
-        const target=join(folder,'Modelos_Compativeis.json'),tmp=target+'.'+randomUUID()+'.tmp';
-        const history=join(folder,'Modelos_Historico-'+randomUUID()+'.json');
-        await writeFile(history,JSON.stringify({previous:equipment.identity.models||[],next:merged,updatedAt:record.updatedAt},null,2),{flag:'wx'});
-        await writeFile(tmp,JSON.stringify(record,null,2),{flag:'wx'});await rename(tmp,target);
-        for(const row of all.all()){
+        const folder=dirname(entry.path),metadata=await readEquipmentMetadata(folder);
+        const merged=await writeCompatibleModels(folder,metadata,models);
+        for(const row of inFolder(folder)){
           const data=JSON.parse(row.data);
           if(data.source!==entry.source||dirname(data.path)!==folder||!documentKinds.has(data.kind))continue;
-          const updated=await enrichIdentity(data);
+          const updated=await enrichIdentity(classify(data));
           upsert.run(row.id,row.path,JSON.stringify(updated),row.indexed);
         }
         return merged;
@@ -310,13 +298,18 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       try{return await mutationTask;}finally{mutationTask=null;}
     },
     inspectBatch: paths => inspectBatch(paths, loadPdf),
+    async inspectCatalogDocument(id){
+      const entry=await catalogEntry(id);
+      if(!documentKinds.has(entry.kind)||await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado ou inválido');
+      return inspectBatch([entry.path],loadPdf);
+    },
     async hasActiveHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))return false;
       const roots=listSources();
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
-        if(!roots.some(root=>root.id===entry.source)||entry.change==='unavailable')continue;
-        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)===hash)return true;}catch{}
+        if(!roots.some(root=>root.id===entry.source&&root.type==='personal')||entry.change==='unavailable'||!documentKinds.has(entry.kind))continue;
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)===hash&&matchesDocument(await readEquipmentMetadata(dirname(current.path)),current))return true;}catch{}
       }
       return false;
     },

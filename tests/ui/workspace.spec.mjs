@@ -90,10 +90,18 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
     }, sources);
     await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
-    await page.getByRole('button', { name: 'Adicionar pastas' }).click();
+    await page.getByRole('button', { name: 'Selecionar / alterar pasta da biblioteca' }).click();
     await expect(page.locator('#library-panel [data-role="sources"]')).toContainText('synthetic-materials');
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('EDM-044-synthetic.bdv');
+    await page.locator('#library-panel [data-role="results"] > div').filter({hasText:'EDM-044-synthetic.bdv'}).getByRole('button',{name:'Catalogar',exact:true}).click();
+    const catalogDialog=page.locator('#library-panel dialog');
+    await expect(catalogDialog).toBeVisible();
+    await expect(catalogDialog.locator('input[name="boardCode"]')).toHaveAttribute('required','');
+    for(const field of ['manufacturer','model','revision'])await expect(catalogDialog.locator('input[name="'+field+'"]')).not.toHaveAttribute('required','');
+    await catalogDialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(catalogDialog).toHaveCount(0);
+
     await page.locator('#library-panel input').fill('VCC');
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('Pág. 1');
     await page.locator('#library-panel [data-role="results"] > div').filter({ hasText: 'Pág. 1' }).getByRole('button', { name: 'Abrir', exact: true }).click();
@@ -105,7 +113,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await writeFile(join(sources,'Sequencia_Start.json'),JSON.stringify({version:1,kind:'start-sequence',title:'Start sintético',board:{sha256:hash},entries:[{instruction:'Conferir GND',net:'GND',status:'documented',evidence:['fixture']}]}));
     await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
-    await expect(page.locator('#library-panel [data-role="changes"]')).toContainText('2 novos');
+    await expect(page.locator('#library-panel [data-role="changes"]')).toContainText('0 novos');
+    await expect(page.getByRole('button',{name:'Abrir equipamento',exact:true}).first()).toBeVisible();
     await page.locator('#library-panel input').fill('EDM-044-synthetic.bdv');
     await page.locator('#library-panel [data-role="results"] > div').filter({hasText:'EDM-044-synthetic.bdv'}).getByRole('button',{name:'Abrir equipamento',exact:true}).click();
     await expect(page.locator('#filename')).toHaveText('EDM-044-synthetic.bdv');
