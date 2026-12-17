@@ -2,7 +2,7 @@ import {quarantineDuplicate,restoreDuplicate,listQuarantine} from '../library/qu
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
-import { readFile, realpath, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, realpath, stat, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { scanLibrary } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
@@ -25,6 +25,27 @@ function classify(entry) {
   const revision = entry.name.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = entry.name.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
   return { ...entry, boardCode, revision, model, identityStatus: 'unconfirmed' };
+}
+
+async function enrichIdentity(entry){
+  if(!documentKinds.has(entry.kind))return entry;
+  try{
+    const folder=dirname(entry.path);
+    if(relative(folder,await realpath(folder))!=='')return entry;
+    const names=await readdir(folder);
+    const models=new Set();let identity;
+    for(const name of names.filter(n=>/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i.test(n))){
+      const path=join(folder,name);
+      if(relative(path,await realpath(path))!==''||(await stat(path)).size>2*1024*1024)continue;
+      const m=JSON.parse(await readFile(path,'utf8'));
+      if(m.status!=='confirmed'||!m.documents?.some(d=>d.name===entry.name&&d.sha256===entry.sha256&&d.kind===entry.kind))continue;
+      if(identity&&['category','manufacturer','boardCode','revision'].some(k=>identity[k]!==m[k]))return entry;
+      identity=m;
+      for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())models.add(v.trim());
+    }
+    if(identity)return {...entry,boardCode:identity.boardCode,revision:identity.revision,manufacturer:identity.manufacturer,model:[...models].join('; '),identityStatus:'confirmed'};
+  }catch{}
+  return entry;
 }
 
 export function openLibrary(database, { loadPdf, getSources, saveSources }) {
@@ -73,7 +94,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     const updates = [];
     for (const file of report.files) {
-      const entry = classify(file);
+      if(!documentKinds.has(file.kind))continue;
+      const entry = await enrichIdentity(classify(file));
       delete entry.indexError;
       const prior = old.get(file.path);
       const id = prior?.id ?? randomUUID();
@@ -126,7 +148,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         const info=await stat(path);
         if(!info.isFile()||await hashFile(path)!==item.sha256)throw Error('Arquivo alterado');
         const prior=lookup.get(path),id=prior?.id??randomUUID();
-        const entry=classify({path,source:source.id,name:path.split(/[\\/]/).pop(),kind:item.kind,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,dev:info.dev,ino:info.ino,sha256:item.sha256,change:prior?'unchanged':'added'});
+        const entry=await enrichIdentity(classify({path,source:source.id,name:path.split(/[\\/]/).pop(),kind:item.kind,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,dev:info.dev,ino:info.ino,sha256:item.sha256,change:prior?'unchanged':'added'}));
         let indexed=0,records=[];
         try{records=await indexDocument(entry,{parseBoard,loadPdf});indexed=1;}catch(e){entry.indexError=e.message;warnings.push(entry.name+': '+e.message);}
         db.exec('BEGIN IMMEDIATE');
@@ -206,7 +228,10 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       if(folders.size!==1)return false;
       const folder=[...folders][0],target=join(folder,'Registros_UPStation',hash);
-      await mkdir(target,{recursive:true});
+      for(const dir of [folder,join(folder,'Registros_UPStation'),target]){
+        if(dir!==folder)await mkdir(dir).catch(e=>{if(e.code!=='EEXIST')throw e;});
+        if(relative(dir,await realpath(dir))!=='')throw Error('Destino redirecionado');
+      }
       if(relative(target,await realpath(target))!=='')throw Error('Destino redirecionado');
       const path=join(target,type+'.json'),tmp=path+'.'+randomUUID()+'.tmp';
       await writeFile(tmp,value,{flag:'wx',mode:0o600});await rename(tmp,path);
@@ -320,7 +345,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const activeIds=new Set(listSources().map(root=>root.id));
       return rows.map(row => ({
         ...JSON.parse(row.data), id: row.id, page: row.page, match: row.match, matchKind: row.kind,
-      })).filter(entry=>activeIds.has(entry.source)).slice(0,200);
+      })).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind)).slice(0,200);
     },
     close: () => {clearInterval(monitor);db.close();},
   };
