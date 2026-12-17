@@ -87,7 +87,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind));
     const report = await scanLibrary(listSources(), previous,{force,documentOnly:true});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
-    const updates = [];
+    // Commit each completed document independently so an interrupted scan can reuse it.
     for (const file of report.files) {
       if(!documentKinds.has(file.kind))continue;
       const entry = await enrichIdentity(classify(file));
@@ -107,7 +107,14 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         }
       }
       if (file.change !== 'unchanged') counts[file.change]++;
-      updates.push({ id, entry, indexed, records });
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        upsert.run(id, entry.path, JSON.stringify(entry), indexed);
+        if (records || !indexed) clearContent.run(id);
+        for (const record of records ?? []) insertContent.run(id, record.kind, record.page ?? null, record.text);
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      await new Promise(resolve=>setImmediate(resolve));
     }
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -116,11 +123,6 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       for (const file of report.unavailable) {
         const row = old.get(file.path);
         upsert.run(row.id, row.path, JSON.stringify(file), row.indexed);
-      }
-      for (const { id, entry, indexed, records } of updates) {
-        upsert.run(id, entry.path, JSON.stringify(entry), indexed);
-        if (records || !indexed) clearContent.run(id);
-        for (const record of records ?? []) insertContent.run(id, record.kind, record.page ?? null, record.text);
       }
       db.exec('COMMIT');
     } catch (error) {
