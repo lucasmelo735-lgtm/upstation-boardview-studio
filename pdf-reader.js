@@ -352,17 +352,23 @@ document.addEventListener('drop',e=>{
  let files=dropped;
  if(entries.some(entry=>entry.isDirectory)){try{files=await collectDroppedEntries(entries);}catch(error){status(error.message);return;}}
  const supported=f=>/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(f.name);
- const expanded=files.filter(supported);
+ const expanded=files.filter(f=>supported(f)&&(!standalone||/\.pdf$/i.test(f.name))),errors=[];
+ const limit=512*1024*1024;let total=expanded.reduce((n,f)=>n+f.size,0);
+ if(expanded.length>100||total>limit){status('Limite de abertura conjunta: 100 documentos ou 512 MB.');return;}
  for(const archive of files.filter(f=>/\.zip$/i.test(f.name))){
- try{expanded.push(...await unpackTechnicalZip(archive));}catch(e){status(archive.name+': '+e.message);}
+ try{const docs=(await unpackTechnicalZip(archive)).filter(f=>!standalone||/\.pdf$/i.test(f.name));const size=docs.reduce((n,f)=>n+f.size,0);if(expanded.length+docs.length>100||total+size>limit)throw Error('Limite total de abertura excedido');expanded.push(...docs);total+=size;}catch(e){errors.push(archive.name+': '+e.message);}
  }
- const selected=expanded.length>2||(expanded.length>1&&files.some(f=>/\.zip$/i.test(f.name)))?await chooseDroppedDocuments(expanded):expanded;if(!selected.length&&expanded.length)return;
+ for(const archive of files.filter(f=>/\.(rar|7z)$/i.test(f.name)))errors.push(archive.name+': formato ainda não suportado');
+ const pdfCount=expanded.filter(f=>/\.pdf$/i.test(f.name)).length;
+ const selected=expanded.length>2||pdfCount>1||expanded.length-pdfCount>1||(expanded.length>1&&files.some(f=>/\.zip$/i.test(f.name)))?await chooseDroppedDocuments(expanded):expanded;
+ if(!selected.length&&expanded.length)return;
  const pdfFiles=selected.filter(f=>/\.pdf$/i.test(f.name)),boardFiles=selected.filter(f=>supported(f)&&!/\.pdf$/i.test(f.name));
  let openedPdf=0,openedBoards=[];
- if(!standalone)for(const file of boardFiles){try{const hash=await boardAPI.openFile(file);if(hash)openedBoards.push(hash);}catch(error){status(error.message);}}
- for(const file of pdfFiles){try{await openPdf(file);openedPdf++;}catch(error){status('PDF: '+error.message);}}
+ if(!standalone)for(const file of boardFiles){try{const hash=await boardAPI.openFile(file);if(hash)openedBoards.push(hash);else errors.push(file.name+': não aberto');}catch(error){errors.push(file.name+': '+error.message);}}
+ for(const file of pdfFiles){try{await openPdf(file);openedPdf++;}catch(error){errors.push(file.name+': '+error.message);}}
  if(!standalone&&openedPdf&&openedBoards.length){const association=openedPdf===1&&openedBoards.length===1&&confirm('Vincular o esquema e o boardview deste equipamento?')?openedBoards[0]:false;showEquipmentMode('both',association);}
- if(!openedPdf&&!openedBoards.length)status(files.some(f=>/\.(rar|7z)$/i.test(f.name))?'RAR e 7Z ainda não suportados. Extraia os documentos ou utilize ZIP.':'Nenhum documento compatível aberto.');
+ if(errors.length)status('Abertos: '+(openedPdf+openedBoards.length)+' · '+errors.join(' · '));
+ else if(!openedPdf&&!openedBoards.length)status('Nenhum documento compatível aberto.');
  })();
 },true);
 
