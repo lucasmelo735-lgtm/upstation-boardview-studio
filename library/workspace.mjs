@@ -39,6 +39,12 @@ export async function readEquipment(entry){
  }
  const selected=docs.get(entry.name.toLowerCase());
  if(!selected||selected.sha256!==entry.sha256||selected.kind!==entry.kind)return null;
+ const modelFile='Modelos_Compativeis.json';
+ if(names.includes(modelFile)){
+  const override=JSON.parse(await localBytes(join(folder,modelFile),2*1024*1024));
+  if(!['category','manufacturer','boardCode','revision'].every(k=>override[k]===identity[k])||!Array.isArray(override.models)||override.models.some(v=>typeof v!=='string'||!v.trim()||v.length>500))throw Error('Lista de modelos inválida');
+  identity.models=[...new Set(override.models)];identity.model=identity.models.join('; ');
+ }
  const boards=[...docs.values()].filter(d=>d.kind==='boardview'),pdfs=[...docs.values()].filter(d=>d.kind==='schematic');
  const board=entry.kind==='boardview'?selected:boards.length===1?boards[0]:null;
  const pdf=entry.kind==='schematic'?selected:pdfs.length===1?pdfs[0]:null;
