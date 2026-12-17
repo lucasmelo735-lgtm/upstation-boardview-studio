@@ -198,7 +198,7 @@ else app.whenReady().then(() => {
     try{
       const result=await libraryCall('inspectOpenedDocument',path);
       if(!result||result.alreadyCataloged)return null;
-      batch={id:randomUUID(),entries:result.entries};
+      batch={id:randomUUID(),entries:result.entries,activePath:config.activePath};
       return {...result,batchId:batch.id};
     }finally{inspecting=false;}
   });
@@ -219,7 +219,7 @@ else app.whenReady().then(() => {
   handle('organizeBatch', async (fields,batchId) => {
     if(inspecting||organizing||!batch||batch.id!==batchId)throw Error('Lote alterado; selecione novamente os documentos');
     organizing=true;
-    const entries=batch.entries;batch=null;
+    const entries=batch.entries,originalRoot=batch.activePath;batch=null;
     try{
     const keys=['category','manufacturer','model','boardCode','revision','evidence'];
     if(!keys.every(k=>typeof fields?.[k]==='string'&&fields[k].trim()&&fields[k].length<=500))throw Error('Identificação incompleta');
@@ -227,10 +227,12 @@ else app.whenReady().then(() => {
     identity.evidence=[identity.evidence];identity.status='confirmed';
     const config=await libraryCall('libraryConfiguration');
     if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
+    if(originalRoot&&originalRoot!==config.activePath)throw Error('Pasta da biblioteca alterada; abra o documento novamente');
     const plan=await libraryCall('planBatch',entries,identity,config.activePath);
     const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Já existe no destino: '+p.existing),...plan.catalogDuplicates.map(p=>'Cópia idêntica em outra pasta: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
     const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar importação',message:plan.proposed.length+' novas cópias',detail,buttons:['Cancelar','Confirmar'],defaultId:0,cancelId:0});
     if(answer.response!==1)return null;
+    if((await libraryCall('libraryConfiguration')).activePath!==config.activePath)throw Error('Pasta da biblioteca alterada; confirme novamente');
     return await libraryCall('copyBatch',entries,identity,plan.root,plan);
     }finally{organizing=false;}
   });
