@@ -177,6 +177,22 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   return {
     listSources, addSources, readDocument,
     async readEquipment(id){return readEquipment(await catalogEntry(id));},
+    async readEquipmentByHash(hash){
+      if(!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
+      const roots=listSources(),matches=[];
+      for(const row of byHash.all(hash)){
+        const entry=JSON.parse(row.data);
+        if(!roots.some(root=>root.id===entry.source))continue;
+        try{
+          const current=await catalogEntry(row.id);
+          if(await hashFile(current.path)!==hash)continue;
+          const equipment=await readEquipment(current);
+          if(equipment)matches.push(equipment);
+        }catch(error){console.warn('Registro técnico:',error.message);}
+      }
+      if(matches.length!==1)return null;
+      return matches[0];
+    },
     auditCollection(){
       if(auditTask)return auditTask;
       if(scanTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
