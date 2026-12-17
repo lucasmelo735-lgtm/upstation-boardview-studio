@@ -11,14 +11,16 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
+const activeConfig=join(workerData,'active-library.json');
+let activePath;
+try{activePath=JSON.parse(await readFile(activeConfig,'utf8')).path;}catch(e){if(e.code!=='ENOENT')throw e;activePath=sources.length===1?sources[0].path:null;}
 let saving = Promise.resolve();
 const api = openLibrary(join(workerData, 'catalog.sqlite'), {
-  getSources: () => structuredClone(sources),
+  getSources: () => structuredClone(sources.filter(root=>root.path===activePath)),
   saveSources(roots) {
     saving = saving.catch(() => {}).then(async () => {
-      await writeFile(config + '.tmp', JSON.stringify(roots, null, 2), { mode: 0o600 });
-      await rename(config + '.tmp', config);
-      sources = roots;
+      sources = [...sources.filter(old=>!roots.some(root=>root.path===old.path)),...roots];
+      await writeFile(config + '.tmp', JSON.stringify(sources,null,2), {mode:0o600});await rename(config+'.tmp',config);
     });
     return saving;
   },
@@ -36,7 +38,13 @@ const api = openLibrary(join(workerData, 'catalog.sqlite'), {
 
 parentPort.on('message', async ({ id, method, args }) => {
   try {
-    const result = await api[method](...args);
+    let result;
+    if(method==='libraryConfiguration')result={activePath,legacy:sources.map(s=>s.path)};
+    else if(method==='setActiveLibrary'){
+      const path=args[0];if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');await api.addSources([resolved],'personal');activePath=resolved;}else activePath=null;
+      await writeFile(activeConfig+'.tmp',JSON.stringify({path:activePath}),{mode:0o600});await rename(activeConfig+'.tmp',activeConfig);result={activePath};
+    }else if(method==='search'&&!activePath)result=[];
+    else result=await api[method](...args);
     parentPort.postMessage({ id, result }, result?.bytes ? [result.bytes.buffer] : []);
   } catch (error) {
     parentPort.postMessage({ id, error: error.message });
