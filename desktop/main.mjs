@@ -63,7 +63,7 @@ function createWindow() {
       if(target.protocol!=='upstation:'||target.host!=='studio'||target.pathname!=='/pdf-window.html'||target.hash||
          [...target.searchParams.keys()].length!==1||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(target.searchParams.get('id')||''))return {action:'deny'};
       const options=new Map((features||'').split(',').map(part=>part.split('=')));
-      const number=(key,fallback)=>{const n=Number(options.get(key));return Number.isFinite(n)?Math.round(n):fallback;};
+      const number=(key,fallback)=>{const raw=options.get(key);if(raw==null||raw.trim()==='')return fallback;const n=Number(raw);return Number.isFinite(n)?Math.round(n):fallback;};
       const x=number('left',number('x',null)),y=number('top',number('y',null));
       const display=x!==null&&y!==null?screen.getDisplayNearestPoint({x,y}):screen.getDisplayMatching(window.getBounds());
       const area=display.workArea;
