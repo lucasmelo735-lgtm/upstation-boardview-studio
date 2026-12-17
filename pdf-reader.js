@@ -23,7 +23,7 @@ function showBoardPanels(show){
 showBoardPanels(localStorage.getItem('upstation-board-panels')!=='false');
 panels.onclick=()=>showBoardPanels(main.classList.contains('board-panels-hidden'));
 function setMode(mode){
- view.value=mode;root.hidden=mode==='board';panels.hidden=mode==='pdf';
+ view.value=mode;root.hidden=mode==='board';panels.hidden=mode==='pdf';$('board-settings').hidden=mode==='pdf';if(mode==='pdf'){$('board-options').hidden=true;$('board-settings').setAttribute('aria-expanded','false');}
  main.classList.toggle('pdf-open',mode==='both');
  main.classList.toggle('pdf-only',mode==='pdf');
  localStorage.setItem('upstation-view',mode);

@@ -99,3 +99,11 @@ O pad selecionado fica amarelo, os demais pontos da mesma NET ciano e os não re
 
 ### v0.5.3 — corpos dos componentes
 Contornos por componente fornecidos pelo arquivo são preservados; limites declarados também são aproveitados. Quando o formato só fornece pads, o leitor desenha um corpo esquemático estimado por orientação e posição dos pads, identificado como aproximado. Não representa dimensões mecânicas garantidas, tipo de encapsulamento ou conexões inferidas. Referências são centralizadas e dimensionadas; pino 1/A1 identificado somente quando explícito e com espaço visual. Clique no corpo para selecionar o componente sem selecionar a NET; clique nos pads para medir. Alternativas para ocultar os corpos e as marcações. Em NETs extensas, o modo automático mostra até oito ligações lógicas mais próximas; modo ampliado mantém até cem e a lista/exportação continuam completas dentro dos limites existentes.
+
+### v0.5.4 — interface e ligações lógicas
+
+- Menu flutuante **Visualização** (sem coluna esquerda fixa), pesquisa na barra da placa e painel de diagnóstico recolhível, inclusive com PDF aberto.
+- Fundo grafite, superfície PCB apenas quando há contornos fechados no arquivo, corpos verde-oliva, pads metálicos, referências âmbar e numeração dos pads conforme o zoom. Cores locais personalizáveis e opção de restaurar padrão.
+- **Automático** usa ligações lógicas quando não há cobre extraído para a NET. **Netweb** mostra ligações radiais de todos os pads visíveis da NET a partir do pad selecionado (ou primeiro visível). **Constellation** usa uma cadeia espacial de todos os pads visíveis da mesma NET. **Ocultar** desativa as ligações tracejadas. Nenhum limite artificial de 8/100 ligações nem de 250 pontos na lista da NET. Outros exemplos resumidos no contexto para ChatGPT continuam separados.
+- Linhas tracejadas indicam apenas associação confirmada à mesma NET, nunca um percurso físico; trilhas contínuas continuam sendo exclusivamente a geometria extraída do boardview. Pads fora da face atual continuam acessíveis pela lista.
+- Preview Web e executável Windows x64 somente após testes unitários, Chromium, Electron e teste do pacote Windows; versão estável na raiz preservada e materiais privados excluídos.

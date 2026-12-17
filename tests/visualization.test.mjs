@@ -24,9 +24,31 @@ test('logical links are only confirmed net members and respect hidden faces',()=
  assert.deepEqual(logicalConnections(pads,{net:12,selected:p27,visible:p=>p.side==='TOP'}).links,[{from:p27,to:rf5}]);
  assert.deepEqual(logicalConnections(pads,{net:12,selected:p27}).links.map(l=>l.to),[rf5,jfan]);
  assert.equal(logicalConnections(pads,{net:0,selected:p27}).links.length,0);
- assert.equal(logicalConnections(pads,{net:12,selected:p27,limit:1}).omitted,1);
+ assert.equal(logicalConnections(pads,{net:12,selected:p27,mode:'netweb'}).omitted,0);
  assert.equal(showLogical('auto',0,12),true);
  assert.equal(showLogical('auto',10,12),false);
  assert.equal(showLogical('always',10,12),true);
  assert.equal(showLogical('off',0,12),false);
+});
+
+test('Netweb and Constellation draw every visible NET member beyond the former limits',()=>{
+ const pads=Array.from({length:1025},(_,i)=>({id:'large'+i,net:12,x:i,y:i%13,side:'TOP'}));
+ const other={id:'unrelated',net:13,x:12,y:2,side:'TOP'},hidden={id:'hidden',net:12,x:0,y:200,side:'BOTTOM'};
+ const members=[...pads,other,hidden],visible=p=>p.side==='TOP';
+ for(const mode of ['netweb','constellation','auto']){
+  const {links,count,omitted}=logicalConnections(members,{net:12,selected:pads[500],visible,mode});
+  assert.equal(count,1025);assert.equal(links.length,1024);assert.equal(omitted,0);
+  assert.equal(new Set(links.flatMap(l=>[l.from.id,l.to.id])).size,1025);
+  assert.ok(links.every(l=>l.from.net===12&&l.to.net===12&&visible(l.from)&&visible(l.to)));
+  if(mode==='netweb')assert.ok(links.every(l=>l.from===pads[500]));
+ }
+ assert.equal(showLogical('netweb',123,12),true);
+ assert.equal(showLogical('constellation',123,12),true);
+ assert.equal(showLogical('off',0,12),false);
+});
+test('presentation palette is optional and preserves electrical selection roles',()=>{
+ const colors={...boardColors,net:'#123456'};
+ assert.equal(pointTone(rf5,{net:12},{colors}).color,'#123456');
+ assert.equal(pointRole(rf5,{net:12}),'net');
+ assert.notEqual(boardColors.net,colors.net);
 });

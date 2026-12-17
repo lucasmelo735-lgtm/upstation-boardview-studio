@@ -60,7 +60,8 @@ test('Chromium offline workspace, measurements, aliases, routes, PDF search and 
   await page.getByLabel('Área de trabalho').selectOption('both');
   await expect(page.locator('#search')).toBeVisible();
   await page.getByRole('button', { name: 'Painéis da placa' }).click();
-  await expect(page.locator('#search')).toBeHidden();
+  await expect(page.locator('aside.right')).toBeHidden();
+  await expect(page.locator('#search')).toBeVisible();
   await page.getByRole('button', { name: 'Painéis da placa' }).click();
   await bench(page);
   await page.reload();
@@ -179,7 +180,10 @@ test('net visualization isolates selected pin, draws logical links and navigates
   await page.locator('#file').setInputFiles(file('net-visual.bdv',syntheticNetBoard));
   await expect(page.locator('#filename')).toHaveText('net-visual.bdv');
   await page.locator('[data-side="TOP"]').click();
+  await page.locator('#board-settings').click();
   await page.locator('#labels').uncheck();
+  await page.locator('#pin-numbers').uncheck();
+  await page.locator('#close-settings').click();
   await page.locator('#search').fill('UE1.27');
   await page.locator('#results button').first().click();
   await expect(page.locator('#selection')).toContainText('pino 27');
@@ -208,7 +212,13 @@ test('net visualization isolates selected pin, draws logical links and navigates
     let count=0;for(let t=.25;t<.75;t+=.005){const x=Math.round((a.x+(b.x-a.x)*t)*sx),y=Math.round((a.y+(b.y-a.y)*t)*sy);const px=ctx.getImageData(x-1,y-1,3,3).data;for(let i=0;i<px.length;i+=4)if(px[i+1]>100&&px[i+2]>90&&px[i+1]>px[i]+40)count++;}return count;
   },{a:selected,b:other});
   await expect.poll(linkPixels).toBeGreaterThan(0);
+  await page.locator('#board-settings').click();
+  await page.locator('#link-mode').selectOption('netweb');
+  await expect(page.locator('#logical-note')).toContainText('Netweb');
+  await page.locator('#link-mode').selectOption('constellation');
+  await expect(page.locator('#logical-note')).toContainText('Constellation');
   await page.locator('#link-mode').selectOption('off');
+  await page.locator('#close-settings').click();
   await expect.poll(linkPixels).toBe(0);
   await page.locator('#netpoints .point-other-face').click();
   await expect(page.locator('[data-side="BOTTOM"]')).toHaveAttribute('aria-pressed','true');
@@ -225,15 +235,24 @@ test('component bodies are visible independently of pads and select components w
   await page.goto('/');
   await page.locator('#file').setInputFiles(file('package.bdv',syntheticPackageBoard));
   await expect(page.locator('#filename')).toHaveText('package.bdv');
+  await page.locator('#board-settings').click();
   await page.locator('#labels').uncheck();await page.locator('#pin-one').uncheck();
+  await page.locator('#pin-numbers').uncheck();
+  await page.locator('#close-settings').click();
   const c=page.locator('#board'),readView=()=>page.evaluate(fp=>JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view,fp);
   await expect.poll(async()=>Boolean(await readView())).toBe(true);
   const box=await c.boundingBox(),view={...(await readView()),W:box.width,H:box.height},center=worldToScreen({x:500,y:500},view);
   const pixel=()=>c.evaluate((canvas,p)=>Array.from(canvas.getContext('2d').getImageData(Math.floor(p.x*canvas.width/canvas.clientWidth),Math.floor(p.y*canvas.height/canvas.clientHeight),1,1).data).slice(0,3),center);
-  await expect.poll(pixel).toEqual([30,46,54]); // estimated body fill
+  const {boardColors}=await import('../../visualization.js');
+  const rgb=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16));
+  await expect.poll(pixel).toEqual(rgb(boardColors.body)); // olive component body
+  await page.locator('#board-settings').click();
   await page.locator('#bodies').uncheck();
-  await expect.poll(pixel).toEqual([9,18,24]); // board background
+  await page.locator('#close-settings').click();
+  await expect.poll(async()=>{const value=JSON.stringify(await pixel());return [boardColors.background,boardColors.surface].some(col=>JSON.stringify(rgb(col))===value);}).toBe(true);
+  await page.locator('#board-settings').click();
   await page.locator('#bodies').check();
+  await page.locator('#close-settings').click();
   await page.mouse.click(box.x+center.x,box.y+center.y);
   await expect(page.locator('#selection')).toContainText('U6');
   await expect(page.locator('#selection')).toContainText('Corpo aproximado');
@@ -243,4 +262,26 @@ test('component bodies are visible independently of pads and select components w
   await page.mouse.click(box.x+pad.x,box.y+pad.y);
   await expect(page.locator('#selection')).toContainText('pino 1');
   await expect(page.locator('#save')).toBeEnabled();
+});
+
+test('visual settings drawer leaves canvas width unchanged and saves custom colors',async({page})=>{
+ await page.setViewportSize({width:1280,height:820});
+ await page.goto('/');
+ const canvas=page.locator('#board'),menu=page.locator('#board-options');
+ await expect(menu).toBeHidden();
+ const width=(await canvas.boundingBox()).width;
+ await page.locator('#board-settings').click();
+ await expect(menu).toBeVisible();
+ expect((await canvas.boundingBox()).width).toBeCloseTo(width,0);
+ await page.locator('summary').filter({hasText:'Cores da placa'}).click();
+ await page.locator('#color-background').fill('#535353');
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('upstation-bv:colors')).background)).toBe('#535353');
+ await page.locator('#close-settings').click();
+ await page.reload();
+ await expect(menu).toBeHidden();
+ await page.locator('#board-settings').click();
+ await page.locator('summary').filter({hasText:'Cores da placa'}).click();
+ await expect(page.locator('#color-background')).toHaveValue('#535353');
+ await page.locator('#reset-colors').click();
+ await expect(page.locator('#color-background')).toHaveValue('#424242');
 });

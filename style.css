@@ -10,3 +10,26 @@
 #logical-note{font-size:11px;color:#9cb4bc;line-height:1.45;margin-top:8px}#netpoints .net-fit{width:100%;margin:8px 0 4px;color:#42e7d4}#netpoints .point-selected{border-color:#ffcf57;color:#ffcf57}#netpoints .point-net{border-left:2px solid #42e7d4}#netpoints .point-other-face{border-left:2px dashed #627b89}
 
 .visual-key .key-body{border:1px dashed #708b98;background:#1e2e36;height:10px}.body-source{display:block;color:#9baeb8;font-size:11px;margin-top:4px}
+
+/* v0.5.4: board-first workspace. A floating menu replaces the fixed left sidebar. */
+:root{--bg:#242626;--panel:#303332;--line:#454947;--muted:#b3b9b4;--text:#e5e8e3;--accent:#b8ed8b;--board:var(--bv-background,#424242)}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+header{height:auto;min-height:48px;flex:0 0 auto;flex-wrap:wrap;padding:6px 10px;gap:6px;background:#292c2b}
+.brand{min-width:0;gap:7px}.brand strong{font-size:15px}.logo{width:31px;height:31px;font-size:16px}.brand small{font-size:10px}
+header>button,header>.file,header>select{padding:5px 8px;font-size:12px;min-height:30px}header>select{width:auto;margin:0;max-width:165px}#filename{flex:1 1 110px;max-width:24vw}.privacy{font-size:11px;margin-left:0}
+main{height:auto;flex:1;min-height:0;position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,290px);grid-template-rows:minmax(0,1fr)}
+main>.left{position:absolute;display:block;top:4px;left:4px;z-index:12;width:min(290px,calc(100% - 8px));max-height:calc(100% - 8px);overflow:auto;border:1px solid #666e66;border-radius:8px;box-shadow:0 12px 36px #0008;background:var(--panel)}
+main>.left[hidden]{display:none!important}
+.menu-heading{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}.menu-heading h2{margin:0}.menu-heading button{padding:3px 9px}
+#board-settings[aria-expanded=true]{color:var(--accent);border-color:var(--accent)}
+.workspace{height:auto;order:0;min-height:0;background:var(--board)}
+.toolbar{position:relative;z-index:4;gap:5px;padding:5px 7px;background:#292c2b;justify-content:flex-start}.toolbar button{padding:5px 7px;font-size:12px}.toolbar .row{flex:1 1 auto;justify-content:flex-end}
+.board-search{position:relative;flex:1 1 175px;min-width:110px;max-width:300px}.board-search>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.board-search input{margin:0;padding:5px 7px}
+.board-search .results{position:absolute;left:0;top:100%;width:min(320px,100%);z-index:5;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:5px;box-shadow:0 5px 12px #0008}.board-search .results[hidden]{display:none}
+input,select,textarea,button,.file{background:#353a37;border-color:#515750}.primary{background:var(--accent);color:#17241a;border-color:var(--accent)}button:hover,.file:hover{background:#454c47}.primary:hover{background:#c9f4a9}
+.seg button.active,.toolbar #mirror[aria-pressed=true]{color:var(--accent);background:#3b4b39;border-color:#70846a}
+.key-selected{background:var(--bv-selected,#ffe078)}.key-net{background:var(--bv-net,#b8ed8b)}.key-neutral{background:#73776e}.key-component{background:#e8b36b}.visual-key .key-solid{border-color:var(--bv-net,#b8ed8b)}.visual-key .key-dashed{border-color:var(--bv-logical,#b8ed8b)}.visual-key .key-body{background:var(--bv-body,#717969);border-color:#929789}
+#netpoints .net-fit{color:var(--bv-net,#b8ed8b)}#netpoints .point-net{border-left-color:var(--bv-net,#b8ed8b)}#netpoints .point-selected{border-color:var(--bv-selected,#ffe078);color:var(--bv-selected,#ffe078)}
+.color-options{margin:12px 0;color:var(--muted)}.color-options summary{cursor:pointer}.color-options label{display:flex;justify-content:space-between;align-items:center;margin:5px 0}.color-options input[type=color]{width:42px;height:25px;padding:2px;margin:0}.color-options button{width:100%;padding:5px}
+@media(max-width:900px){header .privacy{display:none}#filename{max-width:25vw}main{grid-template-columns:minmax(0,1fr) minmax(210px,250px)}}
+@media(max-width:650px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(100px,30%)}main>.right{overflow:auto;border-top:1px solid var(--line)}.toolbar .row{justify-content:flex-start}.board-search{max-width:100%}#filename{max-width:45vw}footer span:last-child{display:none}}
