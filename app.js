@@ -623,6 +623,7 @@ let repairPhase='before';
 function repairCases(){try{const a=JSON.parse(localStorage.getItem('upstation-repair-cases:'+fingerprint)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
 function currentRepairCase(){return repairCases().find(c=>c.id===activeRepairCases.get(fingerprint));}
 function saveRepairCases(cases){localStorage.setItem('upstation-repair-cases:'+fingerprint,JSON.stringify(cases));persist();history();}
+function saveDownload(blob,filename){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 function renderRepairCases(h){
  const cases=repairCases(),hash=fingerprint,active=currentRepairCase(),panel=el('details');panel.open=!!active;
  panel.append(el('summary','Casos de reparo ('+cases.length+')'));
@@ -643,7 +644,7 @@ function renderRepairCases(h){
   if(observations.length)lines.push('', 'Medições registradas:',...observations.map(m=>[m.repairPhase==='after'?'Depois':'Antes',m.ref+' '+m.pin,m.net,m.type,m.value+' '+m.unit,m.condition,m.injection?.voltageV!=null?'Injeção: '+m.injection.voltageV+' V':'',m.notes].filter(Boolean).join(' · ')));
   return lines.join('\n');
  };
- fields.append(btn('Copiar laudo técnico',async()=>{try{const value=report();if(value){await navigator.clipboard.writeText(value);status('Laudo copiado');}}catch(e){status('Não foi possível copiar: '+e.message);}}),btn('Exportar laudo TXT',()=>{const value=report();if(value)saveDownload(new Blob([value],{type:'text/plain;charset=utf-8'}),'laudo-'+active.id+'.txt');}));
+ fields.append(btn('Copiar laudo técnico',async()=>{try{const value=report();if(value){await navigator.clipboard.writeText(value);status('Laudo copiado');}}catch(e){status('Não foi possível copiar: '+e.message);}}),btn('Exportar laudo TXT',()=>{const value=report();if(value)saveDownload(new Blob([value],{type:'text/plain;charset=utf-8'}),'laudo-'+(repairCases().find(c=>c.id===active.id)?.serviceOrder||active.id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.txt');}));
  panel.append(fields);
  const phase=el('select');phase.setAttribute('aria-label','Etapa da medição');phase.add(new Option('Antes do reparo','before'));phase.add(new Option('Depois do reparo','after'));phase.value=repairPhase;phase.onchange=()=>{repairPhase=phase.value;};
  panel.append(phase,el('small','Novas medições observadas serão vinculadas a este caso. Referências permanecem independentes.'),btn('Editar resultado',async()=>{const v=await askText('Causa, solução e resultado',active.outcome||'');if(v===null||hash!==fingerprint)return;saveRepairCases(repairCases().map(c=>c.id===active.id?{...c,outcome:v}:c));}),btn(active.closed?'Reabrir caso':'Encerrar caso',()=>saveRepairCases(repairCases().map(c=>c.id===active.id?{...c,closed:!c.closed}:c))));
