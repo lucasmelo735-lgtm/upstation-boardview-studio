@@ -6,7 +6,7 @@ const formats={pdf:'schematic',pcb:'boardview',brd:'boardview',bvr:'boardview',b
 const stamp=s=>[s.size,s.mtimeMs,s.ctimeMs,s.dev,s.ino];
 const unchanged=(a,b)=>stamp(a).every((v,i)=>v===stamp(b)[i]);
 async function hash(path){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
-export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false}={}){
+export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,documentOnly=false}={}){
  const old=new Map(previous.map(f=>[f.path,f])),files=[],errors=[],seen=new Set(),failed=[];
  let reused=0,hashed=0;
  async function walk(dir,source){
@@ -18,6 +18,7 @@ export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false}=
    if(e.isSymbolicLink()||e.name.toLowerCase()==='.upstation-quarantine')continue;
    if(e.isDirectory()){await walk(path,source);continue;}
    if(!e.isFile()||seen.has(path))continue;
+   if(documentOnly&&!['schematic','boardview'].includes(formats[extname(e.name).slice(1).toLowerCase()]))continue;
    seen.add(path);
    try{
     const a=await stat(path),ext=extname(e.name).slice(1).toLowerCase(),prior=old.get(path);
