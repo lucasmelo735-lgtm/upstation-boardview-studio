@@ -175,8 +175,11 @@ async function importBatch(inspected=null){
   if(batch.warning)form.append(line(batch.warning));
   const category=document.createElement('select');category.name='category';
   for(const value of ['Notebooks','Consoles','Outros'])category.add(new Option(value,value));
+  const model=(batch.model||'').toUpperCase();
+  if(/^(PS[2345]|XBOX|SWITCH)/.test(model))category.value='Consoles';
+  else if(/^(XPS|INSPIRON|LATITUDE|THINKPAD|IDEAPAD|NP)/.test(model))category.value='Notebooks';
   form.append(category);
-  for(const [name,label,value] of [['manufacturer','Fabricante',batch.manufacturer],['model','Modelo',batch.model],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação','']]){
+  for(const [name,label,value] of [['manufacturer','Fabricante',batch.manufacturer],['model','Modelo',batch.model],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação',batch.warning?'':batch.entries.flatMap(e=>(e.hints?.codes||[]).map(c=>e.name+': '+c.code+' ('+c.evidence.join(', ')+')')).join('; ').slice(0,500)]]){
    const field=document.createElement('label'),input=document.createElement('input');
    input.name=name;input.value=value||'';input.required=true;input.maxLength=500;field.append(label,input);form.append(field);
   }
