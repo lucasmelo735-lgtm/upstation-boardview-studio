@@ -1055,21 +1055,25 @@ async function previewLocalBackups(){
   if(!snapshot||hash!==fingerprint)return;
   restore.disabled=true;type.disabled=true;versions.disabled=true;
   try{
-   persist();
+   clearTimeout(saveTimer);persist();
    const session=JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}');
    const {key,data}=validateLocalRecovery(hash,kind,snapshot.value,session,repairCases(),repairSessionState());
    if(!confirm('Substituir o registro '+kind+' pela versão selecionada? Uma cópia do estado atual será preservada.'))return;
+   const normalizedRequests=kind==='diagnostic'?data.requests.map(normalizeRequest):requests;
    const previous=localStorage.getItem(key);
-   const recoveryKey='upstation-recovery-safety:'+hash+':'+crypto.randomUUID();
+   const recoveryPrefix='upstation-recovery-safety:'+hash+':'+kind+':';
+   const recoveryKey=recoveryPrefix+Date.now()+'-'+crypto.randomUUID();
+   const oldCopies=Object.keys(localStorage).filter(k=>k.startsWith(recoveryPrefix)).sort();
    localStorage.setItem(recoveryKey,JSON.stringify({key,previous,created:new Date().toISOString()}));
    try{
     localStorage.setItem(key,JSON.stringify(data));
     await window.upstationLibrary.writeRecord(hash,kind,JSON.stringify(snapshot.value,null,2));
    }catch(e){if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous);throw e;}
+   for(const oldKey of oldCopies.slice(0,Math.max(0,oldCopies.length-4)))localStorage.removeItem(oldKey);
    recorded.delete(hash+':'+kind);
    activeRepairCases.delete(hash);recordEdits.delete(hash);
    const next=JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}');
-   measures=next.measures||[];requests=(next.requests||[]).map(normalizeRequest);$('symptom').value=next.symptom||'';
+   measures=next.measures||[];requests=normalizedRequests;$('symptom').value=next.symptom||'';
    loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();
    await refresh();feedback.textContent='Versão restaurada. Cópia de segurança anterior preservada.';
   }catch(e){feedback.textContent=e.message;}finally{type.disabled=false;versions.disabled=false;restore.disabled=!snapshots.length;}
