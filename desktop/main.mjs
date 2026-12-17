@@ -72,12 +72,21 @@ function createWindow() {
       return {action:'allow',outlivesOpener:true,overrideBrowserWindowOptions:{width,height,...position,minWidth:440,minHeight:420,autoHideMenuBar:true,icon:join(import.meta.dirname,'..','assets','icon.png'),webPreferences:{preload:undefined,contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}}};
     } catch (error) {console.error('PDF window creation rejected:',error.message);return {action:'deny'};}
   });
-  window.webContents.on('did-create-window',child=>{
+  window.webContents.on('did-create-window',(child,details)=>{
     child.on('restore',recoverWindowBounds);
     child.on('unmaximize',recoverWindowBounds);
     child.on('leave-full-screen',recoverWindowBounds);
     child.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-    child.webContents.on('will-navigate',event=>event.preventDefault());
+    // Permit only the initial, already validated PDF destination; block subsequent navigation.
+    const initialURL=details.url;
+    let initialNavigation=true;
+    child.webContents.on('will-navigate',(event,url)=>{
+      if(!initialNavigation||url!==initialURL)event.preventDefault();
+    });
+    child.webContents.once('did-finish-load',()=>{initialNavigation=false;});
+    child.webContents.on('did-fail-load',(_event,code,description,url,isMainFrame)=>{
+      if(isMainFrame)console.error('Detached PDF load failed:',code,description,url);
+    });
     child.webContents.on('will-attach-webview',event=>event.preventDefault());
     child.on('close',()=>child.webContents.session.flushStorageData());
   });
