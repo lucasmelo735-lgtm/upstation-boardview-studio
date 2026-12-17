@@ -359,7 +359,7 @@ function renderFavorites(container){
  panel.append(el('summary','Favoritos ('+items.length+')'));
  const target=part?{kind:'component',ref:part}:net!==null?{kind:'net',id:net}:null;
  const key=x=>JSON.stringify(x);
- const save=next=>{if(hash!==fingerprint)return;try{localStorage.setItem('upstation-favorites:'+hash,JSON.stringify(next));backupRecord('favorites',{data:next});renderSelection();}catch(e){status(e.message);}};
+ const save=next=>{if(hash!==fingerprint)return;try{localStorage.setItem('upstation-favorites:'+hash,JSON.stringify(next));backupRecord('favorites',{data:next});renderSelection();history();}catch(e){status(e.message);}};
  if(target&&!items.some(x=>key(x)===key(target)))panel.append(btn('Adicionar seleção',()=>save([...items,target])));
  for(const item of items){
   const row=el('div',undefined,'row');
@@ -694,6 +694,17 @@ function renderRepairCases(h){
  h.append(panel);
 }
 
+function renderQuickTests(container){
+ const hash=fingerprint,panel=el('details');panel.append(el('summary','Pontos de teste rápidos'));
+ panel.append(el('small','Atalhos para favoritos e etapas existentes. Nenhuma medição é registrada automaticamente.'));
+ const observed=visibleMeasurements().filter(m=>m.kind!=='reference');
+ const add=(label,points,go)=>{const row=el('div',undefined,'measurement'),ids=new Set(points.map(p=>p.id)),last=observed.filter(m=>ids.has(m.pointId)).at(-1);const button=btn(label,()=>{if(hash===fingerprint)go();},'point');button.disabled=!points.length;row.append(button,el('small',last?'Última: '+last.value+' '+last.unit+' · '+last.condition+(last.repairPhase==='after'?' · Depois':last.repairPhase==='before'?' · Antes':''):'Sem medição registrada'));panel.append(row);};
+ const favorites=boardFavorites();if(favorites.length)panel.append(el('strong','Favoritos'));
+ for(const item of favorites){if(item.kind==='component'){const p=board.parts.find(p=>p.ref===item.ref);add(item.ref,p?.pins||[],()=>selectPart(p));}else if(board.nets.has(item.id)){const points=board.pins.filter(p=>p.net===item.id);add(netName(item.id),points,()=>{selectNet(item.id);fitNet();});}}
+ for(const [key,label] of stages){const group=requests.filter(t=>requestStage(t)===key);if(!group.length)continue;panel.append(el('strong',label));for(const t of group){const p=locate(t.pointId),points=p?[p]:board.pins.filter(q=>t.netId!=null&&q.net===t.netId);add((t.completed?'✓ ':'')+t.instruction,points,()=>{if(p)focusPoint(p);else{selectNet(t.netId);fitNet();}});}}
+ if(!favorites.length&&!requests.length)panel.append(el('small','Adicione favoritos ou etapas ao roteiro para começar.'));
+ container.append(panel);
+}
 function history(){
  const h=$('history'),visibleMeasures=visibleMeasurements();h.replaceChildren();h.append(el('h2','Medições ('+visibleMeasures.length+')'));
  if(board)renderRepairCases(h);
@@ -707,6 +718,7 @@ function history(){
  }
  const r=$('requests');r.replaceChildren();if(!board)return;
  r.append(el('h2','Roteiro ('+requests.filter(t=>t.completed).length+'/'+requests.length+')'));
+ renderQuickTests(r);
  const bar=el('div',undefined,'route-stages');
  for(const [key,label] of stages){const group=requests.filter(t=>requestStage(t)===key),b=btn(label+' '+group.filter(t=>t.completed).length+'/'+group.length,()=>{routeStage=key;history();});b.setAttribute('aria-pressed',String(routeStage===key));bar.append(b);}r.append(bar,btn('Adicionar etapa à seleção',async()=>{
   const hash=fingerprint,stage=routeStage,target=selected?{pointId:selected.id}:net!==null?{net:netName(net)}:null;
