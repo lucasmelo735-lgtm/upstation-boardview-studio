@@ -190,6 +190,19 @@ async function importBatch(inspected=null){
  }catch(error){status(error.message);}finally{button.disabled=false;}
 }
 action('import').onclick=()=>importBatch();
+let openedQueue=Promise.resolve();
+window.addEventListener('upstation-document-opened',e=>{
+ const file=e.detail;
+ if(!api?.inspectOpenedDocument||!(file instanceof File))return;
+ openedQueue=openedQueue.catch(()=>{}).then(async()=>{
+  const config=await api.configuration();if(!config.activePath)return;
+  const batch=await api.inspectOpenedDocument(file);if(!batch)return;
+  panel.hidden=false;
+  await importBatch(batch);
+  const dialog=panel.querySelector('dialog[open]');
+  if(dialog)await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+ }).catch(error=>{console.warn('Catalogação local:',error.message);status(error.message);});
+});
 get('import-drop').hidden=!api?.inspectBatch;
 window.addEventListener('upstation-import-ready',e=>{
  try{void importBatch(JSON.parse(e.detail));}catch(error){status(error.message);}
