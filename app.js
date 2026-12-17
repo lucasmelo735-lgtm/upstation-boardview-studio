@@ -24,7 +24,7 @@ function viewBounds(){
  if(side!=='all'&&board.split){const s=board.split,low=(side==='TOP')===s.topLow,ax=s.axis.toUpperCase();b[(low?'max':'min')+ax]=s.cut;}
  return b;
 }
-function updateFitScale(){if(board&&W>1&&H>1)fitZoom=fitScale(viewBounds(),W,H,angle);}
+function updateFitScale(){if(board&&W>1&&H>1)fitZoom=fitScale(viewBounds(),dualFace()?W/2:W,H,angle);}
 function updateZoomLabel(){
  const label=$('zoom-level');if(label)label.textContent=board?Math.round(zoom/fitZoom*100)+'%':'—';
  $('board').setAttribute('aria-label','Boardview interativo'+(board?' · '+side+' · zoom '+Math.round(zoom/fitZoom*100)+'%':''));
@@ -32,7 +32,7 @@ function updateZoomLabel(){
 function zoomAt(factor,x=W/2,y=H/2){
  if(!board||W<2||H<2)return;
  updateFitScale();
- const next=anchoredZoom(camera(),factor,x,y,fitZoom*.15,fitZoom*512);
+ const half=W/2,dual=dualFace();const next=anchoredZoom(dual?{...camera(),W:half}:camera(),factor,dual?(x>=half?x-half:x):x,y,fitZoom*.15,fitZoom*512);
  ({zoom,cx,cy}=next);schedule();
 }
 function fit(){
@@ -158,7 +158,19 @@ function boardSurfaceLoops(){
  }
  return surfaceLoops;
 }
-function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=visualColors.background;ctx.fillRect(0,0,W,H);if(!board||!spatial)return;updateZoomLabel();
+function dualFace(){return board?.aligned&&!board.split&&side==='all'&&board.pins.some(p=>p.side==='TOP')&&board.pins.some(p=>p.side==='BOTTOM');}
+function inFacePanel(faceName,fn){const originalSide=side,originalW=W;side=faceName;W=originalW/2;try{return fn();}finally{side=originalSide;W=originalW;}}
+function draw(){
+ if(!dualFace())return drawSingle();
+ const full=W;
+ for(const [i,f] of ['TOP','BOTTOM'].entries()){
+  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.beginPath();ctx.rect(i*full/2,0,full/2,H);ctx.clip();
+  inFacePanel(f,()=>drawSingle(i*full/2));ctx.restore();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=visualColors.reference;ctx.font='600 12px system-ui';ctx.textAlign='left';ctx.fillText(f,i*full/2+10,18);
+ }
+ ctx.fillStyle='#888';ctx.fillRect(full/2,0,1,H);updateZoomLabel();
+}
+function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fillStyle=visualColors.background;ctx.fillRect(0,0,W,H);if(!board||!spatial)return;updateZoomLabel();
  const viewport=screenBounds(camera(),48),selection={selected,net,part},dim=Boolean(selected||net!==null||part!==null),parts=spatial.parts.query(viewport);
  ctx.fillStyle=visualColors.surface;
  ctx.beginPath();
@@ -197,7 +209,8 @@ function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=visualColors.bac
  drawPadNumbers(viewport);
 }
 function pointLabel(p){return p.ref?p.ref+(aliasFor('components',p.ref)?' ('+aliasFor('components',p.ref)+')':'')+' · pino '+p.pin:p.from==null?'Via (camadas não informadas)':'Via '+p.from+' → '+p.to;}
-function hit(x,y){
+function hit(x,y){if(dualFace()){const half=W/2;return inFacePanel(x<half?'TOP':'BOTTOM',()=>hitSingle(x<half?x:x-half,y));}return hitSingle(x,y);}
+function hitSingle(x,y){
  if(!board||!spatial)return null;
  const q=fromScreen(x,y),r=8/zoom,box={minX:q.x-r,maxX:q.x+r,minY:q.y-r,maxY:q.y+r};
  function points(list,via=false){
