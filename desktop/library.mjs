@@ -137,7 +137,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
 
   db.exec("CREATE INDEX IF NOT EXISTS documents_sha256 ON documents(json_extract(data, '$.sha256'))");
-  const byHash=db.prepare("SELECT data FROM documents WHERE json_extract(data, '$.sha256') = ? AND json_extract(data, '$.change') <> 'unavailable'");
+  const byHash=db.prepare("SELECT id, data FROM documents WHERE json_extract(data, '$.sha256') = ? AND json_extract(data, '$.change') <> 'unavailable'");
   const searchRows = db.prepare(`
     SELECT id, data, NULL AS page, NULL AS match, NULL AS kind
     FROM documents
