@@ -67,7 +67,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
 
   async function rebuild(force=false) {
     const old = new Map(all.all().map(row => [row.path, row]));
-    const previous = [...old.values()].map(row => JSON.parse(row.data));
+    const activeIds=new Set(listSources().map(root=>root.id));
+    const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source));
     const report = await scanLibrary(listSources(), previous,{force});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     const updates = [];
@@ -147,7 +148,6 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     SELECT d.id, d.data, c.page, substr(c.text, max(1, instr(lower(c.text), ?) - 36), 130), c.kind
     FROM content c JOIN documents d ON c.document = d.id
     WHERE json_extract(d.data, '$.change') <> 'unavailable' AND instr(lower(c.text), ?) > 0
-    LIMIT 200
   `);
   async function catalogEntry(id) {
     const row = get.get(id);
@@ -255,10 +255,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     },
     search(query) {
       const q = query.trim().slice(0, 240).toLowerCase();
-      const rows = q ? searchRows.all(q, q, q) : db.prepare("SELECT * FROM documents LIMIT 200").all();
+      const rows = q ? searchRows.all(q, q, q) : all.all();
+      const activeIds=new Set(listSources().map(root=>root.id));
       return rows.map(row => ({
         ...JSON.parse(row.data), id: row.id, page: row.page, match: row.match, matchKind: row.kind,
-      }));
+      })).filter(entry=>activeIds.has(entry.source)).slice(0,200);
     },
     close: () => {clearInterval(monitor);db.close();},
   };
