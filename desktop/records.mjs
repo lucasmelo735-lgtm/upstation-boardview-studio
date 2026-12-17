@@ -25,6 +25,19 @@ export function openRecords(userData) {
         throw error;
       }
     },
+    async listBackups(hash, type) {
+      recordPath(hash, type);
+      const slot = join(userData, 'record-backups', hash, type);
+      const versions = [];
+      for (let version = 1; version <= 5; version++) {
+        try {
+          const value = JSON.parse(await readFile(slot + '.' + version + '.json', 'utf8'));
+          if (value.board?.sha256 !== hash) throw Error('Hash do backup divergente');
+          versions.push({ version, value });
+        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+      return versions;
+    },
     async write(hash, type, value) {
       const path = recordPath(hash, type);
       if (typeof value !== 'string' || value.length > 16 * 1024 * 1024 || JSON.parse(value).board?.sha256 !== hash) {
