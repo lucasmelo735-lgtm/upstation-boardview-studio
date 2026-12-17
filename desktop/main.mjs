@@ -94,11 +94,13 @@ else app.whenReady().then(() => {
   handle('readRecord', records.read);
   handle('writeRecord', records.write);
   handle('list', () => libraryCall('listSources'));
+  handle('configuration',()=>libraryCall('libraryConfiguration'));
+  handle('disable',()=>libraryCall('setActiveLibrary',null));
   handle('folders', async type => {
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-      title: 'Adicionar pastas ao catálogo', properties: ['openDirectory', 'multiSelections'],
+      title: 'Selecionar pasta da biblioteca', properties: ['openDirectory','createDirectory'],
     });
-    return canceled ? [] : libraryCall('addSources', filePaths, type);
+    return canceled ? null : libraryCall('setActiveLibrary',filePaths[0]);
   });
   handle('auditStatus',()=>libraryCall('auditStatus'));
   handle('pauseAudit',paused=>libraryCall('pauseAudit',paused===true));
