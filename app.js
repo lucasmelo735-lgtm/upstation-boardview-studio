@@ -554,7 +554,27 @@ export function boardSearchTerm(){return selected?.ref?(selected.ref+'.'+selecte
 $('copy').onclick=async()=>{try{let data=exportData();await navigator.clipboard.writeText('Analise o diagnóstico abaixo. Sugira testes usando apenas referências/pinos confirmados nos dados; se faltar informação, solicite a NET ou componente. Para criar um roteiro, retorne JSON com board.sha256 e requests [{net, instruction}] ou [{pointId, instruction}]. Não suponha tensões esperadas sem evidência.\n'+JSON.stringify(compactContext(data)));status('Copiado! Cole na conversa do ChatGPT.');}catch(e){status('Não foi possível copiar; use Exportar JSON.');}};
 $('import').onchange=async e=>{try{if(!board)throw Error('Abra a placa primeiro');const activeFingerprint=fingerprint;const d=JSON.parse(await e.target.files[0].text());if(fingerprint!==activeFingerprint)throw Error('A placa mudou durante a importação');if(d.board?.sha256!==fingerprint)throw Error('Roteiro não corresponde ao arquivo aberto (SHA-256).');let next=[];for(const r of d.requests||[]){next.push(normalizeRequest(r));}if(Array.isArray(d.measurements)){for(const m of d.measurements){let p=locate(m.pointId);if(!p||m.netId!==p.net||String(m.ref)!==String(p.ref||'VIA')||String(m.pin)!==String(p.pin||p.id))throw Error('Medição não corresponde ao pad original.');}const merged=new Map(measures.map(m=>[m.id,m]));for(const m of d.measurements){if(typeof m.id!=='string'||!m.id)throw Error('ID de medição inválido');if(!merged.has(m.id))merged.set(m.id,m);}measures=[...merged.values()];}if(Array.isArray(d.requests))requests=next;if(typeof d.symptom==='string')$('symptom').value=d.symptom;persist();history();schedule();status('Roteiro / sessão importado');}catch(err){status(err.message);}finally{e.target.value='';}};
 let cancelDecode=null;
-export async function openFile(f,key=''){
+const boardTabs=new Map();
+let tabSwitching=false;
+function renderBoardTabs(){
+ boardTabStrip.replaceChildren();
+ for(const [hash,file] of boardTabs){
+  const group=el('span');group.style.cssText='display:inline-flex;align-items:center;gap:2px;flex-shrink:0';
+  const open=btn(file.name,async()=>{if(hash===fingerprint||tabSwitching)return;tabSwitching=true;try{await openFile(file,'',true);}finally{tabSwitching=false;renderBoardTabs();}});
+  open.setAttribute('aria-pressed',String(hash===fingerprint));open.title=file.name;
+  const close=btn('×',async()=>{if(tabSwitching)return;if(hash===fingerprint){await closeActiveTab();}else{boardTabs.delete(hash);renderBoardTabs();}});
+  close.setAttribute('aria-label','Fechar '+file.name);group.append(open,close);boardTabStrip.append(group);
+ }
+ boardTabStrip.hidden=!boardTabs.size;
+}
+async function closeActiveTab(){
+ const hash=fingerprint;boardTabs.delete(hash);
+ const next=[...boardTabs.values()].at(-1);
+ if(next){tabSwitching=true;try{const result=await openFile(next,'',true);if(!result)await clearActiveBoard();}finally{tabSwitching=false;}}
+ else await clearActiveBoard();
+ renderBoardTabs();
+}
+export async function openFile(f,key='',switching=false){
  if(!f)return null;
  if(f.size>100*1024*1024){status('Limite: 100 MB');return null;}
  persist();
@@ -579,7 +599,7 @@ export async function openFile(f,key=''){
    status(decoded.error);
    if(decoded.code==='key-required'){
     const k=await askText('Arquivo criptografado. Se possuir uma chave RC6 autorizada (44 palavras hexadecimais), informe-a aqui. A chave não será salva.');
-    if(k&&seq===loadSeq)return openFile(f,k);
+    if(k&&seq===loadSeq)return openFile(f,k,switching);
    }
    return null;
   }
@@ -587,7 +607,8 @@ export async function openFile(f,key=''){
   if(seq!==loadSeq)return null;
   board=decoded.board;buildIndexes();name=f.name;fingerprint=fp;loadAliases();renderKnowledge();if(!key&&!new URLSearchParams(location.search).has('demo'))cacheBoard(f).catch(()=>status('Não foi possível salvar o arquivo para recuperação automática.'));selected=null;net=null;part=null;angle=0;mirror=1;side='all';$('mirror').setAttribute('aria-pressed','false');enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}');measures=m.measures||[];requests=m.requests||[];$('symptom').value=m.symptom||'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all',true);try{const v=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=v.angle||0;mirror=v.mirror===-1?-1:1;$('mirror').setAttribute('aria-pressed',String(mirror===-1));updateFitScale();enabled=new Set((v.enabled||board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
  window.dispatchEvent(new Event('upstation-board-ready'));
- if(!new URLSearchParams(location.search).has('demo'))window.dispatchEvent(new CustomEvent('upstation-document-opened',{detail:f}));
+ boardTabs.set(fp,f);renderBoardTabs();
+ if(!switching&&!new URLSearchParams(location.search).has('demo'))window.dispatchEvent(new CustomEvent('upstation-document-opened',{detail:f}));
  return fp;
  }catch(err){if(seq===loadSeq){$('loading').hidden=true;status(err.message);}return null;}
 }
@@ -604,13 +625,15 @@ const pasteButton=btn('Colar roteiro do ChatGPT',async()=>{try{if(!board)throw E
 function sessionDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open('upstation-boardview',1);q.onupgradeneeded=()=>q.result.createObjectStore('session');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
 async function cacheBoard(file){const db=await sessionDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('session','readwrite');tx.objectStore('session').put({file,name:file.name},'last');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
 async function clearCachedBoard(){const db=await sessionDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('session','readwrite');tx.objectStore('session').delete('last');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
-const closeBoardButton=btn('×',async()=>{
+async function clearActiveBoard(){
  persist();clearTimeout(saveTimer);++loadSeq;cancelDecode?.();cancelDecode=null;worker?.terminate();worker=null;
  board=null;spatial=null;surfaceBoard=null;surfaceLoops=[];logicalCache=null;fingerprint='';name='';selected=null;net=null;part=null;measures=[];requests=[];enabled.clear();drag=null;touches.clear();pinch=null;
  $('filename').textContent='Nenhuma placa aberta';$('empty').hidden=false;$('loading').hidden=true;$('search').value='';$('results').replaceChildren();$('results').hidden=true;$('layers').replaceChildren();$('stats').textContent='Abra um arquivo de boardview.';$('selection').textContent='Clique em um pad, via ou trilha.';$('netpoints').replaceChildren();$('logical-note').hidden=true;$('history').replaceChildren();$('requests').replaceChildren();$('symptom').value='';$('value').value='';$('notes').value='';$('save').disabled=true;closeBoardButton.hidden=true;renderKnowledge();hideHover();updateZoomLabel();schedule();
  try{await clearCachedBoard();status('Placa fechada');}catch{status('Placa fechada; falha ao limpar recuperação local.');}
-});
+}
+const closeBoardButton=btn('×',closeActiveTab);
 closeBoardButton.id='close-board';closeBoardButton.title='Fechar boardview';closeBoardButton.setAttribute('aria-label','Fechar boardview');closeBoardButton.hidden=true;const filenameGroup=el('span');filenameGroup.style.cssText='display:inline-flex;align-items:center;gap:6px;min-width:0';$('filename').before(filenameGroup);filenameGroup.append($('filename'),closeBoardButton);
+const boardTabStrip=el('div');boardTabStrip.setAttribute('aria-label','Placas abertas');boardTabStrip.style.cssText='display:flex;gap:4px;overflow-x:auto;max-width:100%;padding:4px';boardTabStrip.hidden=true;document.querySelector('.workspace').prepend(boardTabStrip);
 window.addEventListener('upstation-board-ready',()=>{closeBoardButton.hidden=!board;});
 async function restoreBoard(){const db=await sessionDB();try{const saved=await new Promise((resolve,reject)=>{const q=db.transaction('session').objectStore('session').get('last');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});if(saved&&!board&&!loadSeq)openFile(new File([saved.file],saved.name));}finally{db.close();}}
 let aliases={components:{},nets:{}};
