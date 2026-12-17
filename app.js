@@ -79,10 +79,10 @@ function drawBodies(parts){
   if(!visible(p))continue;const g=spatial.geometries.get(p);if(!g)continue;
   const box=screenBox(geomBox(g));if(box.w<3&&box.h<3)continue;
   const active=part===p.ref,estimated=g.source==='estimated';
-  ctx.save();ctx.lineWidth=active?1.35:.85;ctx.strokeStyle=active?'#9cb6c5':estimated?'#52676f':'#83979e';
-  if(g.polygon){shapePath(g.polygon);ctx.fillStyle=active?'#263944':'#1e2e36';ctx.fill();ctx.stroke();}
+  ctx.save();ctx.lineWidth=active?1.35:.85;ctx.strokeStyle=active?'#d3c69b':estimated?'#929789':'#a3a598';
+  if(g.polygon){shapePath(g.polygon);ctx.fillStyle=active?'#838b75':'#717969';ctx.fill();ctx.stroke();}
   if(g.lines){ctx.beginPath();for(const l of g.lines){const a=toScreen(l),b=toScreen({x:l.x2,y:l.y2});ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);}ctx.stroke();}
-  if(g.outline){ctx.setLineDash([3,3]);ctx.strokeStyle=active?'#708b98':'#42565e';ctx.lineWidth=.8;shapePath(g.outline);ctx.stroke();}
+  if(g.outline){ctx.setLineDash([3,3]);ctx.strokeStyle=active?'#b8b9a7':'#929789';ctx.lineWidth=.8;shapePath(g.outline);ctx.stroke();}
   ctx.restore();
  }
 }
@@ -98,7 +98,7 @@ function drawComponentLabels(parts,dim){
    if(maxFont>=8){font=maxFont;y=s.y;}else if(!hi&&zoom<fitZoom*3)continue;
   }else if(!hi&&zoom<fitZoom*2.5)continue;
   const cell=Math.floor(s.x/38)+':'+Math.floor(y/16);if(!active&&occupied.has(cell))continue;occupied.add(cell);
-  ctx.font='600 '+Math.round(font)+'px system-ui';ctx.fillStyle=active?boardColors.selected:'#a2b5c0';ctx.globalAlpha=dim&&!active&&!hi?.65:.92;ctx.fillText(p.ref,s.x,y);
+  ctx.font='600 '+Math.round(font)+'px system-ui';ctx.fillStyle=active?boardColors.selected:'#e8b36b';ctx.globalAlpha=dim&&!active&&!hi?.65:.92;ctx.fillText(p.ref,s.x,y);
  }
  ctx.globalAlpha=1;ctx.textBaseline='alphabetic';
 }
@@ -114,10 +114,40 @@ function drawPinMarkers(parts){
  }
  ctx.restore();
 }
+let surfaceBoard=null,surfaceLoops=[];
+function boardSurfaceLoops(){
+ if(surfaceBoard===board)return surfaceLoops;
+ surfaceBoard=board;surfaceLoops=[];
+ const adj=new Map(),key=(x,y)=>JSON.stringify([x,y]);
+ for(const e of board.outline||[]){
+  if(![e.x,e.y,e.x2,e.y2].every(Number.isFinite))continue;
+  const a=key(e.x,e.y),b=key(e.x2,e.y2);if(a===b)continue;
+  for(const [u,v] of [[a,b],[b,a]]){if(!adj.has(u))adj.set(u,new Set());adj.get(u).add(v);}
+ }
+ const visited=new Set();
+ for(const start of adj.keys()){
+  if(visited.has(start))continue;
+  const queue=[start];visited.add(start);
+  for(let i=0;i<queue.length;i++)for(const n of adj.get(queue[i]))if(!visited.has(n)){visited.add(n);queue.push(n);}
+  if(queue.length<3||queue.some(k=>adj.get(k).size!==2))continue;
+  const loop=[];let prev=null,cur=start;
+  do{const [x,y]=JSON.parse(cur);loop.push({x,y});const next=[...adj.get(cur)].find(n=>n!==prev);prev=cur;cur=next;}while(cur!==start&&cur&&loop.length<=queue.length);
+  if(cur===start&&loop.length===queue.length)surfaceLoops.push(loop);
+ }
+ return surfaceLoops;
+}
 function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=boardColors.background;ctx.fillRect(0,0,W,H);if(!board||!spatial)return;updateZoomLabel();
  const viewport=screenBounds(camera(),48),selection={selected,net,part},dim=Boolean(selected||net!==null||part!==null),parts=spatial.parts.query(viewport);
+ ctx.fillStyle='#292e28';
+ ctx.beginPath();
+ for(const loop of boardSurfaceLoops()){
+  if(side!=='all'&&board.split&&!loop.every(visible))continue;
+  for(let i=0;i<loop.length;i++){const p=toScreen(loop[i]);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);}
+  ctx.closePath();
+ }
+ ctx.fill('evenodd');
  drawBodies(parts);
- segmentSet(spatial.outline.query(viewport),'#78949b',1.2,.9);
+ segmentSet(spatial.outline.query(viewport),'#a3a598',1.2,.9);
  if($('silk').checked)segmentSet(spatial.silk.query(viewport),'#536e70',.75,.55);
  const highlights=new Map();
  for(const l of enabled){
