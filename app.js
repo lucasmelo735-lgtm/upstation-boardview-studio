@@ -620,11 +620,11 @@ function measurementDelta(m,ref){
 }
 let routeStage='standby';
 const activeRepairCases=new Map();
-function repairSessionState(hash=fingerprint){try{return JSON.parse(localStorage.getItem('upstation-repair-session:'+hash)||'{}');}catch{return {};}}
-function setRepairSession(id,phase='before'){if(!fingerprint)return;activeRepairCases.set(fingerprint,id);try{localStorage.setItem('upstation-repair-session:'+fingerprint,JSON.stringify({id,phase:phase==='after'?'after':'before'}));}catch(e){status(e.message);}}
+function repairSessionState(hash=fingerprint){if(activeRepairCases.has(hash))return activeRepairCases.get(hash);try{const value=JSON.parse(localStorage.getItem('upstation-repair-session:'+hash)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
+function setRepairSession(id,phase='before'){if(!fingerprint)return;const state={id,phase:phase==='after'?'after':'before'};activeRepairCases.set(fingerprint,state);try{localStorage.setItem('upstation-repair-session:'+fingerprint,JSON.stringify(state));}catch(e){status('Sessão mantida em memória: '+e.message);}}
 function currentRepairPhase(){return repairSessionState().phase==='after'?'after':'before';}
 function repairCases(){try{const a=JSON.parse(localStorage.getItem('upstation-repair-cases:'+fingerprint)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
-function currentRepairCase(){return repairCases().find(c=>c.id===(activeRepairCases.has(fingerprint)?activeRepairCases.get(fingerprint):repairSessionState().id));}
+function currentRepairCase(){return repairCases().find(c=>c.id===repairSessionState().id);}
 function saveRepairCases(cases){localStorage.setItem('upstation-repair-cases:'+fingerprint,JSON.stringify(cases));persist();history();}
 function saveDownload(blob,filename){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 function renderRepairCases(h){
@@ -632,7 +632,7 @@ function renderRepairCases(h){
  panel.append(el('summary','Casos de reparo ('+cases.length+')'));
  const picker=el('select');picker.setAttribute('aria-label','Caso de reparo ativo');picker.add(new Option('Sem caso individual',''));
  for(const c of cases)picker.add(new Option((c.serviceOrder?'OS '+c.serviceOrder+' · ':'')+c.title+(c.closed?' · encerrado':''),c.id));
- picker.value=active?.id||'';picker.onchange=()=>{setRepairSession(picker.value);history();};
+ picker.value=active?.id||'';picker.onchange=()=>{if(hash!==fingerprint)return;setRepairSession(picker.value);history();};
  panel.append(picker,btn('Novo caso',async()=>{const title=await askText('Identificação ou sintoma do equipamento','');if(!title?.trim()||hash!==fingerprint)return;const serviceOrder=await askText('Número da ordem de serviço (opcional)','');if(hash!==fingerprint)return;const c={id:crypto.randomUUID(),title:title.trim(),serviceOrder:(serviceOrder||'').trim(),created:new Date().toISOString(),closed:false,outcome:''};setRepairSession(c.id);saveRepairCases([...repairCases(),c]);}));
  if(active){
  const fields=el('details');fields.append(el('summary','Dados do equipamento e laudo'));
