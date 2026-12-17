@@ -444,3 +444,32 @@ for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incor
  if(corrupt)await expect(page.locator('#pdf-status')).toContainText('Falha de integridade CRC');
  else await expect(page.locator('#pdf-status')).toHaveText('inside.pdf');
 });
+
+test('repair case OS and before/after measurements survive reload',async({page})=>{
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.locator('#history summary').filter({hasText:'Casos de reparo'}).click();
+ await page.getByRole('button',{name:'Novo caso',exact:true}).click();
+ await page.locator('dialog[open] input').fill('Sem imagem');
+ await page.getByRole('button',{name:'Confirmar',exact:true}).click();
+ await page.locator('dialog[open] input').fill('00123');
+ await page.getByRole('button',{name:'Confirmar',exact:true}).click();
+ const picker=page.getByLabel('Caso de reparo ativo');
+ await expect(picker.locator('option:checked')).toContainText('OS 00123');
+ await page.locator('#search').fill('R1.1');
+ await page.locator('#results button').first().click();
+ await page.locator('#value').fill('1');
+ await page.locator('#save').click();
+ await expect(page.locator('#history')).toContainText('Antes do reparo');
+ await page.getByLabel('Etapa da medição').selectOption('after');
+ await page.locator('#value').fill('3.3');
+ await page.locator('#save').click();
+ await expect(page.locator('#history')).toContainText('Antes: 1 V');
+ await page.reload();
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await expect(picker.locator('option:checked')).toContainText('OS 00123');
+ await expect(page.getByLabel('Etapa da medição')).toHaveValue('after');
+ await expect(page.locator('#history')).toContainText('Antes: 1 V');
+ await expect(page.locator('#history')).toContainText('3.3 V');
+});
