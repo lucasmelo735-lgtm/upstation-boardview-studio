@@ -24,7 +24,7 @@ function viewBounds(){
  if(side!=='all'&&board.split){const s=board.split,low=(side==='TOP')===s.topLow,ax=s.axis.toUpperCase();b[(low?'max':'min')+ax]=s.cut;}
  return b;
 }
-function updateFitScale(){if(board&&W>1&&H>1)fitZoom=fitScale(viewBounds(),W,H,angle);}
+function updateFitScale(){if(board&&W>1&&H>1)fitZoom=fitScale(viewBounds(),dualFace()?W/2:W,H,angle);}
 function updateZoomLabel(){
  const label=$('zoom-level');if(label)label.textContent=board?Math.round(zoom/fitZoom*100)+'%':'—';
  $('board').setAttribute('aria-label','Boardview interativo'+(board?' · '+side+' · zoom '+Math.round(zoom/fitZoom*100)+'%':''));
@@ -32,7 +32,7 @@ function updateZoomLabel(){
 function zoomAt(factor,x=W/2,y=H/2){
  if(!board||W<2||H<2)return;
  updateFitScale();
- const next=anchoredZoom(camera(),factor,x,y,fitZoom*.15,fitZoom*512);
+ const half=W/2,dual=dualFace();const next=anchoredZoom(dual?{...camera(),W:half}:camera(),factor,dual?(x>=half?x-half:x):x,y,fitZoom*.15,fitZoom*512);
  ({zoom,cx,cy}=next);schedule();
 }
 function fit(){
@@ -158,7 +158,19 @@ function boardSurfaceLoops(){
  }
  return surfaceLoops;
 }
-function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=visualColors.background;ctx.fillRect(0,0,W,H);if(!board||!spatial)return;updateZoomLabel();
+function dualFace(){return board?.aligned&&!board.split&&side==='all'&&board.pins.some(p=>p.side==='TOP')&&board.pins.some(p=>p.side==='BOTTOM');}
+function inFacePanel(faceName,fn){const originalSide=side,originalW=W;side=faceName;W=originalW/2;try{return fn();}finally{side=originalSide;W=originalW;}}
+function draw(){
+ if(!dualFace())return drawSingle();
+ const full=W;
+ for(const [i,f] of ['TOP','BOTTOM'].entries()){
+  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.beginPath();ctx.rect(i*full/2,0,full/2,H);ctx.clip();
+  inFacePanel(f,()=>drawSingle(i*full/2));ctx.restore();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=visualColors.reference;ctx.font='600 12px system-ui';ctx.textAlign='left';ctx.fillText(f,i*full/2+10,18);
+ }
+ ctx.fillStyle='#888';ctx.fillRect(full/2,0,1,H);updateZoomLabel();
+}
+function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fillStyle=visualColors.background;ctx.fillRect(0,0,W,H);if(!board||!spatial)return;updateZoomLabel();
  const viewport=screenBounds(camera(),48),selection={selected,net,part},dim=Boolean(selected||net!==null||part!==null),parts=spatial.parts.query(viewport);
  ctx.fillStyle=visualColors.surface;
  ctx.beginPath();
@@ -194,10 +206,11 @@ function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=visualColors.bac
  }
  if($('labels').checked)drawComponentLabels(parts,dim);
  drawPinMarkers(parts);
- drawPadNumbers(viewport);
+ drawPadNumbers(viewport);drawExtraHighlights(viewport);drawTechnicalMarkers();drawNoteIndicators(parts);
 }
 function pointLabel(p){return p.ref?p.ref+(aliasFor('components',p.ref)?' ('+aliasFor('components',p.ref)+')':'')+' · pino '+p.pin:p.from==null?'Via (camadas não informadas)':'Via '+p.from+' → '+p.to;}
-function hit(x,y){
+function hit(x,y){if(dualFace()){const half=W/2;return inFacePanel(x<half?'TOP':'BOTTOM',()=>hitSingle(x<half?x:x-half,y));}return hitSingle(x,y);}
+function hitSingle(x,y){
  if(!board||!spatial)return null;
  const q=fromScreen(x,y),r=8/zoom,box={minX:q.x-r,maxX:q.x+r,minY:q.y-r,maxY:q.y+r};
  function points(list,via=false){
@@ -247,12 +260,54 @@ function fitNet(){
  focusGeometry(points,points[0],25);
  schedule();
 }
+function technicalNotes(){try{const a=JSON.parse(localStorage.getItem('upstation-notes:'+fingerprint)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
+function injectionDefaults(){try{return JSON.parse(localStorage.getItem('upstation-injection:'+fingerprint)||'{}')||{};}catch{return {};}}
+function renderInjectionDefaults(container){if(!board||!fingerprint)return;const hash=fingerprint,defaults=injectionDefaults(),key=net===null?null:netName(net),panel=el('details');panel.append(el('summary','Preferências de injeção'));
+ for(const [label,target,value] of [['Padrão da placa (V)',null,defaults.board],...(key===null?[]:[['Padrão da NET (V)',key,defaults.nets?.[key]]])]){const row=el('label',label),input=el('input');input.inputMode='decimal';input.placeholder='Não definido';input.value=value??'';row.append(input,btn('Salvar',()=>{if(hash!==fingerprint)return;const raw=input.value.trim(),v=Number(raw.replace(',','.'));if(raw&&!Number.isFinite(v)){status('Tensão inválida');return;}const d=injectionDefaults();d.nets={...d.nets};if(target===null){if(raw)d.board=v;else delete d.board;}else if(raw)Object.defineProperty(d.nets,target,{value:v,enumerable:true,writable:true,configurable:true});else delete d.nets[target];try{localStorage.setItem('upstation-injection:'+hash,JSON.stringify(d));status('Preferência salva; nenhuma tensão é aplicada automaticamente.');}catch(e){status(e.message);}}));panel.append(row);}
+ container.append(panel);}
+function technicalMarkers(){try{const a=JSON.parse(localStorage.getItem('upstation-markers:'+fingerprint)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
+function renderMarkerTools(container){if(!board||!fingerprint)return;const hash=fingerprint,panel=el('details'),markers=technicalMarkers();panel.append(el('summary','Marcadores técnicos ('+markers.length+')'));
+ const toggle=el('input');toggle.type='checkbox';toggle.checked=localStorage.getItem('upstation-markers-visible')!=='false';const label=el('label','Mostrar na placa ');label.append(toggle);panel.append(label);toggle.onchange=()=>{localStorage.setItem('upstation-markers-visible',String(toggle.checked));schedule();};
+ function save(list){if(hash!==fingerprint)return;try{localStorage.setItem('upstation-markers:'+hash,JSON.stringify(list));renderSelection();schedule();}catch(e){status(e.message);}}
+ if(selected){const target=selected.id,kind=el('select'),custom=el('input');for(const k of ['UART TX','UART RX','POST OUT','CLK','RESET','Injeção','Outro'])kind.add(new Option(k));custom.placeholder='Nome / observação opcional';panel.append(kind,custom,btn('Adicionar marcador',()=>save([...technicalMarkers(),{id:crypto.randomUUID(),pointId:target,kind:kind.value,label:custom.value.trim()}])));}
+ for(const m of markers){const row=el('div',undefined,'measurement');row.append(btn(m.kind+(m.label?' · '+m.label:''),()=>{const p=locate(m.pointId);if(p)focusPoint(p);}),btn('Excluir',()=>save(technicalMarkers().filter(x=>x.id!==m.id))));panel.append(row);}container.append(panel);}
+function drawTechnicalMarkers(){if(localStorage.getItem('upstation-markers-visible')==='false')return;ctx.save();ctx.font='11px system-ui';ctx.textAlign='left';for(const m of technicalMarkers()){const p=locate(m.pointId);if(!p||!visible(p))continue;const q=toScreen(p);if(q.x<0||q.x>W||q.y<0||q.y>H)continue;ctx.strokeStyle='#ff5252';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q.x,q.y,6,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#ff7777';ctx.fillText(m.kind,q.x+8,q.y-7);}ctx.restore();}
+function renderContinuityTools(container){if(!selected||net===null)return;const origin=selected,panel=el('details');panel.append(el('summary','Continuidade · pontos alternativos'));panel.append(el('small','Mesma NET no arquivo; não comprova continuidade elétrica. Distâncias geométricas na mesma face.'));
+ const points=netPads().filter(p=>p.id!==origin.id&&face(p)===face(origin)).map(p=>({p,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).sort((a,b)=>a.d-b.d);
+ for(const {p,d} of points)panel.append(btn(pointLabel(p)+' · '+d.toFixed(2)+' '+(board.unit||'mil'),()=>focusPoint(p),'point'));
+ const other=netPads().filter(p=>p.id!==origin.id&&face(p)!==face(origin));if(other.length){panel.append(el('small','Outras faces (sem estimativa de distância)'));for(const p of other)panel.append(btn(pointLabel(p)+' · '+face(p),()=>focusPoint(p),'point'));}
+ container.append(panel);}
+function hoverDescription(p){const component=p.kind==='component',ref=component?p.component.ref:p.ref,n=component?null:p.net,parts=[component?ref+' · '+p.component.pins.length+' pinos':(p.id?pointLabel(p):'Trilha · camada '+p.layer),component?face(p.component):face(p)];if(n!=null)parts.push(netName(n));const notes=technicalNotes().filter(t=>t.kind==='components'&&t.target===ref||n!=null&&t.kind==='nets'&&t.target===netName(n));const readings=measures.filter(m=>component?m.ref===ref:m.pointId===p.id).slice(-3);for(const m of readings)parts.push((m.kind==='reference'?'Ref. ':'')+m.type+': '+m.value+' '+m.unit);if(notes.length)parts.push(notes[0].text.slice(0,160));return parts.join(' | ');}
+const highlightedNets=new Map(),highlightPalette=['#ff6464','#54d9ff','#e9d65b','#c695ff','#6ee7a0','#ffab55'];let highlightHash='';
+function activeHighlights(){if(highlightHash!==fingerprint){highlightedNets.clear();highlightHash=fingerprint;}return highlightedNets;}
+function renderMultiNet(container){if(!board)return;const map=activeHighlights(),panel=el('details');panel.append(el('summary','NETs destacadas ('+map.size+')'));if(net!==null){const id=net;panel.append(btn('Adicionar NET atual',()=>{if(!map.has(id))map.set(id,highlightPalette[map.size%highlightPalette.length]);renderSelection();schedule();}));}for(const [id,color] of map){const row=el('div',undefined,'row'),picker=el('input');picker.type='color';picker.value=color;picker.oninput=()=>{map.set(id,picker.value);schedule();};row.append(picker,btn(netName(id),()=>selectNet(id)),btn('×',()=>{map.delete(id);renderSelection();schedule();}));panel.append(row);}if(map.size)panel.append(btn('Limpar destaques',()=>{map.clear();renderSelection();schedule();}));container.append(panel);}
+function drawExtraHighlights(viewport){const map=activeHighlights();if(!map.size)return;ctx.save();for(const p of spatial.pins.query(viewport)){if(!visible(p)||!map.has(p.net))continue;const q=toScreen(p);ctx.strokeStyle=map.get(p.net);ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,Math.max(3,Math.max(p.w||0,p.h||0)*zoom/2+2),0,Math.PI*2);ctx.stroke();}for(const l of enabled){const groups=new Map();for(const t of spatial.traces.get(l)?.query(viewport)||[]){if(!visibleLine(t)||!map.has(t.net))continue;const color=map.get(t.net);if(!groups.has(color))groups.set(color,[]);groups.get(color).push(t);}for(const [color,list] of groups)segmentSet(list,color,2,1);}ctx.restore();}
+function renderNotesIndex(container){if(!board||!fingerprint)return;const hash=fingerprint,panel=el('details'),query=el('input'),results=el('div');panel.append(el('summary','Pesquisar anotações'),query,results);query.placeholder='Referência, NET ou texto';function refresh(){results.replaceChildren();const q=query.value.toLowerCase();for(const n of technicalNotes().filter(n=>(n.target+' '+n.text).toLowerCase().includes(q)))results.append(btn(n.target+' · '+n.text,()=>exactBoardTarget(n.target,true),'point'));}query.oninput=refresh;refresh();
+ const file=el('input');file.type='file';file.accept='.json';file.onchange=async()=>{try{const d=JSON.parse(await file.files[0].text());if(hash!==fingerprint||d.board?.sha256!==hash)throw Error('Registro de outra placa');if(!Array.isArray(d.technicalNotes))throw Error('Anotações ausentes');const existing=technicalNotes(),ids=new Set(existing.map(n=>n.id));for(const n of d.technicalNotes){if(!n||typeof n.id!=='string'||typeof n.text!=='string'||!n.text.trim()||!['components','nets'].includes(n.kind)||!(n.kind==='components'?board.parts.some(p=>p.ref===n.target):[...board.nets.values()].includes(n.target)))throw Error('Anotação inválida');if(!ids.has(n.id)){existing.push(n);ids.add(n.id);}}localStorage.setItem('upstation-notes:'+hash,JSON.stringify(existing));renderSelection();schedule();}catch(e){status(e.message);}finally{file.value='';}};const label=el('label','Importar anotações JSON');label.append(file);panel.append(label);
+ const toggle=el('input');toggle.type='checkbox';toggle.checked=localStorage.getItem('upstation-note-indicators')!=='false';const l=el('label','Mostrar indicadores ');l.append(toggle);panel.append(l);toggle.onchange=()=>{localStorage.setItem('upstation-note-indicators',String(toggle.checked));schedule();};container.append(panel);}
+function drawNoteIndicators(parts){if(localStorage.getItem('upstation-note-indicators')==='false')return;const refs=new Set(technicalNotes().filter(n=>n.kind==='components').map(n=>n.target));if(!refs.size)return;ctx.save();ctx.fillStyle='#f3c75d';for(const p of parts){if(!visible(p)||!refs.has(p.ref))continue;const g=spatial.geometries.get(p);if(!g)continue;const q=toScreen({x:g.bounds.maxX,y:g.bounds.maxY});ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fill();}ctx.restore();}
+function renderTargetTools(container){
+ if(!board||!fingerprint)return;
+ const targets=[];if(part)targets.push(['components',part]);if(net!==null)targets.push(['nets',netName(net)]);
+ for(const [kind,key] of targets){
+ const panel=el('details');panel.append(el('summary',(kind==='nets'?'NET: ':'Componente: ')+key+' · notas e alias'));
+ const hash=fingerprint,storage='upstation-notes:'+hash;
+ const alias=el('input');alias.value=aliasFor(kind,key);alias.placeholder='Alias opcional';
+ panel.append(alias,btn('Salvar alias',()=>{if(hash!==fingerprint)return;const next={components:{...aliases.components},nets:{...aliases.nets}};const value=alias.value.trim();if(value.length>200){status('Alias acima de 200 caracteres');return;}if(value)Object.defineProperty(next[kind],key,{value,enumerable:true,configurable:true,writable:true});else delete next[kind][key];try{localStorage.setItem('upstation-alias:'+hash,JSON.stringify(next));aliases=next;backupRecord('mapping',next);renderSelection();schedule();}catch(e){status(e.message);}}));
+ function saveNotes(list){if(hash!==fingerprint)return;try{localStorage.setItem(storage,JSON.stringify(list));renderSelection();}catch(e){status(e.message);}}
+ const notes=technicalNotes().filter(n=>n.kind===kind&&n.target===key);
+ for(const n of notes){const row=el('div',undefined,'measurement'),field=el('textarea');field.value=n.text;row.append(field,btn('Salvar edição',()=>{if(field.value.trim())saveNotes(technicalNotes().map(x=>x.id===n.id?{...x,text:field.value.trim(),updated:new Date().toISOString()}:x));}),btn('Excluir',()=>{if(confirm('Excluir esta anotação?'))saveNotes(technicalNotes().filter(x=>x.id!==n.id));}));panel.append(row);}
+ const input=el('textarea');input.placeholder='Nova anotação opcional';panel.append(input,btn('Adicionar nota',()=>{if(input.value.trim())saveNotes([...technicalNotes(),{id:crypto.randomUUID(),kind,target:key,text:input.value.trim(),created:new Date().toISOString()}]);}));
+ container.append(panel);
+ }
+}
 function renderSelection(){let s=$('selection'),pts=$('netpoints');s.replaceChildren();pts.replaceChildren();$('save').disabled=!selected;
  const note=$('logical-note');note.hidden=true;note.textContent='';
  if(selected)s.append(el('strong',pointLabel(selected)),el('div',netName(selected.net),'tag'),el('small',face(selected)+' · '+selected.x.toFixed(2)+', '+selected.y.toFixed(2)+' '+(board.unit||'mil')));
  else if(net!==null)s.append(el('strong',netName(net)+(aliasFor('nets',netName(net))?' · '+aliasFor('nets',netName(net)):'')));
  else if(part)s.append(el('strong',part));else s.append(el('div','Clique em um componente, pad, via ou trilha.','muted'));
  if(part){const owner=board.parts.find(p=>p.ref===part&&(!selected||p.pins.includes(selected))),g=spatial?.geometries.get(owner);if(g)s.append(el('small',g.source==='estimated'?' · Corpo aproximado pelos pads':g.source==='file-bounds'?' · Limites fornecidos pelo arquivo':' · Contorno fornecido pelo arquivo','body-source'));}
+ renderTargetTools(s);renderInjectionDefaults(s);renderMarkerTools(s);renderContinuityTools(s);renderMultiNet(s);renderNotesIndex(s);
  let p=net!==null?netPads():part&&!selected?board.pins.filter(p=>p.ref===part):selected?.ref?[selected]:[];
  if(net!==null){
   const count=netTraceCount(),visibleCount=p.filter(visible).length,links=currentLinks();
@@ -368,7 +423,7 @@ canvas.addEventListener('pointermove',e=>{
   const a=angle*Math.PI/180;cx=drag.cx-(Math.cos(a)*dx+Math.sin(a)*dy)*mirror/zoom;cy=drag.cy+(-Math.sin(a)*dx+Math.cos(a)*dy)/zoom;schedule();return;
  }
  hoverPos=p;if(hoverFrame)return;
- hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;if(!hoverPos||drag)return;const {x,y}=hoverPos,p=hit(x,y),h=$('hover');h.hidden=!p;if(p){h.textContent=p.kind==='component'?p.component.ref+' · '+p.component.pins.length+' pinos':(p.id?pointLabel(p):'Trilha · camada '+p.layer)+' | '+netName(p.net);h.style.left=Math.max(0,Math.min(W-200,x+12))+'px';h.style.top=Math.max(0,Math.min(H-40,y+12))+'px';}});
+ hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;if(!hoverPos||drag)return;const {x,y}=hoverPos,p=hit(x,y),h=$('hover');h.hidden=!p||localStorage.getItem('upstation-hover-visible')==='false';if(p&&!h.hidden){h.textContent=hoverDescription(p);h.style.left=Math.max(0,Math.min(W-200,x+12))+'px';h.style.top=Math.max(0,Math.min(H-40,y+12))+'px';}});
 });
 canvas.addEventListener('pointerleave',hideHover);
 canvas.addEventListener('pointerup',e=>finishDrag(e));
@@ -450,11 +505,19 @@ function persist(){
 }
 function locate(id){return board.pins.find(p=>p.id===id)||board.vias.find(p=>p.id===id);}
 function normalizeRequest(r){if(!r||typeof r.instruction!=='string'||!r.instruction.trim())throw Error('Instrução inválida');const details=Object.fromEntries(['condition','measurementType'].filter(k=>typeof r[k]==='string').map(k=>[k,r[k]]));if(typeof r.net==='string'){const matches=[...board.nets].filter(([id,n])=>n===r.net);if(matches.length!==1)throw Error('NET inexistente ou ambígua: '+r.net);const [netId]=matches[0];if(!board.pins.some(p=>p.net===netId)&&!board.vias.some(p=>p.net===netId))throw Error('NET sem pontos de medição');return {netId,net:r.net,instruction:r.instruction,...details};}if(!locate(r.pointId))throw Error('Ponto inexistente: '+r.pointId);return {pointId:r.pointId,instruction:r.instruction,...details};}
-function history(){let h=$('history');h.replaceChildren();h.append(el('h2','Medições ('+measures.length+')'));for(const m of [...measures].reverse()){let item=el('div',undefined,'measurement');item.append(btn(m.ref+' · '+m.pin,()=>{let p=locate(m.pointId);if(p)focusPoint(p);},'point'),btn('×',()=>{measures=measures.filter(a=>a.id!==m.id);persist();history();schedule();}),el('small',m.value+' '+m.unit+' · '+m.type+' · '+m.condition+(m.notes?' · '+m.notes:'')));h.append(item);}let r=$('requests');r.replaceChildren();if(requests.length)r.append(el('h2','Roteiro ('+requests.length+')'));for(const t of requests){let p=locate(t.pointId);if(t.netId!=null&&board.nets.has(t.netId))r.append(btn(netName(t.netId)+' · '+t.instruction,()=>selectNet(t.netId),'point target'));else if(p)r.append(btn(pointLabel(p)+' · '+(t.instruction||'Medir'),()=>focusPoint(p),'point target'));}}
-$('type').onchange=()=>{$('unit').value=({Tensão:'V',Resistência:'Ω','Modo diodo':'V',Frequência:'MHz',Continuidade:'—',Observação:'—'})[$('type').value];if($('type').value==='Resistência'||$('type').value==='Modo diodo'||$('type').value==='Continuidade')$('condition').value='Desligado / sem energia';};
-$('measure').onsubmit=e=>{e.preventDefault();if(!selected||!$('value').value.trim())return;let p=selected;measures.push({id:crypto.randomUUID(),pointId:p.id,ref:p.ref||'VIA',pin:p.pin||p.id,net:netName(p.net),netId:p.net,side:face(p),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),type:$('type').value,value:$('value').value.trim(),unit:$('unit').value,condition:$('condition').value,notes:$('notes').value,time:new Date().toISOString()});requests=requests.filter(r=>r.netId!=null?r.netId!==p.net:r.pointId!==p.id);$('value').value='';$('notes').value='';persist();history();schedule();status('Medição registrada localmente');};
+function history(){let h=$('history');h.replaceChildren();h.append(el('h2','Medições ('+measures.length+')'));for(const m of [...measures].reverse()){let item=el('div',undefined,'measurement');item.append(btn(m.ref+' · '+m.pin,()=>{let p=locate(m.pointId);if(p)focusPoint(p);},'point'),btn('×',()=>{measures=measures.filter(a=>a.id!==m.id);persist();history();schedule();}),el('small',(m.kind==='reference'?'Referência · ':'')+m.value+' '+m.unit+(m.injection?.voltageV!=null?' @ '+m.injection.voltageV+' V injetados':'')+' · '+m.type+' · '+m.condition+(m.notes?' · '+m.notes:'')));h.append(item);}let r=$('requests');r.replaceChildren();if(requests.length)r.append(el('h2','Roteiro ('+requests.length+')'));for(const t of requests){let p=locate(t.pointId);if(t.netId!=null&&board.nets.has(t.netId))r.append(btn(netName(t.netId)+' · '+t.instruction,()=>selectNet(t.netId),'point target'));else if(p)r.append(btn(pointLabel(p)+' · '+(t.instruction||'Medir'),()=>focusPoint(p),'point target'));}}
+const hoverToggle=el('input');hoverToggle.type='checkbox';hoverToggle.checked=localStorage.getItem('upstation-hover-visible')!=='false';const hoverLabel=el('label','Mostrar informações ao passar o mouse ');hoverLabel.append(hoverToggle);$('labels').parentElement.after(hoverLabel);hoverToggle.onchange=()=>{localStorage.setItem('upstation-hover-visible',String(hoverToggle.checked));hideHover();};
+const injectionOption=new Option('Consumo por injeção','Consumo por injeção');$('type').add(injectionOption);$('type').add(new Option('Amplitude'));for(const u of ['A','mA','µA','Vpp'])$('unit').add(new Option(u));
+const injectionFields=el('fieldset');injectionFields.hidden=true;injectionFields.append(el('legend','Condições de injeção (opcionais)'));
+for(const [id,label] of [['injection-voltage','Tensão aplicada (V)'],['injection-limit','Limite de corrente (A)'],['injection-polarity','Polaridade / referência']]){const l=el('label',label),i=el('input');i.id=id;i.placeholder='Não informado';if(id!=='injection-polarity')i.inputMode='decimal';l.append(i);injectionFields.append(l);}
+$('notes').before(injectionFields);
+const useInjectionDefault=btn('Usar tensão cadastrada',()=>{const d=injectionDefaults(),v=(net!==null&&Object.hasOwn(d.nets||{},netName(net))?d.nets[netName(net)]:d.board);if(v==null){status('Nenhuma tensão cadastrada');return;}$('injection-voltage').value=v;});useInjectionDefault.type='button';injectionFields.append(useInjectionDefault);
+const recordKind=el('select');recordKind.id='measurement-kind';recordKind.add(new Option('Medição realizada','observed'));recordKind.add(new Option('Valor de referência','reference'));const kindLabel=el('label','Registro');kindLabel.append(recordKind);$('measure').prepend(kindLabel);
+function injectionData(){const out={};for(const [id,key] of [['injection-voltage','voltageV'],['injection-limit','currentLimitA'],['injection-polarity','polarity']]){const raw=$(id).value.trim();if(!raw)continue;if(key==='polarity'){out[key]=raw;continue;}const n=Number(raw.replace(',','.'));if(!Number.isFinite(n)||key==='currentLimitA'&&n<0)throw Error('Valor de injeção inválido: '+raw);out[key]=n;}return out;}
+$('type').onchange=()=>{$('unit').value=({Tensão:'V',Resistência:'Ω','Modo diodo':'V',Frequência:'MHz',Continuidade:'—',Observação:'—',Amplitude:'Vpp','Consumo por injeção':'mA'})[$('type').value];injectionFields.hidden=$('type').value!=='Consumo por injeção';if($('type').value==='Resistência'||$('type').value==='Modo diodo'||$('type').value==='Continuidade')$('condition').value='Desligado / sem energia';};
+$('measure').onsubmit=e=>{e.preventDefault();if(!selected||!$('value').value.trim())return;let p=selected,extra={kind:recordKind.value};if($('type').value==='Consumo por injeção'){try{extra.injection=injectionData();}catch(e){status(e.message);return;}}measures.push({...extra,id:crypto.randomUUID(),pointId:p.id,ref:p.ref||'VIA',pin:p.pin||p.id,net:netName(p.net),netId:p.net,side:face(p),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),type:$('type').value,value:$('value').value.trim(),unit:$('unit').value,condition:$('condition').value,notes:$('notes').value,time:new Date().toISOString()});if(recordKind.value==='observed')requests=requests.filter(r=>r.netId!=null?r.netId!==p.net:r.pointId!==p.id);$('value').value='';$('notes').value='';persist();history();schedule();status('Medição registrada localmente');};
 $('symptom').oninput=persist;
-function exportData(){if(!board)throw Error('Abra uma placa primeiro');let ids=new Set(measures.map(m=>m.netId).filter(Boolean));if(net!==null)ids.add(net);return {schema:'upstation-boardview-session/v1',board:{name,sha256:fingerprint,format:board.format,coordinateSystem:board.coordinateSystem||'XZZ exported native mils, side inferred from external copper geometry'},symptom:$('symptom').value,selection:{net:net!==null?netName(net):null,component:part,pointId:selected?.id||null},measurements:measures,requests,netContext:[...ids].map(id=>({id,name:netName(id),segments:board.traces.filter(t=>t.net===id).length,vias:board.vias.filter(v=>v.net===id).map(v=>({id:v.id,xMil:board.unit==='nativo'?null:v.x,yMil:board.unit==='nativo'?null:v.y,...(board.unit==='nativo'?{xNative:v.x,yNative:v.y}:{}),from:v.from,to:v.to})),pads:board.pins.filter(p=>p.net===id).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,side:p.side,xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{})}))})),componentContext:part?board.pins.filter(p=>p.ref===part).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,net:netName(p.net),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),side:p.side})):[]};}
+function exportData(){if(!board)throw Error('Abra uma placa primeiro');let ids=new Set(measures.map(m=>m.netId).filter(Boolean));if(net!==null)ids.add(net);return {schema:'upstation-boardview-session/v1',board:{name,sha256:fingerprint,format:board.format,coordinateSystem:board.coordinateSystem||'XZZ exported native mils, side inferred from external copper geometry'},symptom:$('symptom').value,selection:{net:net!==null?netName(net):null,component:part,pointId:selected?.id||null},measurements:measures,technicalNotes:technicalNotes(),technicalMarkers:technicalMarkers(),injectionDefaults:injectionDefaults(),aliases,requests,netContext:[...ids].map(id=>({id,name:netName(id),segments:board.traces.filter(t=>t.net===id).length,vias:board.vias.filter(v=>v.net===id).map(v=>({id:v.id,xMil:board.unit==='nativo'?null:v.x,yMil:board.unit==='nativo'?null:v.y,...(board.unit==='nativo'?{xNative:v.x,yNative:v.y}:{}),from:v.from,to:v.to})),pads:board.pins.filter(p=>p.net===id).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,side:p.side,xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{})}))})),componentContext:part?board.pins.filter(p=>p.ref===part).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,net:netName(p.net),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),side:p.side})):[]};}
 $('export').onclick=()=>{try{const data=exportData(),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=name.replace(/\.[^.]+$/,'')+'-diagnostico.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(e){status(e.message);}};
 function compactContext(data){
  const {board,symptom,selection,measurements,requests,netContext,componentContext}=data;
