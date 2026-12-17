@@ -237,7 +237,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     listSources, addSources, readDocument,
     async readEquipment(id){return readEquipment(await catalogEntry(id));},
     async readMirroredRecord(hash,type){
-      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights'].includes(type))throw Error('Registro inválido');
+      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
       const roots=listSources(),folders=new Set();
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
@@ -255,7 +255,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }catch(error){if(error.code==='ENOENT')return null;throw error;}
     },
     async mirrorRecord(hash,type,value){
-      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights'].includes(type))throw Error('Registro inválido');
+      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
       if(typeof value!=='string'||value.length>16*1024*1024||JSON.parse(value).board?.sha256!==hash)throw Error('Conteúdo inválido');
       const roots=listSources(),folders=new Set();
       for(const row of byHash.all(hash)){

@@ -1,5 +1,5 @@
 import {closedOutlineLoops} from './board-surface.js';
-import { getAttachments, saveAttachment, deleteAttachment, saveDownload, createTechnicalBackup, readTechnicalBackup, restoreTechnicalBackup } from './technical-store.js';
+import { getAttachments, saveAttachment, deleteAttachment, saveDownload, createTechnicalBackup, readTechnicalBackup, restoreTechnicalBackup, measurementsForCase, mergeRepairCaseRecords } from './technical-store.js';
 import { openComparison } from './comparison.js';
 import {componentGeometry,explicitFirstPin,polygonContains} from './footprints.js';
 import {boardColors,pointTone,showLogical,logicalConnections} from './visualization.js';
@@ -212,7 +212,7 @@ function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fil
  const {links}=currentLinks();
  if(links.length){ctx.save();ctx.setLineDash([6,5]);ctx.strokeStyle=visualColors.logical;ctx.globalAlpha=(links.length>5?.57:.83)*intensity.logical;ctx.lineWidth=links.length>5?1.15:1.5;ctx.beginPath();for(const {from,to} of links){const a=toScreen(from),b=toScreen(to);ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);}ctx.stroke();ctx.restore();}
  if($('vias').checked){for(const v of spatial.vias.query(viewport)){if(!visible(v)||!viaEnabled(v)||!circuitPoint(v))continue;const p=toScreen(v),r=Math.max(1.1,v.w*zoom/2),tone=pointTone(v,selection,{via:true,colors:visualColors});ctx.strokeStyle=tone.color;ctx.lineWidth=tone.role==='selected'?2:tone.role==='net'?1.5:.7;ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI);ctx.stroke();if(tone.role==='selected'){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,r+1.5,0,2*Math.PI);ctx.stroke();}}}
- const measured=new Set(measures.map(m=>m.pointId)),pending=new Set(requests.filter(r=>!r.completed).map(r=>r.pointId)),pendingNets=new Set(requests.filter(r=>!r.completed&&r.netId!=null).map(r=>r.netId));
+ const measured=new Set(visibleMeasurements().map(m=>m.pointId)),pending=new Set(requests.filter(r=>!r.completed).map(r=>r.pointId)),pendingNets=new Set(requests.filter(r=>!r.completed&&r.netId!=null).map(r=>r.netId));
  const isPending=p=>pending.has(p.id)||pendingNets.has(p.net);
  if($('pads').checked){
   const groups=[[],[],[]];
@@ -293,7 +293,7 @@ function renderContinuityTools(container){if(!selected||net===null)return;const 
  for(const {p,d} of points)panel.append(btn(pointLabel(p)+' · '+d.toFixed(2)+' '+(board.unit||'unid. do arquivo'),()=>focusPoint(p),'point'));
  const other=netPads().filter(p=>p.id!==origin.id&&face(p)!==face(origin));if(other.length){panel.append(el('small','Outras faces (sem estimativa de distância)'));for(const p of other)panel.append(btn(pointLabel(p)+' · '+face(p),()=>focusPoint(p),'point'));}
  container.append(panel);}
-function hoverDescription(p){const component=p.kind==='component',ref=component?p.component.ref:p.ref,n=component?null:p.net,parts=[component?ref+' · '+p.component.pins.length+' pinos':(p.id?pointLabel(p):'Trilha · camada '+p.layer),component?face(p.component):face(p)];if(n!=null)parts.push(netName(n));const notes=technicalNotes().filter(t=>t.kind==='components'&&t.target===ref||n!=null&&t.kind==='nets'&&t.target===netName(n));const readings=measures.filter(m=>component?m.ref===ref:m.pointId===p.id).slice(-3);for(const m of readings)parts.push((m.kind==='reference'?'Ref. ':'')+m.type+': '+m.value+' '+m.unit);if(notes.length)parts.push(notes[0].text.slice(0,160));return parts.join(' | ');}
+function hoverDescription(p){const component=p.kind==='component',ref=component?p.component.ref:p.ref,n=component?null:p.net,parts=[component?ref+' · '+p.component.pins.length+' pinos':(p.id?pointLabel(p):'Trilha · camada '+p.layer),component?face(p.component):face(p)];if(n!=null)parts.push(netName(n));const notes=technicalNotes().filter(t=>t.kind==='components'&&t.target===ref||n!=null&&t.kind==='nets'&&t.target===netName(n));const readings=visibleMeasurements().filter(m=>component?m.ref===ref:m.pointId===p.id).slice(-3);for(const m of readings)parts.push((m.kind==='reference'?'Ref. ':'')+m.type+': '+m.value+' '+m.unit);if(notes.length)parts.push(notes[0].text.slice(0,160));return parts.join(' | ');}
 const highlightedNets=new Map(),highlightPalette=['#ff6464','#54d9ff','#e9d65b','#c695ff','#6ee7a0','#ffab55'];let highlightHash='';
 function activeHighlights(){if(highlightHash!==fingerprint){highlightedNets.clear();highlightHash=fingerprint;try{for(const [id,c] of JSON.parse(localStorage.getItem('upstation-highlights:'+fingerprint)||'[]'))if(board?.nets.has(id)&&/^#[0-9a-f]{6}$/i.test(c))highlightedNets.set(id,c);}catch{}}return highlightedNets;}
 function renderMultiNet(container){
@@ -337,7 +337,7 @@ function renderFavorites(container){
  panel.append(el('summary','Favoritos ('+items.length+')'));
  const target=part?{kind:'component',ref:part}:net!==null?{kind:'net',id:net}:null;
  const key=x=>JSON.stringify(x);
- const save=next=>{if(hash!==fingerprint)return;try{localStorage.setItem('upstation-favorites:'+hash,JSON.stringify(next));renderSelection();}catch(e){status(e.message);}};
+ const save=next=>{if(hash!==fingerprint)return;try{localStorage.setItem('upstation-favorites:'+hash,JSON.stringify(next));backupRecord('favorites',{data:next});renderSelection();}catch(e){status(e.message);}};
  if(target&&!items.some(x=>key(x)===key(target)))panel.append(btn('Adicionar seleção',()=>save([...items,target])));
  for(const item of items){
   const row=el('div',undefined,'row');
@@ -587,7 +587,7 @@ async function recoverRecords(hash){
   if(map&&!localStorage.getItem(mappingKey))localStorage.setItem(mappingKey,JSON.stringify(map));
  }
 }
-const optionalRecords={'repair-cases':'upstation-repair-cases:',favorites:'upstation-favorites:',notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:',highlights:'upstation-highlights:'};
+const optionalRecords={'repair-cases':'upstation-repair-cases:',favorites:'upstation-favorites:','repair-session':'upstation-repair-session:',notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:',highlights:'upstation-highlights:'};
 function persist(){
  if(!fingerprint)return;
  try{localStorage.setItem('upstation-highlights:'+fingerprint,JSON.stringify([...activeHighlights()]));}catch{}
@@ -621,12 +621,12 @@ function measurementDelta(m,ref){
 let routeStage='standby';
 const activeRepairCases=new Map();
 function repairSessionState(hash=fingerprint){if(activeRepairCases.has(hash))return activeRepairCases.get(hash);try{const value=JSON.parse(localStorage.getItem('upstation-repair-session:'+hash)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
-function setRepairSession(id,phase='before'){if(!fingerprint)return;const state={id,phase:phase==='after'?'after':'before'};activeRepairCases.set(fingerprint,state);try{localStorage.setItem('upstation-repair-session:'+fingerprint,JSON.stringify(state));}catch(e){status('Sessão mantida em memória: '+e.message);}}
+function setRepairSession(id,phase='before'){if(!fingerprint)return;const state={id,phase:phase==='after'?'after':'before'};activeRepairCases.set(fingerprint,state);try{localStorage.setItem('upstation-repair-session:'+fingerprint,JSON.stringify(state));backupRecord('repair-session',{data:state});}catch(e){status('Sessão mantida em memória: '+e.message);}hideHover();schedule();}
 function currentRepairPhase(){return repairSessionState().phase==='after'?'after':'before';}
 function repairCases(){try{const a=JSON.parse(localStorage.getItem('upstation-repair-cases:'+fingerprint)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
 function currentRepairCase(){return repairCases().find(c=>c.id===repairSessionState().id);}
+function visibleMeasurements(){return measurementsForCase(measures,currentRepairCase()?.id||'');}
 function saveRepairCases(cases){localStorage.setItem('upstation-repair-cases:'+fingerprint,JSON.stringify(cases));persist();history();}
-function saveDownload(blob,filename){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 function renderRepairCases(h){
  const cases=repairCases(),hash=fingerprint,active=currentRepairCase(),panel=el('details');panel.open=!!active;
  panel.append(el('summary','Casos de reparo ('+cases.length+')'));
@@ -657,10 +657,8 @@ function renderRepairCases(h){
 }
 
 function history(){
- const h=$('history');h.replaceChildren();h.append(el('h2','Medições ('+measures.length+')'));
+ const h=$('history'),visibleMeasures=visibleMeasurements();h.replaceChildren();h.append(el('h2','Medições ('+visibleMeasures.length+')'));
  if(board)renderRepairCases(h);
- const active=currentRepairCase();
- const visibleMeasures=measures.filter(m=>m.kind==='reference'||(active?m.caseId===active.id:!m.caseId));
  for(const m of [...visibleMeasures].reverse()){
   const item=el('div',undefined,'measurement');
   item.append(btn(m.ref+' · '+m.pin,()=>{const p=locate(m.pointId);if(p)focusPoint(p);},'point'),btn('×',()=>{if(!confirm('Excluir esta medição?'))return;measures=measures.filter(a=>a.id!==m.id);persist();history();schedule();}),el('small',(m.kind==='reference'?'Referência informada · ':'')+m.value+' '+m.unit+(m.injection?.voltageV!=null?' @ '+m.injection.voltageV+' V injetados':'')+' · '+m.type+' · '+m.condition+(m.notes?' · '+m.notes:'')));
@@ -698,11 +696,11 @@ function injectionData(){const out={};for(const [id,key] of [['injection-voltage
 $('type').onchange=()=>{$('unit').value=({Tensão:'V',Resistência:'Ω','Modo diodo':'V',Frequência:'MHz',Continuidade:'—',Observação:'—',Amplitude:'Vpp','Consumo por injeção':'mA'})[$('type').value];injectionFields.hidden=$('type').value!=='Consumo por injeção';if($('type').value==='Resistência'||$('type').value==='Modo diodo'||$('type').value==='Continuidade')$('condition').value='Desligado / sem energia';};
 $('measure').onsubmit=e=>{e.preventDefault();if(!selected||!$('value').value.trim())return;let p=selected,extra={kind:recordKind.value,...(recordKind.value==='reference'?{source:referenceSource.value.trim()}: {})};const repair=currentRepairCase();if(recordKind.value==='observed'&&repair){if(repair.closed){status('Reabra o caso antes de registrar medições.');return;}extra.caseId=repair.id;extra.repairPhase=currentRepairPhase();}if(recordKind.value==='reference'&&!confirm('Registrar como referência informada por você? Use apenas uma condição comprovadamente conhecida; medições de placa defeituosa devem ficar como observações.'))return;if($('type').value==='Consumo por injeção'){try{extra.injection=injectionData();}catch(e){status(e.message);return;}}measures.push({...extra,id:crypto.randomUUID(),pointId:p.id,ref:p.ref||'VIA',pin:p.pin||p.id,net:netName(p.net),netId:p.net,side:face(p),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),type:$('type').value,value:$('value').value.trim(),unit:$('unit').value,condition:$('condition').value,notes:$('notes').value,time:new Date().toISOString()});referenceSource.value='';$('value').value='';$('notes').value='';persist();history();schedule();status('Medição registrada localmente');};
 $('symptom').oninput=persist;
-function exportData(){if(!board)throw Error('Abra uma placa primeiro');let ids=new Set(measures.map(m=>m.netId).filter(Boolean));if(net!==null)ids.add(net);return {schema:'upstation-boardview-session/v1',board:{name,sha256:fingerprint,format:board.format,coordinateSystem:board.coordinateSystem||(board.unit==='nativo'?'Coordenadas nativas do arquivo':'Coordenadas em mil; faces conforme dados extraídos')},symptom:$('symptom').value,selection:{net:net!==null?netName(net):null,component:part,pointId:selected?.id||null},measurements:measures,technicalNotes:technicalNotes(),technicalMarkers:technicalMarkers(),injectionDefaults:injectionDefaults(),aliases,knowledge:JSON.parse(localStorage.getItem('upstation-knowledge:'+fingerprint)||'[]'),highlightedNets:[...activeHighlights()],requests,netContext:[...ids].map(id=>({id,name:netName(id),segments:board.traces.filter(t=>t.net===id).length,vias:board.vias.filter(v=>v.net===id).map(v=>({id:v.id,xMil:board.unit==='nativo'?null:v.x,yMil:board.unit==='nativo'?null:v.y,...(board.unit==='nativo'?{xNative:v.x,yNative:v.y}:{}),from:v.from,to:v.to})),pads:board.pins.filter(p=>p.net===id).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,side:p.side,xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{})}))})),componentContext:part?board.pins.filter(p=>p.ref===part).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,net:netName(p.net),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),side:p.side})):[]};}
+function exportData(){if(!board)throw Error('Abra uma placa primeiro');let ids=new Set(measures.map(m=>m.netId).filter(Boolean));if(net!==null)ids.add(net);return {schema:'upstation-boardview-session/v1',board:{name,sha256:fingerprint,format:board.format,coordinateSystem:board.coordinateSystem||(board.unit==='nativo'?'Coordenadas nativas do arquivo':'Coordenadas em mil; faces conforme dados extraídos')},symptom:$('symptom').value,selection:{net:net!==null?netName(net):null,component:part,pointId:selected?.id||null},measurements:measures,repairCases:repairCases(),favorites:boardFavorites(),technicalNotes:technicalNotes(),technicalMarkers:technicalMarkers(),injectionDefaults:injectionDefaults(),aliases,knowledge:JSON.parse(localStorage.getItem('upstation-knowledge:'+fingerprint)||'[]'),highlightedNets:[...activeHighlights()],requests,netContext:[...ids].map(id=>({id,name:netName(id),segments:board.traces.filter(t=>t.net===id).length,vias:board.vias.filter(v=>v.net===id).map(v=>({id:v.id,xMil:board.unit==='nativo'?null:v.x,yMil:board.unit==='nativo'?null:v.y,...(board.unit==='nativo'?{xNative:v.x,yNative:v.y}:{}),from:v.from,to:v.to})),pads:board.pins.filter(p=>p.net===id).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,side:p.side,xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{})}))})),componentContext:part?board.pins.filter(p=>p.ref===part).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,net:netName(p.net),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),side:p.side})):[]};}
 $('export').onclick=()=>{try{const data=exportData(),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=name.replace(/\.[^.]+$/,'')+'-diagnostico.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(e){status(e.message);}};
 function compactContext(data){
  const {board,symptom,selection,measurements,requests,netContext,componentContext}=data;
- const brief=measurements.map(({pointId,ref,pin,net,type,value,unit,condition,notes,kind,source,injection})=>({pointId,ref,pin,net,type,value,unit,condition,kind:kind||'observed',...(notes?{notes}:{}),...(source?{source}:{}),...(injection?{injection}:{})}));
+ const brief=measurementsForCase(measurements,currentRepairCase()?.id||'').map(({pointId,ref,pin,net,type,value,unit,condition,notes,kind,source,injection})=>({pointId,ref,pin,net,type,value,unit,condition,kind:kind||'observed',...(notes?{notes}:{}),...(source?{source}:{}),...(injection?{injection}:{})}));
  return {board:{name:board.name,sha256:board.sha256},symptom,selection,measurements:brief,requests,
   nets:netContext.map(({name,pads})=>({name,total:pads.length,examples:pads.slice(0,8).map(({pointId,ref,pin})=>({pointId,ref,pin}))})),
   component:{total:componentContext.length,examples:componentContext.slice(0,24).map(({pointId,ref,pin,net})=>({pointId,ref,pin,net}))}};
@@ -714,6 +712,8 @@ function importSession(d){
  const list=(v,check,label)=>{if(v===undefined)return [];if(!Array.isArray(v)||v.length>10000||!v.every(check))throw Error(label+' inválido');return v;};
  const refExists=(kind,key)=>kind==='components'?board.parts.some(p=>p.ref===key):[...board.nets.values()].includes(key);
  const incoming=list(d.measurements,m=>{const p=m&&locate(m.pointId);return p&&typeof m.id==='string'&&m.id&&m.netId===p.net&&String(m.ref)===String(p.ref||'VIA')&&String(m.pin)===String(p.pin||p.id)&&['type','unit','condition'].every(k=>typeof m[k]==='string')&&(typeof m.value==='string'||Number.isFinite(m.value))&&(!m.kind||['observed','reference'].includes(m.kind));},'Medições');
+ const mergedCases=mergeRepairCaseRecords(repairCases(),d.repairCases,incoming);
+ const incomingFavorites=list(d.favorites,f=>f&&(f.kind==='component'?board.parts.some(p=>p.ref===f.ref):f.kind==='net'&&board.nets.has(f.id)),'Favoritos');
  const next=list(d.requests,r=>r&&typeof r==='object','Roteiro').map(normalizeRequest);
  const notes=list(d.technicalNotes,n=>n&&typeof n.id==='string'&&typeof n.text==='string'&&['components','nets'].includes(n.kind)&&refExists(n.kind,n.target),'Anotações');
  const markers=list(d.technicalMarkers,m=>m&&typeof m.id==='string'&&typeof m.kind==='string'&&locate(m.pointId),'Marcadores');
@@ -731,6 +731,8 @@ function importSession(d){
  const newAliases={components:{...map?.components,...aliases.components},nets:{...map?.nets,...aliases.nets}};
  const supplied={notes:d.technicalNotes,markers:d.technicalMarkers,knowledge:d.knowledge};
  const updates=Object.entries(saved).filter(([k])=>supplied[k]!==undefined).map(([k,v])=>[optionalRecords[k]+fingerprint,v]);
+ if(d.repairCases!==undefined)updates.push(['upstation-repair-cases:'+fingerprint,mergedCases]);
+ if(d.favorites!==undefined){const keys=new Map(boardFavorites().map(f=>[JSON.stringify([f.kind,f.ref??f.id]),f]));for(const f of incomingFavorites)keys.set(JSON.stringify([f.kind,f.ref??f.id]),f);updates.push(['upstation-favorites:'+fingerprint,[...keys.values()]]);}
  if(injection!==undefined)updates.push(['upstation-injection:'+fingerprint,defaults]);
  if(map!==undefined)updates.push(['upstation-alias:'+fingerprint,newAliases]);
  const previous=updates.map(([key])=>[key,localStorage.getItem(key)]);
@@ -994,7 +996,7 @@ async function openAttachments(){
 const backupButton=btn('Backup técnico',()=>{
  const dialog=el('dialog'),feedback=el('p'),input=el('input');input.type='file';input.accept='.json';dialog.className='technical-dialog';
  const exportButton=btn('Exportar backup',async()=>{exportButton.disabled=true;try{persist();const backup=await createTechnicalBackup();saveDownload(new Blob([JSON.stringify(backup)],{type:'application/json'}),'UPStation-backup-tecnico-'+new Date().toISOString().slice(0,10)+'.json');feedback.textContent=backup.records.length+' registros, '+backup.attachments.length+' anexos.'+(backup.skipped.length?' Registros fora do formato não incluídos: '+backup.skipped.join(', '):'');}catch(e){feedback.textContent=e.message;}finally{exportButton.disabled=false;}});
- const restore=btn('Restaurar registros ausentes',async()=>{if(!input.files[0])return;restore.disabled=true;try{persist();const backup=await readTechnicalBackup(input.files[0]);if(!confirm('Restaurar '+backup.records.length+' registros e '+backup.attachments.length+' anexos? Registros locais existentes não serão sobrescritos.'))return;const result=await restoreTechnicalBackup(backup);feedback.textContent=result.added+' itens restaurados · '+result.duplicates.length+' iguais · '+result.conflicts.length+' preservados por conflito. Reabra o programa posteriormente para carregar os dados restaurados.';if(result.conflicts.length){const details=el('details');details.append(el('summary','Conflitos preservados'),el('pre',result.conflicts.join('\n')));feedback.after(details);}if(board){const session=JSON.parse(localStorage.getItem('upstation-bv:'+fingerprint)||'{}');measures=Array.isArray(session.measures)?session.measures:[];requests=Array.isArray(session.requests)?session.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();}}catch(e){feedback.textContent=e.message;}finally{restore.disabled=false;}});
+ const restore=btn('Restaurar registros ausentes',async()=>{if(!input.files[0])return;restore.disabled=true;try{persist();const backup=await readTechnicalBackup(input.files[0]);if(!confirm('Restaurar '+backup.records.length+' registros e '+backup.attachments.length+' anexos? Registros locais existentes não serão sobrescritos.'))return;const result=await restoreTechnicalBackup(backup);feedback.textContent=result.added+' itens restaurados · '+result.duplicates.length+' iguais · '+result.conflicts.length+' preservados por conflito. Reabra o programa posteriormente para carregar os dados restaurados.';if(result.conflicts.length){const details=el('details');details.append(el('summary','Conflitos preservados'),el('pre',result.conflicts.join('\n')));feedback.after(details);}if(board){activeRepairCases.delete(fingerprint);const session=JSON.parse(localStorage.getItem('upstation-bv:'+fingerprint)||'{}');measures=Array.isArray(session.measures)?session.measures:[];requests=Array.isArray(session.requests)?session.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();}}catch(e){feedback.textContent=e.message;}finally{restore.disabled=false;}});
  dialog.append(el('h2','Backup e restauração'),el('p','Inclui medições, roteiros, notas, marcadores, aliases, conhecimento, configurações, vínculos PDF e anexos locais. Os documentos originais, o catálogo SQLite e as cópias recentes não fazem parte deste backup; preserve o acervo separadamente.'),exportButton,input,restore,feedback,btn('Fechar',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
 });
 $('import').parentElement.after(backupButton);
@@ -1007,7 +1009,7 @@ export async function searchTechnicalRecords(term){
  for(const p of board.pins)if((p.ref+'.'+p.pin).toLowerCase()===q)add('Pad',p.ref+'.'+p.pin,null,p.id);
  for(const n of technicalNotes())add('Anotação',n.target+' · '+n.text,n.target);
  for(const m of technicalMarkers())add('Marcador',m.kind+' · '+m.label,null,m.pointId);
- for(const m of measures)add('Medição',[m.ref+'.'+m.pin,m.net,m.type,m.value,m.unit,m.condition,m.notes,m.source].filter(Boolean).join(' · '),null,m.pointId);
+ for(const m of visibleMeasurements())add('Medição',[m.ref+'.'+m.pin,m.net,m.type,m.value,m.unit,m.condition,m.notes,m.source].filter(Boolean).join(' · '),null,m.pointId);
  for(const r of requests)add('Roteiro',[r.net,r.instruction,r.result,r.condition].filter(Boolean).join(' · '),r.net,r.pointId);
  try{for(const d of JSON.parse(localStorage.getItem('upstation-knowledge:'+hash)||'[]')){validateKnowledge(d);for(const e of d.entries)add('Conhecimento',[d.title,d.caseDate,d.caseSymptom,d.outcome,e.reference,e.net,e.instruction,e.observed,e.expected,...e.evidence].filter(Boolean).join(' · '),e.reference||e.net);}}catch{}
  for(const a of await getAttachments(hash).catch(()=>[]))if([a.name,a.caption,a.target].join(' ').toLowerCase().includes(q))hits.push({label:'Anexo · '+a.name+' · '+a.caption,open:()=>{if(hash===fingerprint)openAttachments();}});

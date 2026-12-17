@@ -57,7 +57,7 @@ view.onchange=()=>{setMode(view.value);savePdfState();};
 toggle.onclick=()=>{setMode(root.hidden?'both':'board');savePdfState();};
 $('pdf-close').onclick=async()=>{if(!standalone){toggle.click();return;}discardWindowSession=true;clearTimeout(saveTimer);try{await dbDelete(stateKey);await dbDelete('return:'+windowId);forgetWindow(windowId);}catch(e){discardWindowSession=false;status(e.message);return;}window.close();};
 if(standalone){$('pdf-close').textContent='Fechar janela';$('pdf-detach').textContent='Reunir ao Studio';}
-const status=t=>$('pdf-status').textContent=t;
+const status=t=>{$('pdf-status').textContent=t;if(root.hidden&&!standalone)$('status').textContent=t;};
 async function engine(){
  if(!pdfjs){pdfjs=await import('./vendor/pdfjs/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',import.meta.url).href;}
  return pdfjs;
@@ -275,7 +275,7 @@ async function renderOutline(){stopThumbs();const panel=$('pdf-sidebar'),t=activ
 function toggleSidebar(mode){const panel=$('pdf-sidebar');panel.hidden=!panel.hidden&&sidebarMode===mode;sidebarMode=mode;if(panel.hidden){stopThumbs();return;}if(mode==='thumbs')renderThumbnails();else renderOutline();}
 $('pdf-outline').onclick=()=>toggleSidebar('outline');$('pdf-thumbs').onclick=()=>toggleSidebar('thumbs');
 const notesPanel=document.createElement('div');notesPanel.id='pdf-notes';notesPanel.hidden=true;
-const notesToggle=document.createElement('button');notesToggle.textContent='Marcadores / notas';$('pdf-close').before(notesToggle);root.insertBefore(notesPanel,$('pdf-scroll'));
+const notesToggle=document.createElement('button');notesToggle.textContent='Marcadores / notas';$('pdf-close').before(notesToggle);root.insertBefore(notesPanel,$('pdf-reader-body'));
 notesToggle.onclick=()=>{notesPanel.hidden=!notesPanel.hidden;showNotes();};
 function restoreNotes(t){try{t.notes=JSON.parse(localStorage.getItem('upstation-pdf-notes:'+t.hash)||'[]');if(!Array.isArray(t.notes))t.notes=[];}catch{t.notes=[];}}
 function saveNotes(t){try{localStorage.setItem('upstation-pdf-notes:'+t.hash,JSON.stringify(t.notes));}catch(e){status('Falha ao salvar notas: '+e.message);}}

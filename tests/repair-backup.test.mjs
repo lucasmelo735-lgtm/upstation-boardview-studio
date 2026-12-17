@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateBackupRecords} from '../technical-store.js';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {openRecords} from '../desktop/records.mjs';
+import {validateBackupRecords,measurementsForCase,mergeRepairCaseRecords} from '../technical-store.js';
 const hash='a'.repeat(64);
 const record=(kind,value)=>({key:'upstation-'+kind+':'+hash,value});
 const backup=(...records)=>({schema:'upstation-technical-backup/v1',records,attachments:[]});
@@ -18,4 +22,35 @@ test('reject invalid repair and favorite records',()=>{
 });
 test('reject duplicate backup keys',()=>{
  const r=record('repair-cases',[repair]);assert.throws(()=>validateBackupRecords(backup(r,r)),/Registro de backup inválido/);
+});
+
+test('case visibility includes shared reference records, never another repair case',()=>{
+ const reference={kind:'reference',value:'3.3'},legacy={value:'1.2'},first={kind:'observed',caseId:'one',value:'0'},second={kind:'observed',caseId:'two',value:'1'};
+ const all=[reference,legacy,first,second];
+ assert.deepEqual(measurementsForCase(all,'one'),[reference,first]);
+ assert.deepEqual(measurementsForCase(all,'two'),[reference,second]);
+ assert.deepEqual(measurementsForCase(all),[reference,legacy]);
+});
+test('session import preserves repair case identity and rejects orphaned measurements',()=>{
+ const reading={kind:'observed',caseId:repair.id,repairPhase:'before'};
+ assert.deepEqual(mergeRepairCaseRecords([], [repair], [reading]),[repair]);
+ assert.deepEqual(mergeRepairCaseRecords([repair], undefined, [reading]),[repair]);
+ assert.throws(()=>mergeRepairCaseRecords([], undefined, [reading]),/caso ausente/);
+ assert.throws(()=>mergeRepairCaseRecords([repair], [{...repair,title:'other'}], [reading]),/Conflito/);
+ assert.throws(()=>mergeRepairCaseRecords([], [repair,repair], []),/duplicado/);
+ assert.throws(()=>mergeRepairCaseRecords([], null, []),/inválidos/);
+ assert.throws(()=>mergeRepairCaseRecords([], [repair], [{...reading,repairPhase:'unknown'}]),/caso ausente/);
+ assert.throws(()=>mergeRepairCaseRecords([], [repair], [{...reading,kind:'reference'}]),/caso ausente/);
+});
+test('desktop saves repair cases, active session and favorites without a configured library',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'upstation-repair-records-'));
+ try{
+  const records=openRecords(dir);
+  for(const [type,data] of [['repair-cases',[repair]],['repair-session',{id:repair.id,phase:'after'}],['favorites',[{kind:'net',id:91}]]]){
+   const value={board:{sha256:hash},data};
+   await records.write(hash,type,JSON.stringify(value));
+   assert.deepEqual(await openRecords(dir).read(hash,type),value);
+  }
+  await assert.rejects(records.write(hash,'../outside',JSON.stringify({board:{sha256:hash}})),/inválido/);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

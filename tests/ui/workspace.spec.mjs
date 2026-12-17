@@ -423,7 +423,8 @@ test('corrupt ZIP reports failure without opening a document',async({page})=>{
  await page.goto('/');
  const transfer=await page.evaluateHandle(()=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([80,75,3,4,0,0])],'corrupt.zip'));return dt;});
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
- await expect(page.locator('#pdf-status')).toContainText('ZIP inválido');
+ await expect(page.locator('#status')).toBeVisible();
+ await expect(page.locator('#status')).toContainText('ZIP inválido');
  await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
 });
 
@@ -441,7 +442,7 @@ for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incor
  const bytes=[...storedZip('inside.pdf',syntheticPdf(),corrupt)];
  const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'fixture.zip'));return dt;},bytes);
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
- if(corrupt)await expect(page.locator('#pdf-status')).toContainText('Falha de integridade CRC');
+ if(corrupt)await expect(page.locator('#status')).toContainText('Falha de integridade CRC');
  else await expect(page.locator('#pdf-status')).toHaveText('inside.pdf');
 });
 

@@ -33,6 +33,29 @@ const preferenceKeys=new Set(['upstation-bv:colors','upstation-bv:intensity','up
 const textFields=(x,fields)=>object(x)&&fields.every(k=>isText(x[k]));
 const optionalText=(x,fields)=>fields.every(k=>x[k]===undefined||isText(x[k]));
 const validMeasurement=m=>object(m)&&id(m.id)&&id(m.pointId)&&textFields(m,['ref','type','unit','condition'])&&(isText(m.pin)||Number.isFinite(m.pin))&&(isText(m.value)||Number.isFinite(m.value))&&optionalText(m,['notes','source','time'])&&(!m.kind||['observed','reference'].includes(m.kind));
+const validRepairCase=x=>object(x)&&id(x.id)&&isText(x.title)&&typeof x.closed==='boolean'&&optionalText(x,['serviceOrder','created','outcome','model','symptom','errorCode','cause','correction','result']);
+export function measurementsForCase(measurements,caseId=''){
+ return measurements.filter(m=>m.kind==='reference'||(caseId?m.caseId===caseId:!m.caseId));
+}
+export function mergeRepairCaseRecords(current,incoming,measurements){
+ const supplied=incoming===undefined?[]:incoming;
+ if(!arr(current,validRepairCase)||!arr(supplied,validRepairCase)||supplied.length>10000)throw Error('Casos de reparo inválidos');
+ const result=new Map(current.map(c=>[c.id,c]));
+ if(result.size!==current.length||new Set(supplied.map(c=>c.id)).size!==supplied.length)throw Error('Identificador de caso duplicado');
+ // Compare known identity marker; preserve local edits and refuse ambiguous ownership.
+ const canonical=c=>JSON.stringify(Object.entries(c).sort(([a],[b])=>a.localeCompare(b)));
+ for(const c of supplied){
+  const prior=result.get(c.id);
+  if(prior&&canonical(prior)!==canonical(c))throw Error('Conflito no caso de reparo '+c.id+'; ajuste o registro antes de importar');
+  if(!prior)result.set(c.id,c);
+ }
+ for(const m of measurements){
+  if(m.caseId!==undefined&&m.caseId!==null&&m.caseId!==''){
+   if(!id(m.caseId)||!result.has(m.caseId)||m.kind==='reference'||!['before','after'].includes(m.repairPhase))throw Error('Medição vinculada a caso ausente ou inválido; importe também os dados do caso');
+  }
+ }
+ return [...result.values()];
+}
 const validRequest=r=>object(r)&&isText(r.instruction)&&r.instruction.trim()&&(id(r.pointId)||id(r.net))&&optionalText(r,['id','condition','measurementType','result','stage'])&&(r.completed===undefined||typeof r.completed==='boolean');
 const validNote=n=>object(n)&&id(n.id)&&isText(n.text)&&['components','nets'].includes(n.kind)&&id(n.target);
 const validMarker=n=>object(n)&&id(n.id)&&id(n.pointId)&&id(n.kind)&&optionalText(n,['label','text','color','created']);
@@ -48,7 +71,7 @@ function safeRecord(key,v){
   case 'markers':return arr(v,validMarker);
   case 'knowledge':return arr(v,x=>validKnowledge(x,hash));
   case 'repair-history':return arr(v,x=>object(x));
-  case 'repair-cases':return arr(v,x=>object(x)&&id(x.id)&&isText(x.title)&&typeof x.closed==='boolean'&&optionalText(x,['serviceOrder','created','outcome','model','symptom','errorCode','cause','correction','result']));
+  case 'repair-cases':return arr(v,validRepairCase)&&new Set(v.map(x=>x.id)).size===v.length;
   case 'repair-session':return object(v)&&(v.id===''||id(v.id))&&['before','after'].includes(v.phase);
   case 'favorites':return arr(v,x=>object(x)&&(x.kind==='component'?id(x.ref):x.kind==='net'&&(Number.isFinite(x.id)||id(x.id))));
   case 'alias':return object(v)&&['components','nets'].every(k=>v[k]===undefined||object(v[k])&&Object.values(v[k]).every(x=>isText(x,200)));
