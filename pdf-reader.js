@@ -327,14 +327,28 @@ function chooseDroppedDocuments(files){return new Promise(resolve=>{
  const checks=files.map(f=>{const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=true;label.style.display='block';label.append(c,f.name);form.append(label);return c;});
  const open=document.createElement('button');open.textContent='Abrir selecionados';const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();form.append(open,cancel);d.append(form);document.body.append(d);let result=[];form.onsubmit=e=>{e.preventDefault();result=files.filter((_,i)=>checks[i].checked);d.close();};d.addEventListener('close',()=>{d.remove();resolve(result);},{once:true});d.showModal();
 });}
+async function collectDroppedEntries(entries){
+ const files=[];let visited=0,total=0;
+ async function walk(entry,depth){
+ if(++visited>5000||depth>24)throw Error('Limite de leitura de pastas excedido');
+ if(entry.isDirectory){const reader=entry.createReader();while(true){const batch=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject));if(!batch.length)break;for(const child of batch)await walk(child,depth+1);}return;}
+ if(!entry.isFile||!/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae|zip|rar|7z)$/i.test(entry.name))return;
+ const file=await new Promise((resolve,reject)=>entry.file(resolve,reject));total+=file.size;
+ if(files.length>=100||total>512*1024*1024)throw Error('Limite de 100 documentos ou 512 MB por pasta excedido');
+ files.push(file);
+ }
+ for(const entry of entries)await walk(entry,0);return files;
+}
 // Capture PDF drops anywhere except the library's explicit batch importer.
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')&&!e.target.closest?.('[data-role="import-drop"]'))e.preventDefault();},true);
 document.addEventListener('drop',e=>{
  if(e.target.closest?.('[data-role="import-drop"]'))return;
- const files=[...e.dataTransfer?.files||[]];if(!files.length)return;
- const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf'),boards=files.filter(f=>/\.(pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(f.name));
+ const entries=[...e.dataTransfer?.items||[]].map(item=>item.webkitGetAsEntry?.()).filter(Boolean);
+ const dropped=[...e.dataTransfer?.files||[]];if(!dropped.length&&!entries.length)return;
  e.preventDefault();e.stopImmediatePropagation();
  void(async()=>{
+ let files=dropped;
+ if(entries.some(entry=>entry.isDirectory)){try{files=await collectDroppedEntries(entries);}catch(error){status(error.message);return;}}
  const supported=f=>/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(f.name);
  const expanded=files.filter(supported);
  for(const archive of files.filter(f=>/\.zip$/i.test(f.name))){
