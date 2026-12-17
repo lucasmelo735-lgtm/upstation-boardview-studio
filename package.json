@@ -16,8 +16,10 @@
   "main": "desktop/main.mjs",
   "devDependencies": {
     "@playwright/test": "1.58.2",
-    "electron": "40.10.6",
+    "electron": "45.8.1",
     "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }
-

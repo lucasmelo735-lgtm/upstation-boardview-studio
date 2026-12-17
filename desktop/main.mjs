@@ -60,8 +60,9 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(({url,features}) => {
     try {
       const target=new URL(url);
-      if(target.protocol!=='upstation:'||target.host!=='studio'||target.pathname!=='/pdf-window.html'||target.hash||
-         [...target.searchParams.keys()].length!==1||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(target.searchParams.get('id')||''))return {action:'deny'};
+      const id=target.searchParams.get('id')||'';
+      if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)||
+         url!==origin+'/pdf-window.html?id='+id)return {action:'deny'};
       const options=new Map((features||'').split(',').map(part=>part.split('=')));
       const number=(key,fallback)=>{const raw=options.get(key);if(raw==null||raw.trim()==='')return fallback;const n=Number(raw);return Number.isFinite(n)?Math.round(n):fallback;};
       const x=number('left',number('x',null)),y=number('top',number('y',null));
@@ -69,7 +70,7 @@ function createWindow() {
       const area=display.workArea;
       const width=Math.max(440,Math.min(area.width,number('width',1100))),height=Math.max(420,Math.min(area.height,number('height',840)));
       const position=x!==null&&y!==null?{x:Math.max(area.x,Math.min(area.x+area.width-width,x)),y:Math.max(area.y,Math.min(area.y+area.height-height,y))}:{};
-      return {action:'allow',outlivesOpener:true,overrideBrowserWindowOptions:{width,height,...position,minWidth:440,minHeight:420,autoHideMenuBar:true,icon:join(import.meta.dirname,'..','assets','icon.png'),webPreferences:{preload:undefined,contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}}};
+      return {action:'allow',outlivesOpener:true,overrideBrowserWindowOptions:{width,height,...position,minWidth:440,minHeight:420,autoHideMenuBar:true,icon:join(import.meta.dirname,'..','assets','icon.png'),webPreferences:{preload:join(import.meta.dirname,'pdf-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}}};
     } catch (error) {console.error('PDF window creation rejected:',error.message);return {action:'deny'};}
   });
   window.webContents.on('did-create-window',(child,details)=>{
@@ -84,6 +85,7 @@ function createWindow() {
       if(!initialNavigation||url!==initialURL)event.preventDefault();
     });
     child.webContents.once('did-finish-load',()=>{initialNavigation=false;});
+    child.webContents.on('will-redirect',event=>event.preventDefault());
     child.webContents.on('did-fail-load',(_event,code,description,url,isMainFrame)=>{
       if(isMainFrame)console.error('Detached PDF load failed:',code,description,url);
     });

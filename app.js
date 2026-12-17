@@ -587,23 +587,29 @@ for(const [key,palette] of Object.entries({surface:['#292e28','#181818','#eeeeee
 }
 
 const saveIndicator=el('small','Sem alterações','muted');saveIndicator.setAttribute('role','status');shortcutsButton.after(saveIndicator);
-let pendingWrites=0,saveFailed=false,saveScheduled=false;
-const failedRecords=new Set();
-function updateSaveIndicator(){saveIndicator.textContent=(saveFailed||failedRecords.size)?'Falha ao salvar':(pendingWrites||saveScheduled)?'Salvando…':'Salvo localmente';}
+let pendingWrites=0,saveFailed=false,saveScheduled=false,recoveryInProgress=false;
+const failedRecords=new Set(),pendingRecordWrites=new Set();
+function updateSaveIndicator(){saveIndicator.textContent=(saveFailed||failedRecords.size)?'Falha ao salvar':(pendingWrites||saveScheduled||recoveryInProgress)?'Salvando…':'Salvo localmente';}
 const recorded = new Map();
 applyColors();
 function backupRecord(type, fields){
  const api=window.upstationLibrary;
- if(!api||!fingerprint)return;
+ if(!api||!fingerprint||recoveryInProgress)return;
  const hash=fingerprint,key=hash+':'+type,value=JSON.stringify({board:{sha256:hash,name},...fields},null,2);
  if(recorded.get(key)===value)return;
  recorded.set(key,value);
  pendingWrites++;updateSaveIndicator();
- api.writeRecord(hash,type,value).then(()=>{if(recorded.get(key)===value)failedRecords.delete(key);}).catch(error=>{
-  failedRecords.add(key);
-  if(recorded.get(key)===value)recorded.delete(key);
+ const entry={hash,promise:null};pendingRecordWrites.add(entry);
+ entry.promise=Promise.resolve().then(()=>api.writeRecord(hash,type,value)).then(()=>{if(recorded.get(key)===value)failedRecords.delete(key);}).catch(error=>{
+  if(recorded.get(key)===value){failedRecords.add(key);recorded.delete(key);}
   status('Falha ao salvar registro técnico: '+error.message);
- }).finally(()=>{pendingWrites--;updateSaveIndicator();});
+ }).finally(()=>{pendingRecordWrites.delete(entry);pendingWrites--;updateSaveIndicator();});
+}
+async function flushRecordWrites(hash){
+ while([...pendingRecordWrites].some(entry=>entry.hash===hash)){
+  await Promise.all([...pendingRecordWrites].filter(entry=>entry.hash===hash).map(entry=>entry.promise));
+ }
+ if([...failedRecords].some(key=>key.startsWith(hash+':')))throw Error('Salvamento atual falhou; restauração cancelada.');
 }
 async function recoverRecords(hash){
  const api=window.upstationLibrary;
@@ -627,13 +633,14 @@ async function recoverRecords(hash){
 }
 const optionalRecords={'repair-cases':'upstation-repair-cases:',favorites:'upstation-favorites:','repair-session':'upstation-repair-session:',notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:',highlights:'upstation-highlights:'};
 function persist(){
- if(!fingerprint)return;
+ if(!fingerprint||recoveryInProgress)return;
  saveScheduled=false;saveFailed=false;
- try{localStorage.setItem('upstation-highlights:'+fingerprint,JSON.stringify([...activeHighlights()]));}catch{}
+ try{localStorage.setItem('upstation-highlights:'+fingerprint,JSON.stringify([...activeHighlights()]));}catch{saveFailed=true;}
  for(const [type,prefix] of Object.entries(optionalRecords)){
   try{const raw=localStorage.getItem(prefix+fingerprint);if(raw!==null)backupRecord(type,{data:JSON.parse(raw)});}catch(error){saveFailed=true;console.warn('Registro opcional:',error.message);}
  }
  const symptom=$('symptom').value;
+ try{if(localStorage.getItem('upstation-alias:'+fingerprint)!==null)backupRecord('mapping',aliases);}catch{saveFailed=true;}
  try{localStorage.setItem('upstation-bv:'+fingerprint,JSON.stringify({name,measures,requests,symptom,view:{zoom,cx,cy,angle,mirror,side,enabled:[...enabled],pointId:selected?.id,net,part}}));}
  catch{saveFailed=true;status('Armazenamento local indisponível; exporte a sessão.');}
  backupRecord('measurements',{measurements:measures});
@@ -751,15 +758,7 @@ $('measure').onsubmit=e=>{e.preventDefault();if(!selected||!$('value').value.tri
 $('symptom').oninput=persist;
 function exportData(){if(!board)throw Error('Abra uma placa primeiro');let ids=new Set(measures.map(m=>m.netId).filter(Boolean));if(net!==null)ids.add(net);return {schema:'upstation-boardview-session/v1',board:{name,sha256:fingerprint,format:board.format,coordinateSystem:board.coordinateSystem||(board.unit==='nativo'?'Coordenadas nativas do arquivo':'Coordenadas em mil; faces conforme dados extraídos')},symptom:$('symptom').value,selection:{net:net!==null?netName(net):null,component:part,pointId:selected?.id||null},measurements:measures,repairCases:repairCases(),favorites:boardFavorites(),technicalNotes:technicalNotes(),technicalMarkers:technicalMarkers(),injectionDefaults:injectionDefaults(),aliases,knowledge:JSON.parse(localStorage.getItem('upstation-knowledge:'+fingerprint)||'[]'),highlightedNets:[...activeHighlights()],requests,netContext:[...ids].map(id=>({id,name:netName(id),segments:board.traces.filter(t=>t.net===id).length,vias:board.vias.filter(v=>v.net===id).map(v=>({id:v.id,xMil:board.unit==='nativo'?null:v.x,yMil:board.unit==='nativo'?null:v.y,...(board.unit==='nativo'?{xNative:v.x,yNative:v.y}:{}),from:v.from,to:v.to})),pads:board.pins.filter(p=>p.net===id).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,side:p.side,xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{})}))})),componentContext:part?board.pins.filter(p=>p.ref===part).map(p=>({pointId:p.id,ref:p.ref,pin:p.pin,net:netName(p.net),xMil:board.unit==='nativo'?null:p.x,yMil:board.unit==='nativo'?null:p.y,...(board.unit==='nativo'?{xNative:p.x,yNative:p.y}:{}),side:p.side})):[]};}
 $('export').onclick=()=>{try{const data=exportData(),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download=name.replace(/\.[^.]+$/,'')+'-diagnostico.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(e){status(e.message);}};
-function compactContext(data){
- const {board,symptom,selection,measurements,requests,netContext,componentContext}=data;
- const brief=measurementsForCase(measurements,currentRepairCase()?.id||'').map(({pointId,ref,pin,net,type,value,unit,condition,notes,kind,source,injection})=>({pointId,ref,pin,net,type,value,unit,condition,kind:kind||'observed',...(notes?{notes}:{}),...(source?{source}:{}),...(injection?{injection}:{})}));
- return {board:{name:board.name,sha256:board.sha256},symptom,selection,measurements:brief,requests,
-  nets:netContext.map(({name,pads})=>({name,total:pads.length,examples:pads.slice(0,8).map(({pointId,ref,pin})=>({pointId,ref,pin}))})),
-  component:{total:componentContext.length,examples:componentContext.slice(0,24).map(({pointId,ref,pin,net})=>({pointId,ref,pin,net}))}};
-}
 export function boardSearchTerm(){return selected?.ref?(selected.ref+'.'+selected.pin):net!==null?netName(net):part||$('search').value.trim();}
-$('copy').onclick=async()=>{try{let data=exportData();await navigator.clipboard.writeText('Analise o diagnóstico abaixo. Sugira testes usando apenas referências/pinos confirmados nos dados; se faltar informação, solicite a NET ou componente. Para criar um roteiro, retorne JSON com board.sha256 e requests [{net, instruction}] ou [{pointId, instruction}]. Não suponha tensões esperadas sem evidência e não transforme observações em valores de referência.\n'+JSON.stringify(compactContext(data)));status('Copiado! Cole na conversa do ChatGPT.');}catch(e){status('Não foi possível copiar; use Exportar JSON.');}};
 function importSession(d){
  if(!board||d?.board?.sha256!==fingerprint)throw Error('Roteiro não corresponde ao arquivo aberto (SHA-256).');
  const list=(v,check,label)=>{if(v===undefined)return [];if(!Array.isArray(v)||v.length>10000||!v.every(check))throw Error(label+' inválido');return v;};
@@ -824,7 +823,7 @@ async function closeActiveTab(){
  renderBoardTabs();queueTabCache();
 }
 export async function openFile(f,key='',switching=false){
- if(!f)return null;
+ if(!f||recoveryInProgress)return null;
  if(f.size>100*1024*1024){status('Limite: 100 MB');return null;}
  persist();
  const seq=++loadSeq;
@@ -872,7 +871,6 @@ resize();
 if(new URLSearchParams(location.search).get("demo")==="1"){const raw=Uint8Array.from(atob("WFpaUENCIFYxLjAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAABUBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAO0AAAAFHAAAAAEAAACghgEAQA0DAEANAwBADQMAQJwAAAEAAAAFHAAAABAAAADAJwkAQA0DAGCuCgBADQMAQJwAAAEAAAACIAAAAKCGAQBADQMAMHUAABAnAAABAAAAEAAAAAEAAAAAAAAAB4EAAAAfJl+q2UxqKmqBIp/J7EklaoEin8nsSSVodowmveQmfmqBIp/J7EklaoEin8nsSSVqgSKfyexJJe8gobdLTjiWa+760RlDdkho+M5jw84RlWqBIp/J7Eklinl2EVDRazw8ceAcvjELKVQabmsZCwgKzgqcu/1HCAI5xoOWtrzMfgAAAAAADAAAAAwAAAABAAAAVkNDMQ=="),c=>c.charCodeAt(0));openFile(new File([raw],"synthetic-demo.pcb"));}
 
 window.addEventListener('pagehide',persist);
-const pasteButton=btn('Colar roteiro do ChatGPT',async()=>{try{if(!board)throw Error('Abra uma placa primeiro');const raw=await navigator.clipboard.readText();const d=JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''));if(d.board?.sha256!==fingerprint)throw Error('Roteiro de outra placa');if(!Array.isArray(d.requests))throw Error('Roteiro inválido');const next=d.requests.map(normalizeRequest);requests=mergeRequests(requests,next);if(!requests.some(r=>requestStage(r)===routeStage))routeStage=requestStage(requests[0]||{});persist();history();schedule();status('Roteiro colado');}catch(e){status(e.message);}});$('import').parentElement.after(pasteButton);
 
 function sessionDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open('upstation-boardview',1);q.onupgradeneeded=()=>q.result.createObjectStore('session');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
 let tabWrites=Promise.resolve();
@@ -1061,6 +1059,9 @@ async function previewLocalBackups(){
   busy=true;close.disabled=true;restore.disabled=true;type.disabled=true;versions.disabled=true;
   try{
    clearTimeout(saveTimer);persist();if(saveFailed)throw Error('Salvamento atual falhou; restauração cancelada.');
+   recoveryInProgress=true;updateSaveIndicator();
+   await flushRecordWrites(hash);
+   if(hash!==fingerprint)throw Error('A placa mudou durante a restauração.');
    const session=JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}');
    const {key,data}=validateLocalRecovery(hash,kind,snapshot.value,session,repairCases(),repairSessionState());
    if(!confirm('Substituir o registro '+kind+' pela versão selecionada? Uma cópia do estado atual será preservada.'))return;
@@ -1073,7 +1074,7 @@ async function previewLocalBackups(){
    try{
     localStorage.setItem(key,JSON.stringify(data));
     await window.upstationLibrary.writeRecord(hash,kind,JSON.stringify(snapshot.value,null,2));
-   }catch(e){if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous);throw e;}
+   }catch(e){if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous);recorded.delete(hash+':'+kind);failedRecords.add(hash+':'+kind);throw e;}
    for(const oldKey of oldCopies.slice(0,Math.max(0,oldCopies.length-4)))localStorage.removeItem(oldKey);
    recorded.delete(hash+':'+kind);
    activeRepairCases.delete(hash);recordEdits.delete(hash);
@@ -1081,7 +1082,7 @@ async function previewLocalBackups(){
    measures=next.measures||[];requests=normalizedRequests;$('symptom').value=next.symptom||'';
    loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();
    await refresh();feedback.textContent='Versão restaurada. Cópia de segurança anterior preservada.';
-  }catch(e){feedback.textContent=e.message;}finally{busy=false;close.disabled=false;type.disabled=false;versions.disabled=false;restore.disabled=!snapshots.length;}
+  }catch(e){feedback.textContent=e.message;}finally{recoveryInProgress=false;clearTimeout(saveTimer);schedule();busy=false;close.disabled=false;type.disabled=false;versions.disabled=false;restore.disabled=!snapshots.length;}
  });
  const show=()=>{const snapshot=snapshots[Number(versions.value)];preview.textContent=snapshot?JSON.stringify(snapshot.value,null,2).slice(0,100000):'';download.disabled=!snapshot;restore.disabled=!snapshot;};
  const refresh=async()=>{const token=++generation;versions.replaceChildren();snapshots=[];show();feedback.textContent='Consultando versões…';try{const result=await window.upstationLibrary.listRecordBackups(hash,type.value);if(token!==generation||!dialog.open)return;snapshots=result;result.forEach((snapshot,i)=>{const option=el('option','Versão '+snapshot.version+(snapshot.version===1?' (mais recente)':''));option.value=String(i);versions.append(option);});feedback.textContent=result.length?result.length+' versões disponíveis. Prévia limitada a 100 mil caracteres.':'Nenhum backup disponível.';show();}catch(e){if(token===generation)feedback.textContent=e.message;}};

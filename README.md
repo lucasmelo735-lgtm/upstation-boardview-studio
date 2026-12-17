@@ -27,8 +27,8 @@ Abra o site do GitHub Pages, carregue um arquivo compatível e pesquise por NET,
 - Zoom com scroll, mover arrastando, girar e espelhar pela barra.
 - Clique em pad/via para selecionar; clique em trilha para selecionar NET; a lista de pads permite localizar pontos alternativos.
 - Registre tipo, valor, unidade, condição e observação. A sessão fica no perfil local, vinculada ao SHA-256 do arquivo. O aplicativo restaura o último boardview decodificado sem chave e as abas PDF.
-- Copie o resumo para ChatGPT ou exporte a sessão completa em JSON. O resumo inclui as medições e limita os exemplos de pinos para reduzir o tamanho do texto. O modelo pode responder com um roteiro no formato abaixo. Importe o JSON para destacar os pontos solicitados.
-- Não há IA/API embutida nem envio de arquivos: tudo é processado localmente. A transferência ao ChatGPT é explícita pelo usuário. Não há servidor MCP nesta versão.
+- Exporte a sessão completa em JSON. Importe roteiros técnicos em JSON no formato abaixo para destacar os pontos solicitados.
+- Não há IA/API embutida nem envio de arquivos: tudo é processado localmente. Não há servidor MCP nesta versão.
 
 ```json
 {"board":{"sha256":"copie o SHA-256 do JSON exportado"},"requests":[{"pointId":"p0","instruction":"Medir tensão em standby"}]}
@@ -104,7 +104,7 @@ Contornos por componente fornecidos pelo arquivo são preservados; limites decla
 
 - Menu flutuante **Visualização** (sem coluna esquerda fixa), pesquisa na barra da placa e painel de diagnóstico recolhível, inclusive com PDF aberto.
 - Fundo grafite, superfície PCB apenas quando há contornos fechados no arquivo, corpos verde-oliva, pads metálicos, referências âmbar e numeração dos pads conforme o zoom. Cores locais personalizáveis e opção de restaurar padrão.
-- **Automático** usa ligações lógicas quando não há cobre extraído para a NET. **Netweb** mostra ligações radiais de todos os pads visíveis da NET a partir do pad selecionado (ou primeiro visível). **Constellation** usa uma cadeia espacial de todos os pads visíveis da mesma NET. **Ocultar** desativa as ligações tracejadas. Nenhum limite artificial de 8/100 ligações nem de 250 pontos na lista da NET. Outros exemplos resumidos no contexto para ChatGPT continuam separados.
+- **Automático** usa ligações lógicas quando não há cobre extraído para a NET. **Netweb** mostra ligações radiais de todos os pads visíveis da NET a partir do pad selecionado (ou primeiro visível). **Constellation** usa uma cadeia espacial de todos os pads visíveis da mesma NET. **Ocultar** desativa as ligações tracejadas. Nenhum limite artificial de 8/100 ligações nem de 250 pontos na lista da NET.
 - Linhas tracejadas indicam apenas associação confirmada à mesma NET, nunca um percurso físico; trilhas contínuas continuam sendo exclusivamente a geometria extraída do boardview. Pads fora da face atual continuam acessíveis pela lista.
 - Preview Web e executável Windows x64 somente após testes unitários, Chromium, Electron e teste do pacote Windows; versão estável na raiz preservada e materiais privados excluídos.
 
@@ -137,7 +137,7 @@ A compilação da v0.5.5 pode ser autorizada por execução manual ou commit de 
 
 Candidata em desenvolvimento, ainda sem validação integrada ou nova compilação. Inclui leitor PDF contínuo e janelas independentes, abertura conjunta de documentos e pastas, ZIP sem senha (store/deflate, CRC32, limites de extração), sessões de reparo opcionais com OS e medições antes/depois, prévias do acervo, fila de revisão, pausa e checkpoints de indexação, favoritos, isolamento visual e régua. O catálogo não indexa arquivos compactados diretamente.
 
-Para a v0.5.7 ficam a extração de páginas PDF preservando texto/vetores, RAR, 7Z e compactados com senha. Não adicionar integração de IA nem exportação específica para ChatGPT ao novo fluxo de reparo. O intercâmbio JSON técnico existente permanece separado.
+Para a v0.5.7 ficam a extração de páginas PDF preservando texto/vetores, RAR, 7Z e compactados com senha. Sem integração de IA nem exportação dedicada a serviços de IA. O intercâmbio JSON técnico permanece separado.
 
 Antes de distribuir: revisar persistência e recuperação, executar testes unitários e de interface web/Windows, validar abertura conjunta e arquivos ZIP inválidos, testar fechamento e restauração de janelas, conferir sessões antes/depois e biblioteca opcional. Compilar e publicar somente conforme autorização; preservar a versão estável e não incluir documentos técnicos particulares.
 
@@ -152,3 +152,5 @@ Antes de distribuir: revisar persistência e recuperação, executar testes unit
 - Índice de pontos por placa e reutilização do canvas da lupa; ganhos de desempenho ainda não medidos.
 
 **Checklist de validação:** `npm test`, preparação offline do PDF.js, testes Chromium e Electron, verificação de restauração e falhas de gravação, navegação entre faces, rótulos em placas grandes, atalhos e desfazer/refazer. Testar também remoção de monitor físico no Windows. A compilação manual com `[build-v056]` gera artefatos e checksums, sem publicação automática. Nenhuma documentação privada deve ser incluída.
+
+**Revisão de segurança:** Electron 45.8.1 e resolução explícita de tar 8.0.2 (dependência de compilação). A compilação rejeita avisos altos/críticos; os avisos moderados restantes são da cadeia de ferramentas de build e devem ser acompanhados. A janela independente utiliza preload sem ponte da biblioteca e desvincula o opener; conserva a sincronização local via BroadcastChannel. A restauração aguarda as gravações pendentes e interrompe o autosave durante a substituição. A validação Windows inclui restauração de uma medição e tentativas de navegação indevida.

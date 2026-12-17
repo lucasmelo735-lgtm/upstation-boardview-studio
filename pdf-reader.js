@@ -1,5 +1,6 @@
 import { askText } from './ui-dialog.js';
 const standalone=document.body.dataset.pdfWindow==='true';
+if(standalone)window.opener=null;
 const boardAPI=standalone?null:await import('./app.js');
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('upstation-pdf-workspace-v2:'+new URL('./',location.href).pathname):null;
 const windowId=standalone?new URLSearchParams(location.search).get('id'):null;
