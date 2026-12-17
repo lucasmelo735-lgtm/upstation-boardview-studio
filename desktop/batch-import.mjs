@@ -21,7 +21,7 @@ export async function inspectBatch(paths,loadPdf){
  }
  const codes=[...new Set(entries.flatMap(e=>e.hints.codes.map(c=>c.code)))],revisions=[...new Set(entries.flatMap(e=>e.hints.revisions))];
  const manufacturers=[...new Set(entries.flatMap(e=>e.hints.manufacturers))],models=[...new Set(entries.flatMap(e=>e.hints.models))];
- return {entries,manufacturer:manufacturers.length===1?manufacturers[0]:'',model:models.length===1?models[0]:'',boardCode:codes.length===1?codes[0]:'',revision:revisions.length===1?revisions[0]:'',warning:codes.length>1||revisions.length>1||manufacturers.length>1||models.length>1?'Identificações conflitantes: revise antes de copiar.':''};
+ return {entries,manufacturer:manufacturers.length===1?manufacturers[0]:'',model:models.join('; '),boardCode:codes.length===1?codes[0]:'',revision:revisions.length===1?revisions[0]:'',warning:codes.length>1||revisions.length>1||manufacturers.length>1?'Identificações conflitantes: revise antes de copiar.':''};
 }
 export async function executeBatch(plan,root){
  const canonical=await realpath(root);
@@ -34,18 +34,20 @@ export async function executeBatch(plan,root){
  if(await exists(manifest)){
   if(relative(manifest,await realpath(manifest))!=='')throw Error('Identificação redirecionada');
   prior=JSON.parse(await readFile(manifest,'utf8'));
-  for(const key of ['category','manufacturer','model','boardCode','revision'])
+  for(const key of ['category','manufacturer','boardCode','revision'])
    if(prior[key]!==plan.identity[key])throw Error('Identificação existente incompatível: '+key);
   if(!Array.isArray(prior.documents))throw Error('Identificação existente inválida');
  }
- const priorDocs=new Map();
+ const priorDocs=new Map(),priorModels=new Set();
+ const collectModels=m=>{for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())priorModels.add(v.trim());};
  if(prior){
   const files=await readdir(plan.folder);
   for(const name of files.filter(n=>/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i.test(n))){
    const path=join(plan.folder,name);
    if(relative(path,await realpath(path))!=='')throw Error('Identificação redirecionada');
    const m=JSON.parse(await readFile(path,'utf8'));
-   if(m.status!=='confirmed'||!Array.isArray(m.documents)||['category','manufacturer','model','boardCode','revision'].some(k=>m[k]!==plan.identity[k]))throw Error('Identificação existente incompatível');
+   if(m.status!=='confirmed'||!Array.isArray(m.documents)||['category','manufacturer','boardCode','revision'].some(k=>m[k]!==plan.identity[k]))throw Error('Identificação existente incompatível');
+   collectModels(m);
    for(const d of m.documents){
     const key=d.name?.toLowerCase(),existing=priorDocs.get(key);
     if(existing&&existing.sha256!==d.sha256)throw Error('Identificação conflitante');
@@ -63,8 +65,9 @@ export async function executeBatch(plan,root){
    if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind))throw Error('Documento existente incompatível');
    if(!prior){priorDocs.set(d.name.toLowerCase(),d);added++;}
   }
-  if(added){
-   const record={...prior,...plan.identity,evidence:[...new Set([...(prior?.evidence??[]),...plan.identity.evidence])],documents:[...priorDocs.values()]};
+  const previousCount=priorModels.size;collectModels(plan.identity);
+  if(added||prior&&priorModels.size>previousCount){
+   const record={...prior,...plan.identity,evidence:[...new Set([...(prior?.evidence??[]),...plan.identity.evidence])],models:[...priorModels],model:[...priorModels].join('; '),documents:[...priorDocs.values()]};
    if(prior){
     // Preserve the original manifest; supplemental records are immutable.
     const suffix=createHash('sha256').update(JSON.stringify(record)).digest('hex').slice(0,16);
