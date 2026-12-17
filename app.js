@@ -1046,7 +1046,7 @@ async function openAttachments(){
  dialog.append(el('h2','Anexos · '+name),el('p','Fotos, capturas de osciloscópio, PDF e registros de texto. BIOS e executáveis não são aceitos.'),label,caption,target,add,feedback,list,btn('Fechar',()=>dialog.close()));
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();try{await refresh();}catch(e){feedback.textContent=e.message;}
 }
-async async function previewLocalBackups(){
+async function previewLocalBackups(){
  if(!fingerprint||!window.upstationLibrary?.listRecordBackups){status('Abra uma placa no aplicativo Windows.');return;}
  const hash=fingerprint,dialog=el('dialog'),type=el('select'),versions=el('select'),preview=el('pre'),feedback=el('p');
  dialog.className='technical-dialog';preview.style.cssText='max-height:45vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';
