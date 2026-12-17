@@ -556,6 +556,41 @@ $('import').onchange=async e=>{try{if(!board)throw Error('Abra a placa primeiro'
 let cancelDecode=null;
 const boardTabs=new Map();
 let tabSwitching=false;
+async function compareBoardTabs(){
+ if(!board||boardTabs.size<2){status('Abra duas placas para comparar.');return;}
+ const left=board,leftHash=fingerprint,leftName=name;
+ const dialog=el('dialog'),choice=el('select'),result=el('div');
+ dialog.style.cssText='width:min(1100px,94vw);max-height:90vh;overflow:auto';
+ for(const [hash,file] of boardTabs)if(hash!==leftHash){const o=el('option',file.name);o.value=hash;choice.append(o);}
+ const query=el('input');query.placeholder='Referência ou NET original (opcional)';
+ let decoder=null,closed=false,seq=0;
+ async function compare(){
+  const run=++seq;decoder?.terminate();result.textContent='Lendo placa de comparação…';
+  try{
+   const file=boardTabs.get(choice.value);if(!file)throw Error('Aba fechada');
+   const bytes=await file.arrayBuffer();if(closed||run!==seq)return;
+   const w=decoder=new Worker('worker.js',{type:'module'});
+   const data=await new Promise((resolve,reject)=>{w.onmessage=e=>resolve(e.data);w.onerror=()=>reject(Error('Falha no decodificador'));w.postMessage({bytes,name:file.name,key:''},[bytes]);}).finally(()=>w.terminate());
+   if(closed||run!==seq)return;if(data.error)throw Error(data.error);
+   const right=data.board;result.replaceChildren();
+   const columns=el('div');columns.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
+   const q=query.value.trim().toLowerCase();
+   function panel(b,label){
+    const box=el('section'),c=el('canvas');c.width=650;c.height=420;c.style.cssText='width:100%;background:#424242';
+    const g=c.getContext('2d'),bounds=b.bounds,z=fitScale(bounds,650,420,0),cam={cx:(bounds.minX+bounds.maxX)/2,cy:(bounds.minY+bounds.maxY)/2,zoom:z,angle:0,mirror:1,W:650,H:420};
+    const pxy=p=>worldToScreen(p,cam);
+    g.fillStyle=visualColors.surface;g.fillRect(0,0,650,420);
+    for(const p of b.pins){const v=pxy(p),match=q&&(String(p.ref).toLowerCase()===q||String(b.nets.get(p.net)||'').toLowerCase()===q);g.fillStyle=match?'#ffca55':'#92998e';g.fillRect(v.x-1,v.y-1,match?5:2,match?5:2);}
+    box.append(el('h3',label),c,el('p',b.parts.length+' componentes · '+b.pins.length+' pads · '+b.nets.size+' NETs'));
+    if(q){const matches=b.pins.filter(p=>String(p.ref).toLowerCase()===q||String(b.nets.get(p.net)||'').toLowerCase()===q);box.append(el('p',matches.length+' pads correspondentes'));for(const p of matches.slice(0,200))box.append(el('div',p.ref+'.'+p.pin+' · '+(b.nets.get(p.net)||'Sem NET')));}
+    return box;
+   }
+   columns.append(panel(left,leftName),panel(right,file.name));result.append(columns);
+   const a=new Set(left.parts.map(p=>p.ref)),b=new Set(right.parts.map(p=>p.ref));result.append(el('p','Referências em comum: '+[...a].filter(x=>b.has(x)).length+' · Exclusivas da primeira: '+[...a].filter(x=>!b.has(x)).length+' · Exclusivas da segunda: '+[...b].filter(x=>!a.has(x)).length));
+  }catch(e){if(!closed&&run===seq)result.textContent=e.message;}
+ }
+ dialog.append(el('h2','Comparar placas'),choice,query,btn('Comparar',compare),btn('Fechar',()=>dialog.close()),result);document.body.append(dialog);dialog.addEventListener('close',()=>{closed=true;seq++;decoder?.terminate();dialog.remove();},{once:true});dialog.showModal();compare();
+}
 function renderBoardTabs(){
  boardTabStrip.replaceChildren();
  for(const [hash,file] of boardTabs){
@@ -565,6 +600,7 @@ function renderBoardTabs(){
   const close=btn('×',async()=>{if(tabSwitching)return;if(hash===fingerprint){await closeActiveTab();}else{boardTabs.delete(hash);renderBoardTabs();}});
   close.setAttribute('aria-label','Fechar '+file.name);group.append(open,close);boardTabStrip.append(group);
  }
+ if(boardTabs.size>1)boardTabStrip.append(btn('Comparar placas',compareBoardTabs));
  boardTabStrip.hidden=!boardTabs.size;
 }
 async function closeActiveTab(){
