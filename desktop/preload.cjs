@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   disableLibrary:()=>ipcRenderer.invoke('library:disable'),
   listSources: () => ipcRenderer.invoke('library:list'),
   addSource: type => ipcRenderer.invoke('library:folders', type),
+  scanStatus:()=>ipcRenderer.invoke('library:scanStatus'),
+  pauseScan:paused=>ipcRenderer.invoke('library:pauseScan',paused),
   scan: force => ipcRenderer.invoke('library:scan',force===true),
   search: query => ipcRenderer.invoke('library:search', query),
   organize: (id, fields) => ipcRenderer.invoke('library:organize', id, fields),
