@@ -92,7 +92,17 @@ else app.whenReady().then(() => {
   });
   const records = openRecords(app.getPath('userData'));
   handle('readRecord', records.read);
-  handle('writeRecord', records.write);
+  const mirrorPending=new Map();
+  handle('writeRecord',async(hash,type,value)=>{
+    await records.write(hash,type,value);
+    const key=hash+':'+type;
+    const task=(mirrorPending.get(key)||Promise.resolve()).catch(()=>{}).then(async()=>{
+      const config=await libraryCall('libraryConfiguration');
+      if(config.activePath)await libraryCall('mirrorRecord',hash,type,value);
+    });
+    mirrorPending.set(key,task);
+    try{await task;}finally{if(mirrorPending.get(key)===task)mirrorPending.delete(key);}
+  });
   handle('list', () => libraryCall('listSources'));
   handle('configuration',()=>libraryCall('libraryConfiguration'));
   handle('disable',()=>libraryCall('setActiveLibrary',null));
