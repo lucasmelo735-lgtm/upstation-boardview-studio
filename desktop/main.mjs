@@ -37,6 +37,17 @@ function handle(name, action) {
   });
 }
 
+// Keep detached PDF windows reachable after monitor removal or work-area changes.
+function recoverWindowBounds(){
+ for(const win of BrowserWindow.getAllWindows()){
+  if(win.isDestroyed()||win.isMinimized()||win.isMaximized()||win.isFullScreen())continue;
+  const b=win.getBounds(),area=screen.getDisplayMatching(b).workArea;
+  const width=Math.min(b.width,area.width),height=Math.min(b.height,area.height);
+  const x=Math.max(area.x,Math.min(b.x,area.x+area.width-width));
+  const y=Math.max(area.y,Math.min(b.y,area.y+area.height-height));
+  if(x!==b.x||y!==b.y||width!==b.width||height!==b.height)win.setBounds({x,y,width,height});
+ }
+}
 function createWindow() {
   window = new BrowserWindow({
     icon: join(import.meta.dirname, '..', 'assets', 'icon.png'),
@@ -61,6 +72,9 @@ function createWindow() {
     } catch {return {action:'deny'};}
   });
   window.webContents.on('did-create-window',child=>{
+    child.on('restore',recoverWindowBounds);
+    child.on('unmaximize',recoverWindowBounds);
+    child.on('leave-full-screen',recoverWindowBounds);
     child.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     child.webContents.on('will-navigate',event=>event.preventDefault());
     child.webContents.on('will-attach-webview',event=>event.preventDefault());
@@ -68,6 +82,9 @@ function createWindow() {
   });
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.on('restore',recoverWindowBounds);
+  window.on('unmaximize',recoverWindowBounds);
+  window.on('leave-full-screen',recoverWindowBounds);
   window.on('close', () => { window.webContents.session.flushStorageData(); });
   window.on('closed', () => { window = null; });
   void window.loadURL(home);
@@ -75,6 +92,8 @@ function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(() => {
+  screen.on('display-removed',recoverWindowBounds);
+  screen.on('display-metrics-changed',recoverWindowBounds);
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, reply) => reply({ cancel: true }));
   session.defaultSession.setPermissionRequestHandler((_, permission, reply) => reply(permission === 'clipboard-sanitized-write' || permission === 'clipboard-read'));
   session.defaultSession.setPermissionCheckHandler((_, permission, requestingOrigin) =>
