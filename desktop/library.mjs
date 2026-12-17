@@ -59,6 +59,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const hashPut=db.prepare("INSERT INTO audit_hashes VALUES(?,?,?,?) ON CONFLICT(path,kind) DO UPDATE SET stamp=excluded.stamp,hash=excluded.hash");
   const auditCache={get:(path,kind,stamp)=>hashGet.get(path,kind,stamp)?.hash,put:(path,kind,stamp,hash)=>hashPut.run(path,kind,stamp,hash)};
   const listSources = () => getSources();
+  let scanPaused=false,scanProgress={phase:'idle',processed:0,total:0};
+  async function scanCheckpoint(){while(scanPaused)await new Promise(resolve=>setTimeout(resolve,200));}
   let scanTask,auditTask,mutationTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
   const all = db.prepare('SELECT * FROM documents');
   const folderRows = db.prepare('SELECT * FROM documents WHERE path >= ? AND path < ?');
@@ -82,13 +84,16 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
 
   async function rebuild(force=false) {
+    scanProgress={phase:'inventory',processed:0,total:0};
     const old = new Map(all.all().map(row => [row.path, row]));
     const activeIds=new Set(listSources().map(root=>root.id));
     const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind));
-    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true});
+    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true,checkpoint:async()=>{await scanCheckpoint();scanProgress.processed++;}});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
+    scanProgress={phase:'indexing',processed:0,total:report.files.length};
     // Commit each completed document independently so an interrupted scan can reuse it.
     for (const file of report.files) {
+      await scanCheckpoint();
       if(!documentKinds.has(file.kind))continue;
       const entry = await enrichIdentity(classify(file));
       delete entry.indexError;
@@ -114,6 +119,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         for (const record of records ?? []) insertContent.run(id, record.kind, record.page ?? null, record.text);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
+      scanProgress.processed++;
       await new Promise(resolve=>setImmediate(resolve));
     }
     db.exec('BEGIN IMMEDIATE');
@@ -222,7 +228,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   }
   const monitor=setInterval(()=>{
     if(scanTask||auditTask||mutationTask||!listSources().length)return;
-    scanTask=rebuild().catch(error=>{console.error('Catalog monitor:',error.message);}).finally(()=>{scanTask=null;});
+    scanTask=rebuild().catch(error=>{console.error('Catalog monitor:',error.message);}).finally(()=>{scanTask=null;scanPaused=false;scanProgress.phase='idle';});
   },1800000);
   monitor.unref();
   return {
@@ -389,9 +395,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       return item.destination;
     },
+    scanStatus:()=>({...scanProgress,paused:scanPaused}),
+    pauseScan:paused=>{scanPaused=Boolean(paused)&&Boolean(scanTask);return scanPaused;},
     scan(force=false) {
       if(auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
-      scanTask ??= rebuild(force===true).finally(() => { scanTask = null; });
+      scanTask ??= rebuild(force===true).finally(() => { scanTask = null;scanPaused=false;scanProgress.phase='idle'; });
       return scanTask;
     },
     search(query) {
