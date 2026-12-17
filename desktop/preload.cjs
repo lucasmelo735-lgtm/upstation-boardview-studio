@@ -2,6 +2,10 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('upstationLibrary', {
   readRecord: (hash, type) => ipcRenderer.invoke('library:readRecord', hash, type),
   writeRecord: (hash, type, value) => ipcRenderer.invoke('library:writeRecord', hash, type, value),
+  inspectOpenedDocument: file => {
+    const path=webUtils.getPathForFile(file);
+    return path?ipcRenderer.invoke('library:inspectOpenedDocument',path):Promise.resolve(null);
+  },
   inspectBatch: () => ipcRenderer.invoke('library:inspectBatch'),
   organizeBatch: (fields,id) => ipcRenderer.invoke('library:organizeBatch', fields,id),
   quarantineDuplicate: (hash,path,keep) => ipcRenderer.invoke('library:quarantineDuplicate',hash,path,keep),
