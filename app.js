@@ -221,7 +221,7 @@ function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fil
  }
  if($('labels').checked)drawComponentLabels(parts,dim);
  drawPinMarkers(parts);
- drawPadNumbers(viewport);drawExtraHighlights(viewport);drawTechnicalMarkers();drawNoteIndicators(parts);drawRuler();
+ drawPadNumbers(viewport);drawExtraHighlights(viewport);drawTechnicalMarkers();drawMeasurementOverlay();drawNoteIndicators(parts);drawRuler();
 }
 function pointLabel(p){return p.ref?p.ref+(aliasFor('components',p.ref)?' ('+aliasFor('components',p.ref)+')':'')+' · pino '+p.pin:p.from==null?'Via (camadas não informadas)':'Via '+p.from+' → '+p.to;}
 function hit(x,y){if(dualFace()){const half=W/2;return inFacePanel(x<half?'TOP':'BOTTOM',()=>hitSingle(x<half?x:x-half,y));}return hitSingle(x,y);}
@@ -292,6 +292,23 @@ function renderMarkerTools(container){if(!board||!fingerprint)return;const hash=
  function save(list){if(hash!==fingerprint)return;try{const before=technicalMarkers();localStorage.setItem('upstation-markers:'+hash,JSON.stringify(list));rememberEdit('markers',before,list);renderSelection();schedule();}catch(e){status(e.message);}}
  if(selected){const target=selected.id,kind=el('select'),custom=el('input');for(const k of ['UART TX','UART RX','POST OUT','CLK','RESET','Injeção','Outro'])kind.add(new Option(k));custom.placeholder='Nome / observação opcional';panel.append(kind,custom,btn('Adicionar marcador',()=>save([...technicalMarkers(),{id:crypto.randomUUID(),pointId:target,kind:kind.value,label:custom.value.trim()}])));}
  for(const m of markers){const row=el('div',undefined,'measurement');row.append(btn(m.kind+(m.label?' · '+m.label:''),()=>{const p=locate(m.pointId);if(p)focusPoint(p);}),btn('Excluir',()=>save(technicalMarkers().filter(x=>x.id!==m.id))));panel.append(row);}container.append(panel);}
+function drawMeasurementOverlay(){
+ if(localStorage.getItem('upstation-measurement-overlay')!=='true')return;
+ const latest=new Map();
+ for(const m of visibleMeasurements())if(m.kind!=='reference')latest.set(m.pointId,m);
+ ctx.save();ctx.font='11px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
+ const occupied=new Set();let count=0;
+ for(const [id,m] of latest){
+  const p=locate(id);if(!p||!visible(p)||!circuitPoint(p))continue;
+  const q=toScreen(p);if(q.x<0||q.x>W||q.y<0||q.y>H)continue;
+  const label=String(m.value)+' '+m.unit+' · '+m.condition+(m.repairPhase==='before'?' · Antes':m.repairPhase==='after'?' · Depois':'');
+  const width=ctx.measureText(label).width+10,x=Math.max(0,Math.min(W-width,q.x+8)),y=Math.max(9,Math.min(H-9,q.y-12));
+  const cells=[];for(let col=Math.floor(x/32);col<=Math.floor((x+width)/32);col++)for(let row=Math.floor((y-9)/20);row<=Math.floor((y+9)/20);row++)cells.push(col+':'+row);
+  if(cells.some(c=>occupied.has(c)))continue;cells.forEach(c=>occupied.add(c));
+  ctx.fillStyle='#202622';ctx.fillRect(x,y-9,width,18);ctx.fillStyle='#e0f2e5';ctx.fillText(label,x+5,y);
+  if(++count>=200)break;
+ }ctx.restore();
+}
 function drawTechnicalMarkers(){if(localStorage.getItem('upstation-markers-visible')==='false')return;ctx.save();ctx.font='11px system-ui';ctx.textAlign='left';for(const m of technicalMarkers()){const p=locate(m.pointId);if(!p||!visible(p))continue;const q=toScreen(p);if(q.x<0||q.x>W||q.y<0||q.y>H)continue;ctx.strokeStyle='#ff5252';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q.x,q.y,6,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#ff7777';ctx.fillText(m.kind,q.x+8,q.y-7);}ctx.restore();}
 function renderContinuityTools(container){if(!selected||net===null)return;const origin=selected,panel=el('details');panel.append(el('summary','Continuidade · pontos alternativos'));panel.append(el('small','Mesma NET no arquivo; não comprova continuidade elétrica. Distâncias geométricas na mesma face.'));
  const points=netPads().filter(p=>p.id!==origin.id&&face(p)===face(origin)).map(p=>({p,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).sort((a,b)=>a.d-b.d);
@@ -359,6 +376,7 @@ function renderSelection(){let s=$('selection'),pts=$('netpoints');s.replaceChil
  else if(net!==null)s.append(el('strong',netName(net)+(aliasFor('nets',netName(net))?' · '+aliasFor('nets',netName(net)):'')));
  else if(part)s.append(el('strong',part));else s.append(el('div','Clique em um componente, pad, via ou trilha.','muted'));
  if(part){const owner=board.parts.find(p=>p.ref===part&&(!selected||p.pins.includes(selected))),g=spatial?.geometries.get(owner);if(g)s.append(el('small',g.source==='estimated'?' · Corpo aproximado pelos pads':g.source==='file-bounds'?' · Limites fornecidos pelo arquivo':' · Contorno fornecido pelo arquivo','body-source'));}
+ const overlayLabel=el('label','Mostrar medições na placa '),overlayToggle=el('input');overlayToggle.type='checkbox';overlayToggle.checked=localStorage.getItem('upstation-measurement-overlay')==='true';overlayToggle.onchange=()=>{localStorage.setItem('upstation-measurement-overlay',String(overlayToggle.checked));schedule();};overlayLabel.append(overlayToggle);s.append(overlayLabel);
  renderTargetTools(s);renderInjectionDefaults(s);renderMarkerTools(s);renderContinuityTools(s);renderMultiNet(s);renderNotesIndex(s);renderFavorites(s);
  let p=net!==null?netPads():part&&!selected?board.pins.filter(p=>p.ref===part):selected?.ref?[selected]:[];
  if(net!==null){
