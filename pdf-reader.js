@@ -88,6 +88,7 @@ export async function openPdf(file, targetPage = null, restoring = false, scale 
  restoreNotes(active);tabs.push(active);tabbar();
  if(!restoring)savePdfState();
  await render();
+ if(!restoring)window.dispatchEvent(new CustomEvent('upstation-document-opened',{detail:file}));
 }
 $('pdf-files').onchange=async e=>{
  const files=[...e.target.files];e.target.value='';
