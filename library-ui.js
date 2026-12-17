@@ -279,3 +279,47 @@ window.addEventListener('upstation-board-ready',async()=>{
   status(result.imported+' registros técnicos recuperados'+(result.warnings.length?' · '+result.warnings.join('; '):''));
  }catch(error){console.warn('Recuperação técnica:',error.message);}
 });
+
+/* Recent documents are local, independent of the optional library. */
+const recentButton=document.createElement('button');
+recentButton.type='button';recentButton.textContent='Recentes';
+document.getElementById('filename').after(recentButton);
+function recentDB(){return new Promise((resolve,reject)=>{
+ const req=indexedDB.open('upstation-recent-documents',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('files',{keyPath:'hash'});
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+});}
+async function recentTransaction(mode,operation){
+ const db=await recentDB();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('files',mode),request=operation(tx.objectStore('files'));
+  tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+ });}finally{db.close();}
+}
+let recentQueue=Promise.resolve();
+window.addEventListener('upstation-document-opened',e=>{
+ const file=e.detail;if(!(file instanceof File)||file.size>100*1024*1024)return;
+ recentQueue=recentQueue.catch(()=>{}).then(async()=>{
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+  await recentTransaction('readwrite',store=>store.put({hash,file,name:file.name,at:Date.now()}));
+  const rows=await recentTransaction('readonly',store=>store.getAll());
+  let total=0;for(const [i,row] of rows.sort((a,b)=>b.at-a.at).entries()){
+   total+=row.file.size;if(i>=12||total>250*1024*1024)await recentTransaction('readwrite',store=>store.delete(row.hash));
+  }
+ }).catch(error=>console.warn('Recentes:',error.message));
+});
+recentButton.onclick=async()=>{
+ try{
+  const rows=await recentTransaction('readonly',store=>store.getAll());
+  const dialog=document.createElement('dialog');dialog.append(line('Arquivos recentes · cópias locais'));
+  for(const row of rows.sort((a,b)=>b.at-a.at)){
+   const open=document.createElement('button');open.textContent=row.name;
+   open.onclick=async()=>{dialog.close();try{const file=new File([row.file],row.name);if(/\.pdf$/i.test(row.name))await openPdf(file);else await openFile(file);}catch(error){status(error.message);}};
+   dialog.append(open);
+  }
+  if(!rows.length)dialog.append(line('Nenhum arquivo recente.'));
+  const clear=document.createElement('button');clear.textContent='Limpar recentes';clear.onclick=async()=>{await recentTransaction('readwrite',store=>store.clear());dialog.close();};
+  const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>dialog.close();
+  dialog.append(clear,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ }catch(error){status(error.message);}
+};
