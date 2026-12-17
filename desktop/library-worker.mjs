@@ -45,7 +45,7 @@ parentPort.on('message', async ({ id, method, args }) => {
       await writeFile(activeConfig+'.tmp',JSON.stringify({path:activePath}),{mode:0o600});await rename(activeConfig+'.tmp',activeConfig);result={activePath};
     }else if(method==='inspectOpenedDocument'){
       if(!activePath)result=null;
-      else{const inspection=await api.inspectBatch([args[0]]);const entry=inspection.entries[0];const matches=api.search('').filter(e=>e.sha256===entry.sha256);result={...inspection,alreadyCataloged:matches.length>0,activePath};}
+      else{const inspection=await api.inspectBatch([args[0]]);const entry=inspection.entries[0];const alreadyCataloged=await api.hasActiveHash(entry.sha256);result={...inspection,alreadyCataloged,activePath};}
     }else if(method==='search'&&!activePath)result=[];
     else result=await api[method](...args);
     parentPort.postMessage({ id, result }, result?.bytes ? [result.bytes.buffer] : []);
