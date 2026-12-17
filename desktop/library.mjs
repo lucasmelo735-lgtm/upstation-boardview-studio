@@ -237,6 +237,31 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       await writeFile(tmp,value,{flag:'wx',mode:0o600});await rename(tmp,path);
       return true;
     },
+    async addCompatibleModels(id,models){
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      if(!Array.isArray(models)||models.length>50||models.some(v=>typeof v!=='string'||!v.trim()||v.length>500))throw Error('Modelos inválidos');
+      const operation=(async()=>{
+        const entry=await catalogEntry(id);
+        if(!listSources().some(root=>root.id===entry.source&&root.type==='personal'))throw Error('Documento fora da biblioteca ativa');
+        if(await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado');
+        const equipment=await readEquipment(entry);
+        if(!equipment)throw Error('Confirme a identificação da placa primeiro');
+        const merged=[...new Set([...(equipment.identity.models||[]),...models.map(v=>v.trim())])];
+        const folder=dirname(entry.path);
+        if(relative(folder,await realpath(folder))!=='')throw Error('Pasta redirecionada');
+        const record={...equipment.identity,models:merged,model:merged.join('; '),status:'confirmed',evidence:['Modelos confirmados manualmente pelo técnico'],documents:[{name:entry.name,kind:entry.kind,sha256:entry.sha256}]};
+        const suffix=createHash('sha256').update(JSON.stringify(record)).digest('hex').slice(0,16);
+        await writeFile(join(folder,'Identificacao-complemento-'+suffix+'.json'),JSON.stringify(record,null,2),{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e;});
+        for(const row of all.all()){
+          const data=JSON.parse(row.data);
+          if(data.source!==entry.source||dirname(data.path)!==folder||!documentKinds.has(data.kind))continue;
+          const updated=await enrichIdentity(data);
+          upsert.run(row.id,row.path,JSON.stringify(updated),row.indexed);
+        }
+        return merged;
+      })();
+      mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
+    },
     async readEquipmentByHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
       const roots=listSources(),matches=[];
