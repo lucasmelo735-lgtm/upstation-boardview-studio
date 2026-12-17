@@ -408,3 +408,21 @@ test('PDF drag and drop, continuous pages, text selection, zoom and detached win
  await popup.getByRole('button',{name:'Reunir ao Studio',exact:true}).click();
  await expect(page.locator('#pdf-page')).toHaveValue('3');
 });
+
+test('combined drop opens synthetic board and PDF together',async({page})=>{
+ await page.goto('/');
+ page.on('dialog',dialog=>dialog.accept());
+ const transfer=await page.evaluateHandle(({board,pdf})=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(board)],'combined.bdv'));dt.items.add(new File([new Uint8Array(pdf)],'combined.pdf',{type:'application/pdf'}));return dt;},{board:[...syntheticBoard],pdf:[...syntheticPdf()]});
+ await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
+ await expect(page.locator('#filename')).toHaveText('combined.bdv');
+ await expect(page.locator('#pdf-status')).toHaveText('combined.pdf');
+ await expect(page.getByLabel('Área de trabalho')).toHaveValue('both');
+ await expect(page.locator('#pdf-association')).toHaveText('PDF vinculado à placa atual');
+});
+test('corrupt ZIP reports failure without opening a document',async({page})=>{
+ await page.goto('/');
+ const transfer=await page.evaluateHandle(()=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([80,75,3,4,0,0])],'corrupt.zip'));return dt;});
+ await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
+ await expect(page.locator('#pdf-status')).toContainText('ZIP inválido');
+ await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
+});
