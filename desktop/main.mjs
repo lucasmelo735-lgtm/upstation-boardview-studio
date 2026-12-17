@@ -154,6 +154,10 @@ else app.whenReady().then(() => {
         (page !== null && (!Number.isSafeInteger(page) || page < 1))) throw Error('Documento inválido');
     return libraryCall('readDocument', id, page);
   });
+  handle('addCompatibleModels',(id,models)=>{
+    if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');
+    return libraryCall('addCompatibleModels',id,models);
+  });
   handle('equipmentByHash', hash=>{
     if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
     return libraryCall('readEquipmentByHash',hash);
