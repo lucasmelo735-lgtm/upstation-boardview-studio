@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -34,7 +34,29 @@ export function openRecords(userData) {
         await mkdir(join(base, hash), { recursive: true });
         const temporary = path + '.' + randomUUID() + '.tmp';
         await writeFile(temporary, value, { flag: 'wx', mode: 0o600 });
-        await rename(temporary, path);
+        try {
+          let previous;
+          try { previous = await readFile(path, 'utf8'); }
+          catch (error) { if (error.code !== 'ENOENT') throw error; }
+          if (previous === value) return;
+          if (previous !== undefined) {
+            const snapshot = JSON.parse(previous);
+            if (snapshot.board?.sha256 !== hash) throw Error('Hash do registro anterior divergente');
+            const backupDir = join(userData, 'record-backups', hash);
+            await mkdir(backupDir, { recursive: true });
+            const slot = join(backupDir, type);
+            for (let i = 4; i >= 1; i--) {
+              try { await rename(slot + '.' + i + '.json', slot + '.' + (i + 1) + '.json'); }
+              catch (error) { if (error.code !== 'ENOENT') throw error; }
+            }
+            const backupTemp = slot + '.' + randomUUID() + '.tmp';
+            try {
+              await writeFile(backupTemp, previous, { flag: 'wx', mode: 0o600 });
+              await rename(backupTemp, slot + '.1.json');
+            } finally { await unlink(backupTemp).catch(() => {}); }
+          }
+          await rename(temporary, path);
+        } finally { await unlink(temporary).catch(() => {}); }
       });
       pending.set(path, task);
       try { await task; }
