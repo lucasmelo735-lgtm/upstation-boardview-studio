@@ -402,6 +402,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       scanTask ??= rebuild(force===true).finally(() => { scanTask = null;scanPaused=false;scanProgress.phase='idle'; });
       return scanTask;
     },
+    reviewQueue(offset=0) {
+      const ids=JSON.stringify(listSources().map(root=>root.id));
+      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable')";
+      const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(ids).n;
+      const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(ids,offset);
+      return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
+    },
     search(query) {
       const q = query.trim().slice(0, 240).toLowerCase();
       const ids=JSON.stringify(listSources().map(root=>root.id));
