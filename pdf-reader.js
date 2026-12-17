@@ -3,6 +3,7 @@ import { boardSearchTerm,exactBoardTarget,activeBoardHash } from './app.js';
 // Local PDF reader. PDF.js distribution must be installed by the desktop build.
 const $=id=>document.getElementById(id);
 const tabs=[];let active=null, generation=0, task=null, pdfjs;
+const boardPdfChoices=new Map();let previousBoard='',restoringPdfs=false;
 const root=document.createElement('section');root.id='pdf-panel';root.hidden=true;
 root.innerHTML='<div class="pdf-tools"><input type="file" accept=".pdf" multiple id="pdf-files"><button id="pdf-prev">‹</button><input id="pdf-page" type="number" min="1" value="1"><span id="pdf-count"></span><button id="pdf-next">›</button><button id="pdf-minus">−</button><button id="pdf-plus">+</button><input id="pdf-query" placeholder="Componente ou NET"><button id="pdf-find">Buscar</button><button id="pdf-close">Ocultar</button></div><div id="pdf-tabs"></div><div id="pdf-status" role="status"></div><div id="pdf-results"></div><div id="pdf-scroll"><div id="pdf-sheet"><canvas id="pdf-canvas"></canvas><div id="pdf-links"></div></div></div>';
 document.querySelector('main').append(root);
@@ -69,7 +70,20 @@ function renderPdfLinks(){
   links.append(b);
  }
 }
-window.addEventListener('upstation-board-ready',renderPdfLinks);
+window.addEventListener('upstation-board-ready',()=>{
+ const hash=activeBoardHash();
+ if(hash!==previousBoard){
+  if(previousBoard&&active)boardPdfChoices.set(previousBoard,active.hash);
+  previousBoard=hash;
+  if(hash&&!restoringPdfs){
+   const preferred=tabs.find(t=>t.hash===boardPdfChoices.get(hash)&&t.association===hash)||tabs.find(t=>t.association===hash);
+   if(preferred){active=preferred;tabbar();render();savePdfState();}
+  }
+ }
+ renderPdfLinks();
+});
+const associateButton=document.createElement('button');associateButton.textContent='Vincular PDF à placa';$('pdf-close').before(associateButton);
+associateButton.onclick=()=>{const hash=activeBoardHash();if(!active||!hash){status('Abra uma placa e um PDF primeiro.');return;}active.association=hash;boardPdfChoices.set(hash,active.hash);renderPdfLinks();savePdfState();status('PDF vinculado à placa atual');};
 
 async function render(){const seq=++generation;const previous=task;if(previous){previous.cancel();try{await previous.promise;}catch{}}if(seq!==generation)return;const t=active,c=$('pdf-canvas');pageWords=[];$('pdf-links').replaceChildren();$('pdf-results').replaceChildren();if(!t){c.width=c.height=0;return;}try{const p=await t.doc.getPage(t.page);if(seq!==generation)return;const v=p.getViewport({scale:t.scale});const ratio=Math.min(devicePixelRatio||1,2);c.width=Math.ceil(v.width*ratio);c.height=Math.ceil(v.height*ratio);c.style.width=v.width+'px';c.style.height=v.height+'px';$('pdf-sheet').style.width=v.width+'px';$('pdf-sheet').style.height=v.height+'px';$('pdf-page').value=t.page;$('pdf-count').textContent='/ '+t.doc.numPages;task=p.render({canvasContext:c.getContext('2d'),viewport:v,transform:[ratio,0,0,ratio,0,0]});await task.promise;if(seq===generation){status(t.name);showNotes();await showPdfLinks(p,v,seq);}}catch(e){if(seq===generation&&e.name!=='RenderingCancelledException')status(e.message);}}
 export async function openPdf(file, targetPage = null, restoring = false, scale = 1.25) {
@@ -84,7 +98,7 @@ export async function openPdf(file, targetPage = null, restoring = false, scale 
  const loading=lib.getDocument({data,isEvalSupported:false,enableXfa:false,cMapUrl:new URL('./vendor/pdfjs/cmaps/',import.meta.url).href,cMapPacked:true,standardFontDataUrl:new URL('./vendor/pdfjs/standard_fonts/',import.meta.url).href});
  let doc;
  try{doc=await loading.promise;}catch(error){await loading.destroy();throw error;}
- active={name:file.name,file,doc,page:Math.max(1,Math.min(doc.numPages,targetPage||1)),scale,hash};
+ active={name:file.name,file,doc,page:Math.max(1,Math.min(doc.numPages,targetPage||1)),scale,hash,association:restoring?undefined:(activeBoardHash()||undefined)};
  restoreNotes(active);tabs.push(active);tabbar();
  if(!restoring)savePdfState();
  await render();
@@ -100,7 +114,7 @@ function pdfDB(){return new Promise((resolve,reject)=>{
  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
 });}
 function savePdfState(){
- const saved={mode:view.value,active:active?.hash,tabs:tabs.map(({file,page,scale,association})=>({file,page,scale,association}))};
+ const saved={mode:view.value,active:active?.hash,boardChoices:[...boardPdfChoices],tabs:tabs.map(({file,page,scale,association})=>({file,page,scale,association}))};
  pdfDB().then(db=>{
   const tx=db.transaction('session','readwrite');tx.objectStore('session').put(saved,'tabs');
   tx.oncomplete=()=>db.close();
@@ -115,10 +129,13 @@ async function restorePdfs(){
  }).finally(()=>db.close());
  if(!saved||tabs.length)return;
  if(!initialMode&&['pdf','both'].includes(saved.mode))setMode(saved.mode);
+ restoringPdfs=true;
+ for(const pair of saved.boardChoices||[])if(Array.isArray(pair)&&pair.length===2)boardPdfChoices.set(...pair);
  for(const tab of saved.tabs){
   try{await openPdf(tab.file,tab.page,true,tab.scale);if(active)active.association=tab.association;}catch(error){status(error.message);}
  }
- active=tabs.find(tab=>tab.hash===saved.active)||active;tabbar();await render();
+ restoringPdfs=false;
+ const hash=activeBoardHash();active=tabs.find(t=>t.hash===boardPdfChoices.get(hash)&&t.association===hash)||tabs.find(t=>hash&&t.association===hash)||tabs.find(tab=>tab.hash===saved.active)||active;tabbar();await render();
 }
 export function showEquipmentMode(mode,association){
  if(active&&mode!=='board')active.association=association;
