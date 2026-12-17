@@ -2,7 +2,7 @@
 const hashPattern=/^[a-f0-9]{64}$/;
 const maxFile=12*1024*1024,maxAttachments=64*1024*1024,maxBackup=100*1024*1024;
 const extensionTypes={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',pdf:'application/pdf',txt:'text/plain',json:'application/json'};
-const kindFor=name=>extensionTypes[String(name).split('.').at(-1).toLowerCase()];
+const kindFor=name=>{const value=String(name),ext=value.split('.').at(-1).toLowerCase();if(!value.includes('.'))return undefined;return Object.hasOwn(extensionTypes,ext)?extensionTypes[ext]:undefined;};
 const isText=(s,max=20000)=>typeof s==='string'&&s.length<=max;
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const arr=(x,check)=>Array.isArray(x)&&x.length<=100000&&x.every(check);
@@ -35,7 +35,7 @@ const optionalText=(x,fields)=>fields.every(k=>x[k]===undefined||isText(x[k]));
 const validMeasurement=m=>object(m)&&id(m.id)&&id(m.pointId)&&textFields(m,['ref','type','unit','condition'])&&(isText(m.pin)||Number.isFinite(m.pin))&&(isText(m.value)||Number.isFinite(m.value))&&optionalText(m,['notes','source','time'])&&(!m.kind||['observed','reference'].includes(m.kind));
 const validRequest=r=>object(r)&&isText(r.instruction)&&r.instruction.trim()&&(id(r.pointId)||id(r.net))&&optionalText(r,['id','condition','measurementType','result','stage'])&&(r.completed===undefined||typeof r.completed==='boolean');
 const validNote=n=>object(n)&&id(n.id)&&isText(n.text)&&['components','nets'].includes(n.kind)&&id(n.target);
-const validMarker=n=>object(n)&&id(n.id)&&id(n.pointId)&&optionalText(n,['label','text','color','created']);
+const validMarker=n=>object(n)&&id(n.id)&&id(n.pointId)&&id(n.kind)&&optionalText(n,['label','text','color','created']);
 const statuses=new Set(['inferred','documented','repair-observed','validated']);
 const validKnowledge=(v,hash)=>object(v)&&v.version===1&&v.board?.sha256===hash&&id(v.title)&&['start-sequence','reference-measurements','repair-history','ic-diagnostic'].includes(v.kind)&&arr(v.entries,e=>object(e)&&isText(e.instruction)&&statuses.has(e.status)&&arr(e.evidence,s=>isText(s))&&(e.status==='inferred'||e.evidence.length>0)&&optionalText(e,['reference','net','condition','stage','expected','observed']));
 function safeRecord(key,v){

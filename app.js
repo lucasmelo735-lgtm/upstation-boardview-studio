@@ -594,15 +594,19 @@ function importSession(d){
  let map=d.aliases;if(map!==undefined&&(!map||typeof map!=='object'||Array.isArray(map)||['components','nets'].some(k=>map[k]!==undefined&&(!map[k]||typeof map[k]!=='object'||Array.isArray(map[k])||Object.entries(map[k]).some(([key,v])=>!refExists(k,key)||typeof v!=='string'||!v.trim()||v.length>200)))))throw Error('Aliases inválidos');
  const conflicts=[];
  function merge(existing,incoming,key,label){const result=new Map(existing.map(x=>[key(x),x]));for(const item of incoming){const k=key(item),prior=result.get(k);if(!prior)result.set(k,item);else if(JSON.stringify(prior)!==JSON.stringify(item))conflicts.push(label+': '+k);}return [...result.values()];}
- const localKnowledge=JSON.parse(localStorage.getItem('upstation-knowledge:'+fingerprint)||'[]');
+ const localKnowledge=JSON.parse(localStorage.getItem('upstation-knowledge:'+fingerprint)||'[]');if(!Array.isArray(localKnowledge))throw Error('Conhecimento local precisa de revisão antes da importação');
  const saved={notes:merge(technicalNotes(),notes,n=>n.id,'nota'),markers:merge(technicalMarkers(),markers,n=>n.id,'marcador'),knowledge:merge(localKnowledge,knowledge,k=>k.kind+' · '+k.title,'conhecimento')};
  const mergedMeasurements=merge(measures,incoming,m=>m.id,'medição'),mergedRequests=mergeRequests(requests,next);
- const defaults=injectionDefaults();if(injection){if(defaults.board===undefined)defaults.board=injection.board;else if(injection.board!==undefined&&defaults.board!==injection.board)conflicts.push('injeção da placa');defaults.nets={...injection.nets,...defaults.nets};}
+ const defaults=injectionDefaults();if(injection){if(defaults.board===undefined)defaults.board=injection.board;else if(injection.board!==undefined&&defaults.board!==injection.board)conflicts.push('injeção da placa');for(const [k,v] of Object.entries(injection.nets||{}))if(Object.hasOwn(defaults.nets||{},k)&&defaults.nets[k]!==v)conflicts.push('injeção: '+k);defaults.nets={...injection.nets,...defaults.nets};}
+ for(const kind of ['components','nets'])for(const [k,v] of Object.entries(map?.[kind]||{}))if(Object.hasOwn(aliases[kind]||{},k)&&aliases[kind][k]!==v)conflicts.push('alias: '+k);
  const newAliases={components:{...map?.components,...aliases.components},nets:{...map?.nets,...aliases.nets}};
- const updates=[...Object.entries(saved).map(([k,v])=>[optionalRecords[k]+fingerprint,v]),['upstation-injection:'+fingerprint,defaults],['upstation-alias:'+fingerprint,newAliases]];
+ const supplied={notes:d.technicalNotes,markers:d.technicalMarkers,knowledge:d.knowledge};
+ const updates=Object.entries(saved).filter(([k])=>supplied[k]!==undefined).map(([k,v])=>[optionalRecords[k]+fingerprint,v]);
+ if(injection!==undefined)updates.push(['upstation-injection:'+fingerprint,defaults]);
+ if(map!==undefined)updates.push(['upstation-alias:'+fingerprint,newAliases]);
  const previous=updates.map(([key])=>[key,localStorage.getItem(key)]);
  try{for(const [key,value] of updates)localStorage.setItem(key,JSON.stringify(value));}catch(error){for(const [key,value] of previous){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}throw error;}
- measures=mergedMeasurements;requests=mergedRequests;aliases=newAliases;backupRecord('mapping',newAliases);
+ measures=mergedMeasurements;requests=mergedRequests;if(map!==undefined){aliases=newAliases;backupRecord('mapping',newAliases);}
  for(const [id,c] of highlights)if(!activeHighlights().has(id))activeHighlights().set(id,c);
  if(typeof d.symptom==='string'&&!$('symptom').value.trim())$('symptom').value=d.symptom;else if(d.symptom&&d.symptom!==$('symptom').value)conflicts.push('sintoma');
  if(!requests.some(r=>requestStage(r)===routeStage))routeStage=requestStage(requests[0]||{});
@@ -699,7 +703,7 @@ function queueTabCache(){
 async function clearActiveBoard(){
  persist();clearTimeout(saveTimer);++loadSeq;cancelDecode?.();cancelDecode=null;worker?.terminate();worker=null;
  board=null;spatial=null;surfaceBoard=null;surfaceLoops=[];logicalCache=null;fingerprint='';name='';selected=null;net=null;part=null;measures=[];requests=[];enabled.clear();drag=null;touches.clear();pinch=null;
- $('filename').textContent='Nenhuma placa aberta';$('empty').hidden=false;$('loading').hidden=true;$('search').value='';$('results').replaceChildren();$('results').hidden=true;$('layers').replaceChildren();$('stats').textContent='Abra um arquivo de boardview.';$('selection').textContent='Clique em um pad, via ou trilha.';$('netpoints').replaceChildren();$('logical-note').hidden=true;$('history').replaceChildren();$('requests').replaceChildren();$('symptom').value='';$('value').value='';$('notes').value='';$('save').disabled=true;closeBoardButton.hidden=true;renderKnowledge();hideHover();updateZoomLabel();schedule();
+ $('filename').textContent='Nenhuma placa aberta';$('empty').hidden=false;$('loading').hidden=true;$('search').value='';$('results').replaceChildren();$('results').hidden=true;$('layers').replaceChildren();$('stats').textContent='Abra um arquivo de boardview.';$('selection').textContent='Clique em um pad, via ou trilha.';$('netpoints').replaceChildren();$('logical-note').hidden=true;$('history').replaceChildren();$('requests').replaceChildren();$('symptom').value='';$('value').value='';$('notes').value='';referenceSource.value='';recordKind.value='observed';referenceLabel.hidden=true;for(const id of ['injection-voltage','injection-limit','injection-polarity'])$(id).value='';$('save').disabled=true;closeBoardButton.hidden=true;renderKnowledge();hideHover();updateZoomLabel();schedule();
  window.dispatchEvent(new Event('upstation-board-ready'));queueTabCache();status('Placa fechada');
 }
 const closeBoardButton=btn('×',closeActiveTab);
@@ -758,7 +762,7 @@ function validateKnowledge(d){
 }
 function editKnowledge(existing){
  if(!board||!fingerprint)return;
- const hash=fingerprint,dialog=el('dialog'),form=el('form');form.method='dialog';
+ const hash=fingerprint,dialog=el('dialog'),form=el('form');form.method='dialog';form.onsubmit=e=>e.preventDefault();
  const field=(label,value='')=>{const wrap=el('label',label),input=el('input');input.value=value;wrap.append(input);form.append(wrap);return input;};
  const title=field('Título',existing?.title||'');const caseDate=field('Data do reparo (opcional)',existing?.caseDate||'');caseDate.type='date';const caseSymptom=field('Sintoma do caso (opcional)',existing?.caseSymptom||'');const outcome=field('Resultado do reparo (opcional)',existing?.outcome||'');
  const kind=el('select');for(const [value,label] of [['start-sequence','Sequência de start'],['reference-measurements','Medições de referência'],['repair-history','Histórico de reparos'],['ic-diagnostic','Diagnóstico de CI']]){const o=el('option',label);o.value=value;kind.append(o);}kind.value=existing?.kind||'start-sequence';form.append(kind);

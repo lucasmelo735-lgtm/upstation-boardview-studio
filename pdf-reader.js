@@ -139,7 +139,7 @@ async function restorePdfs(){
  restoringPdfs=true;
  for(const pair of saved.boardChoices||[])if(Array.isArray(pair)&&pair.length===2)boardPdfChoices.set(...pair);
  for(const tab of saved.tabs){
-  try{await openPdf(tab.file,tab.page,true,tab.scale);if(active&&!localStorage.getItem('upstation-pdf-links:'+active.hash))active.associations=(Array.isArray(tab.associations)?tab.associations:typeof tab.association==='string'?[tab.association]:[]).filter(h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h));}catch(error){status(error.message);}
+  try{await openPdf(tab.file,tab.page,true,tab.scale);if(active&&active.name===tab.file.name&&!localStorage.getItem('upstation-pdf-links:'+active.hash))active.associations=(Array.isArray(tab.associations)?tab.associations:typeof tab.association==='string'?[tab.association]:[]).filter(h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h));}catch(error){status(error.message);}
  }
  restoringPdfs=false;
  const hash=activeBoardHash();active=tabs.find(t=>t.hash===boardPdfChoices.get(hash)&&linked(t,hash))||tabs.find(t=>hash&&linked(t,hash))||tabs.find(tab=>tab.hash===saved.active)||active;tabbar();await render();
