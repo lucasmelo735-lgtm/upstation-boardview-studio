@@ -627,18 +627,18 @@ function renderRepairCases(h){
  const cases=repairCases(),hash=fingerprint,active=currentRepairCase(),panel=el('details');panel.open=!!active;
  panel.append(el('summary','Casos de reparo ('+cases.length+')'));
  const picker=el('select');picker.setAttribute('aria-label','Caso de reparo ativo');picker.add(new Option('Sem caso individual',''));
- for(const c of cases)picker.add(new Option(c.title+(c.closed?' · encerrado':''),c.id));
+ for(const c of cases)picker.add(new Option((c.serviceOrder?'OS '+c.serviceOrder+' · ':'')+c.title+(c.closed?' · encerrado':''),c.id));
  picker.value=active?.id||'';picker.onchange=()=>{activeRepairCases.set(hash,picker.value);history();};
- panel.append(picker,btn('Novo caso',async()=>{const title=await askText('Identificação ou sintoma do equipamento','');if(!title?.trim()||hash!==fingerprint)return;const c={id:crypto.randomUUID(),title:title.trim(),created:new Date().toISOString(),closed:false,outcome:''};activeRepairCases.set(hash,c.id);repairPhase='before';saveRepairCases([...repairCases(),c]);}));
+ panel.append(picker,btn('Novo caso',async()=>{const title=await askText('Identificação ou sintoma do equipamento','');if(!title?.trim()||hash!==fingerprint)return;const serviceOrder=await askText('Número da ordem de serviço (opcional)','');if(hash!==fingerprint)return;const c={id:crypto.randomUUID(),title:title.trim(),serviceOrder:(serviceOrder||'').trim(),created:new Date().toISOString(),closed:false,outcome:''};activeRepairCases.set(hash,c.id);repairPhase='before';saveRepairCases([...repairCases(),c]);}));
  if(active){
  const fields=el('details');fields.append(el('summary','Dados do equipamento e laudo'));
- for(const [key,label] of [['model','Modelo'],['symptom','Sintoma'],['errorCode','Código de erro'],['cause','Causa identificada'],['correction','Correção realizada'],['result','Resultado dos testes']]){
-  const row=el('label',label),input=el(key==='model'||key==='errorCode'?'input':'textarea');input.value=active[key]||'';row.append(input);fields.append(row);
+ for(const [key,label] of [['serviceOrder','Número da OS (opcional)'],['model','Modelo'],['symptom','Sintoma'],['errorCode','Código de erro'],['cause','Causa identificada'],['correction','Correção realizada'],['result','Resultado dos testes']]){
+  const row=el('label',label),input=el(key==='serviceOrder'||key==='model'||key==='errorCode'?'input':'textarea');input.value=active[key]||'';row.append(input);fields.append(row);
   input.onchange=()=>{if(hash!==fingerprint)return;const next=repairCases().map(c=>c.id===active.id?{...c,[key]:input.value.trim()}:c);try{localStorage.setItem('upstation-repair-cases:'+hash,JSON.stringify(next));persist();}catch(e){status(e.message);}};
  }
  const report=()=>{
   const c=repairCases().find(x=>x.id===active.id);if(!c||hash!==fingerprint)return '';
-  const lines=['UPStation Games — Relatório técnico',c.title,...[['Modelo',c.model],['Sintoma',c.symptom],['Código de erro',c.errorCode],['Causa identificada',c.cause],['Correção realizada',c.correction],['Resultado dos testes',c.result],['Observações',c.outcome]].filter(x=>x[1]).map(x=>x.join(': '))];
+  const lines=['UPStation Games — Relatório técnico',c.title,...[['Ordem de serviço',c.serviceOrder],['Modelo',c.model],['Sintoma',c.symptom],['Código de erro',c.errorCode],['Causa identificada',c.cause],['Correção realizada',c.correction],['Resultado dos testes',c.result],['Observações',c.outcome]].filter(x=>x[1]).map(x=>x.join(': '))];
   const observations=measures.filter(m=>m.caseId===c.id&&m.kind!=='reference');
   if(observations.length)lines.push('', 'Medições registradas:',...observations.map(m=>[m.repairPhase==='after'?'Depois':'Antes',m.ref+' '+m.pin,m.net,m.type,m.value+' '+m.unit,m.condition,m.injection?.voltageV!=null?'Injeção: '+m.injection.voltageV+' V':'',m.notes].filter(Boolean).join(' · ')));
   return lines.join('\n');
