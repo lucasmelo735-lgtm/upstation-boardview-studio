@@ -39,6 +39,11 @@ export async function copyPlannedFile(item, root) {
 
  // Batch import uses confirmed identity and a canonical naming convention.
 export function planBatchImport(entries, identity, root) {
+  if(identity?.status==='unconfirmed'){
+    const folder=join(resolve(root),'Não identificados'),seen=new Set(),duplicates=[],proposed=[];
+    for(const e of entries){if(!/^[a-f0-9]{64}$/.test(e.sha256)||!isAbsolute(e.path)||!['schematic','boardview'].includes(e.kind))throw Error('Origem inválida');if(seen.has(e.sha256)){duplicates.push(e.path);continue;}seen.add(e.sha256);proposed.push({source:e.path,destination:join(folder,e.sha256,segment(e.name)),sha256:e.sha256,kind:e.kind,action:'copy-only',requiresApproval:true});}
+    return {folder,proposed,duplicates,identity:{status:'unconfirmed'}};
+  }
   if(identity?.status!=='confirmed'||!Array.isArray(identity.evidence)||!identity.evidence.length)throw Error('Confirme a identificação e evidência');
   if(!['Notebooks','Consoles','Outros'].includes(identity.category))throw Error('Categoria inválida');
   const folder=join(resolve(root),...['category','manufacturer','model','boardCode','revision'].map(k=>segment(identity[k])));
