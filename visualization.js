@@ -1,8 +1,8 @@
 // Presentation only: never infer a copper route or electrical relationship.
 export const boardColors=Object.freeze({
- selected:'#ffcf57',net:'#42e7d4',component:'#79bdf6',
- normal:'#b2c1c8',neutral:'#52636d',via:'#8ba4ae',neutralVia:'#394d56',
- measured:'#43dbab',pending:'#ed9e59',logical:'#42e7d4',background:'#091218',
+ selected:'#ffe078',net:'#b8ed8b',component:'#e8b36b',
+ normal:'#bcbeb5',neutral:'#73776e',via:'#92978b',neutralVia:'#555b52',
+ measured:'#43dbab',pending:'#ed9e59',logical:'#b8ed8b',background:'#424242',
 });
 export function pointRole(point,{selected,net,part}){
  if(selected&&point.id!=null&&selected.id===point.id)return 'selected';
