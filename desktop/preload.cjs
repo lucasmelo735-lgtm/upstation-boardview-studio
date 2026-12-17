@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('upstationLibrary', {
+  listRecordBackups: (hash,type) => ipcRenderer.invoke('library:listRecordBackups',hash,type),
   readRecord: (hash, type) => ipcRenderer.invoke('library:readRecord', hash, type),
   writeRecord: (hash, type, value) => ipcRenderer.invoke('library:writeRecord', hash, type, value),
   inspectOpenedDocument: file => {
