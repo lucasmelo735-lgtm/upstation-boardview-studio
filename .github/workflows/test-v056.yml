@@ -17,6 +17,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Audit dependencies (diagnostic)
+        run: npm audit --json
+        continue-on-error: true
+      - name: Audit runtime dependencies (diagnostic)
+        run: npm audit --omit=dev --json
+        continue-on-error: true
       - run: npm run prepare:pdf
       - run: node --check app.js
       - run: node --check pdf-reader.js
