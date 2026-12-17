@@ -41,8 +41,11 @@ parentPort.on('message', async ({ id, method, args }) => {
     let result;
     if(method==='libraryConfiguration')result={activePath,legacy:sources.map(s=>s.path)};
     else if(method==='setActiveLibrary'){
-      const path=args[0];if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');await api.addSources([resolved],'personal');activePath=resolved;}else activePath=null;
+      const path=args[0];if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');if(!sources.some(s=>s.path===resolved))await api.addSources([resolved],'personal');activePath=resolved;}else activePath=null;
       await writeFile(activeConfig+'.tmp',JSON.stringify({path:activePath}),{mode:0o600});await rename(activeConfig+'.tmp',activeConfig);result={activePath};
+    }else if(method==='inspectOpenedDocument'){
+      if(!activePath)result=null;
+      else{const inspection=await api.inspectBatch([args[0]]);const entry=inspection.entries[0];const matches=api.search('').filter(e=>e.sha256===entry.sha256);result={...inspection,alreadyCataloged:matches.length>0,activePath};}
     }else if(method==='search'&&!activePath)result=[];
     else result=await api[method](...args);
     parentPort.postMessage({ id, result }, result?.bytes ? [result.bytes.buffer] : []);
