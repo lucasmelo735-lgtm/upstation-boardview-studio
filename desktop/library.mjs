@@ -2,7 +2,7 @@ import {quarantineDuplicate,restoreDuplicate,listQuarantine} from '../library/qu
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
-import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { readFile, realpath, stat, writeFile, mkdir, rename } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { scanLibrary } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
@@ -177,6 +177,23 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   return {
     listSources, addSources, readDocument,
     async readEquipment(id){return readEquipment(await catalogEntry(id));},
+    async mirrorRecord(hash,type,value){
+      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history'].includes(type))throw Error('Registro inválido');
+      if(typeof value!=='string'||value.length>16*1024*1024||JSON.parse(value).board?.sha256!==hash)throw Error('Conteúdo inválido');
+      const roots=listSources(),folders=new Set();
+      for(const row of byHash.all(hash)){
+        const entry=JSON.parse(row.data);
+        if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash)folders.add(dirname(current.path));}catch{}
+      }
+      if(folders.size!==1)return false;
+      const folder=[...folders][0],target=join(folder,'Registros_UPStation',hash);
+      await mkdir(target,{recursive:true});
+      if(relative(target,await realpath(target))!=='')throw Error('Destino redirecionado');
+      const path=join(target,type+'.json'),tmp=path+'.'+randomUUID()+'.tmp';
+      await writeFile(tmp,value,{flag:'wx',mode:0o600});await rename(tmp,path);
+      return true;
+    },
     async readEquipmentByHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
       const roots=listSources(),matches=[];
