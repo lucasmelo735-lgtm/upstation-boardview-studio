@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   auditStatus:()=>ipcRenderer.invoke('library:auditStatus'),
   pauseAudit:paused=>ipcRenderer.invoke('library:pauseAudit',paused),
   auditCollection: () => ipcRenderer.invoke('library:auditCollection'),
+  configuration:()=>ipcRenderer.invoke('library:configuration'),
+  disableLibrary:()=>ipcRenderer.invoke('library:disable'),
   listSources: () => ipcRenderer.invoke('library:list'),
   addSource: type => ipcRenderer.invoke('library:folders', type),
   scan: force => ipcRenderer.invoke('library:scan',force===true),
