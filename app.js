@@ -12,7 +12,7 @@ let board=null,name='',fingerprint='',selected=null,net=null,part=null,side='all
 const status=t=>$('status').textContent=t, color=l=>palette[(l-1)%16], netName=id=>id?board.nets.get(id)||'NET #'+id:'Sem NET';
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function btn(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
-let saveTimer; function schedule(){if(typeof queueNavigation==='function')queueNavigation();clearTimeout(saveTimer);saveTimer=setTimeout(persist,350);if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
+let saveTimer; function schedule(){if(typeof queueNavigation==='function')queueNavigation();clearTimeout(saveTimer);saveScheduled=!!fingerprint;updateSaveIndicator();saveTimer=setTimeout(persist,350);if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
 function resize(){let r=vp.getBoundingClientRect();if(r.width<2||r.height<2)return;const oldFit=fitZoom;dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=Math.max(1,Math.round(W*dpr));canvas.height=Math.max(1,Math.round(H*dpr));if(board){updateFitScale();if(Math.abs(zoom/oldFit-1)<.0001)zoom=fitZoom;}schedule();}
 new ResizeObserver(resize).observe(vp);
 function face(p){if(board?.aligned)return p.side||'indefinido';if(!board?.split)return 'indefinido';const s=board.split;return (p[s.axis]<s.cut)===s.topLow?'TOP':'BOTTOM';}
@@ -587,8 +587,9 @@ for(const [key,palette] of Object.entries({surface:['#292e28','#181818','#eeeeee
 
 applyColors();
 const saveIndicator=el('small','Sem alterações','muted');saveIndicator.setAttribute('role','status');shortcutsButton.after(saveIndicator);
-let pendingWrites=0,saveFailed=false;
-function updateSaveIndicator(){saveIndicator.textContent=saveFailed?'Falha ao salvar':pendingWrites?'Salvando…':'Salvo localmente';}
+let pendingWrites=0,saveFailed=false,saveScheduled=false;
+const failedRecords=new Set();
+function updateSaveIndicator(){saveIndicator.textContent=(saveFailed||failedRecords.size)?'Falha ao salvar':(pendingWrites||saveScheduled)?'Salvando…':'Salvo localmente';}
 const recorded = new Map();
 function backupRecord(type, fields){
  const api=window.upstationLibrary;
@@ -597,8 +598,8 @@ function backupRecord(type, fields){
  if(recorded.get(key)===value)return;
  recorded.set(key,value);
  pendingWrites++;updateSaveIndicator();
- api.writeRecord(hash,type,value).catch(error=>{
-  saveFailed=true;
+ api.writeRecord(hash,type,value).then(()=>{if(recorded.get(key)===value)failedRecords.delete(key);}).catch(error=>{
+  failedRecords.add(key);
   if(recorded.get(key)===value)recorded.delete(key);
   status('Falha ao salvar registro técnico: '+error.message);
  }).finally(()=>{pendingWrites--;updateSaveIndicator();});
@@ -626,10 +627,10 @@ async function recoverRecords(hash){
 const optionalRecords={'repair-cases':'upstation-repair-cases:',favorites:'upstation-favorites:','repair-session':'upstation-repair-session:',notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:',highlights:'upstation-highlights:'};
 function persist(){
  if(!fingerprint)return;
- saveFailed=false;
+ saveScheduled=false;saveFailed=false;
  try{localStorage.setItem('upstation-highlights:'+fingerprint,JSON.stringify([...activeHighlights()]));}catch{}
  for(const [type,prefix] of Object.entries(optionalRecords)){
-  try{const raw=localStorage.getItem(prefix+fingerprint);if(raw!==null)backupRecord(type,{data:JSON.parse(raw)});}catch(error){console.warn('Registro opcional:',error.message);}
+  try{const raw=localStorage.getItem(prefix+fingerprint);if(raw!==null)backupRecord(type,{data:JSON.parse(raw)});}catch(error){saveFailed=true;console.warn('Registro opcional:',error.message);}
  }
  const symptom=$('symptom').value;
  try{localStorage.setItem('upstation-bv:'+fingerprint,JSON.stringify({name,measures,requests,symptom,view:{zoom,cx,cy,angle,mirror,side,enabled:[...enabled],pointId:selected?.id,net,part}}));}
