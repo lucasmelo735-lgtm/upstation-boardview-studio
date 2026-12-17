@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, session, screen } from 'electron';
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 import { openRecords } from './records.mjs';
@@ -16,8 +16,8 @@ let library;
 let nextCall = 0;
 const pending = new Map();
 const bundled = new Set(['index.html', 'app.js', 'navigation.js', 'visualization.js', 'footprints.js', 'formats.js', 'parser.js', 'des.js', 'worker.js', 'ui-dialog.js',
-  'pdf-reader.js', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
-const mime = { '.png': 'image/png', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
+  'pdf-reader.js', 'pdf-window.html', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
+const mime = { '.png': 'image/png', '.svg':'image/svg+xml', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
 const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function libraryCall(method, ...args) {
@@ -46,7 +46,26 @@ function createWindow() {
       contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
     },
   });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({url,features}) => {
+    try {
+      const target=new URL(url);
+      if(target.protocol!=='upstation:'||target.host!=='studio'||target.pathname!=='/pdf-window.html'||target.hash||
+         [...target.searchParams.keys()].length!==1||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(target.searchParams.get('id')||''))return {action:'deny'};
+      const options=new Map((features||'').split(',').map(part=>part.split('=')));
+      const number=(key,fallback)=>{const n=Number(options.get(key));return Number.isFinite(n)?Math.round(n):fallback;};
+      const x=number('left',number('x',null)),y=number('top',number('y',null));
+      const display=x!==null&&y!==null?screen.getDisplayNearestPoint({x,y}):screen.getDisplayMatching(window.getBounds()),area=display.workArea;
+      const width=Math.max(440,Math.min(area.width,number('width',1100))),height=Math.max(420,Math.min(area.height,number('height',840)));
+      const position=x!==null&&y!==null?{x:Math.max(area.x,Math.min(area.x+area.width-width,x)),y:Math.max(area.y,Math.min(area.y+area.height-height,y))}:{};
+      return {action:'allow',outlivesOpener:true,overrideBrowserWindowOptions:{width,height,...position,minWidth:440,minHeight:420,autoHideMenuBar:true,icon:join(import.meta.dirname,'..','assets','icon.png'),webPreferences:{preload:undefined,contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}}};
+    } catch {return {action:'deny'};}
+  });
+  window.webContents.on('did-create-window',child=>{
+    child.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    child.webContents.on('will-navigate',event=>event.preventDefault());
+    child.webContents.on('will-attach-webview',event=>event.preventDefault());
+    child.on('close',()=>child.webContents.session.flushStorageData());
+  });
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   window.on('close', () => { window.webContents.session.flushStorageData(); });
@@ -259,6 +278,6 @@ else app.whenReady().then(() => {
   });
   createWindow();
 });
-app.on('second-instance', () => { if (window?.isMinimized()) window.restore(); window?.focus(); });
+app.on('second-instance', () => { if(!window){createWindow();return;} if (window.isMinimized()) window.restore(); window.focus(); });
 app.on('window-all-closed', () => app.quit());
 

@@ -43,6 +43,8 @@ test('SQLite indexes local documents and retains unavailable sources, verified c
     assert.equal(await readFile(join(source, 'possible-copy.bin'),'utf8'),'synthetic');
     const rows = api.search('VCC');
     assert.deepEqual(rows.map(row => row.matchKind).sort(), ['net', 'pdf-text']);
+    assert.deepEqual(api.search('VC').filter(row=>row.matchKind).map(row=>row.matchKind).sort(), ['net','pdf-text']);
+    assert.equal(api.search('VCC OR GND').filter(row=>row.matchKind).length,0);
     const pcb = rows.find(row => row.matchKind === 'net');
     assert.equal(pcb.boardCode, 'EDM-044');
     assert.equal(pcb.revision, '1');

@@ -3,7 +3,7 @@ import { _electron as electron } from 'playwright';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { syntheticBoard, syntheticPdf } from '../fixtures.mjs';
+import { syntheticBoard, syntheticPdf, multipagePdf } from '../fixtures.mjs';
 
 const hash = createHash('sha256').update(syntheticBoard).digest('hex');
 const file = (name, buffer, mimeType = 'application/octet-stream') => ({ name, buffer, mimeType });
@@ -33,11 +33,12 @@ async function bench(page) {
   const link=page.getByRole('button',{name:'Vincular PDF à placa',exact:true});
   if(await link.isVisible())await link.click();
   await expect(page.locator('#pdf-association')).toHaveText('PDF vinculado à placa atual');
-  await expect.poll(() => page.locator('#pdf-canvas').evaluate(canvas => canvas.width)).toBeGreaterThan(100);
+  await expect.poll(() => page.locator('#pdf-pages .page canvas').first().evaluate(canvas => canvas.width)).toBeGreaterThan(100);
+  await expect(page.locator('#pdf-pages .textLayer span').first()).toContainText('R1 VCC GND');
   await page.locator('#pdf-query').fill('VCC');
   await page.locator('#pdf-find').click();
   await expect(page.locator('#pdf-results')).toContainText('R1 VCC GND');
-  await expect(page.getByRole('button',{name:'Localizar texto correspondente: R1',exact:true})).toBeVisible();
+  // Selection no longer has invisible buttons covering the text layer.
   await page.getByRole('button', { name: 'Buscar no boardview', exact: true }).click();
   await expect(page.locator('#results')).toContainText('VCC');
   await page.getByRole('button', { name: 'Marcadores / notas' }).click();
@@ -123,6 +124,15 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#filename')).toHaveText('EDM-044-synthetic.bdv');
     await expect(page.getByText('Start sintético',{exact:true})).toBeVisible();
     await bench(page);
+    const detachedPromise=app.waitForEvent('window');
+    await page.getByRole('button',{name:'Nova janela',exact:true}).click();
+    const detached=await detachedPromise;
+    await expect(detached.locator('#pdf-status')).toHaveText('synthetic.pdf');
+    expect(await detached.evaluate(()=>typeof window.require)).toBe('undefined');
+    await expect(detached.locator('#pdf-pages .textLayer span').first()).toContainText('R1 VCC GND');
+    await detached.getByRole('button',{name:'Reunir ao Studio',exact:true}).click();
+    await expect.poll(()=>detached.isClosed()).toBe(true);
+
     await app.close();
     app = await launch();
     await recovered(await app.firstWindow());
@@ -370,4 +380,31 @@ test('technical backup restores missing local records and attachments without re
  expect(result.pdf[0].text).toBe('nota PDF sintética');
  expect(result.file).toBe('synthetic record');
  expect(result.biosRejected).toBe(true);
+});
+
+test('PDF drag and drop, continuous pages, text selection, zoom and detached window',async({page,context})=>{
+ await page.goto('/');
+ const bytes=[...multipagePdf()];
+ const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'multipage.pdf',{type:'application/pdf'}));return dt;},bytes);
+ await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
+ await expect(page.locator('#pdf-status')).toHaveText('multipage.pdf');
+ await expect(page.locator('#pdf-count')).toContainText('3');
+ await expect(page.locator('#pdf-pages .page')).toHaveCount(3);
+ const text=page.locator('#pdf-pages .page[data-page-number="1"] .textLayer span').first();
+ await expect(text).toContainText('R1 VCC GND PAGE 1');
+ expect(await text.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range);return getSelection().toString();})).toContain('VCC');
+ const previous=await page.locator('#pdf-zoom').innerText();
+ const scroll=page.locator('#pdf-scroll');await scroll.dispatchEvent('wheel',{ctrlKey:true,deltaY:-120,clientX:300,clientY:250});
+ await expect(page.locator('#pdf-zoom')).not.toHaveText(previous);
+ await scroll.evaluate(el=>el.scrollTop=el.querySelector('.page[data-page-number="2"]').offsetTop);
+ await expect(page.locator('#pdf-page')).toHaveValue('2');
+ const popupPromise=context.waitForEvent('page');
+ await page.getByRole('button',{name:'Nova janela',exact:true}).click();
+ const popup=await popupPromise;await expect(popup.locator('#pdf-status')).toHaveText('multipage.pdf');
+ await expect(popup.locator('#pdf-count')).toContainText('3');
+ await popup.locator('#pdf-page').fill('3');await popup.locator('#pdf-page').press('Enter');
+ await expect(popup.locator('#pdf-page')).toHaveValue('3');
+ await expect(page.locator('#pdf-page')).toHaveValue('2');
+ await popup.getByRole('button',{name:'Reunir ao Studio',exact:true}).click();
+ await expect(page.locator('#pdf-page')).toHaveValue('3');
 });

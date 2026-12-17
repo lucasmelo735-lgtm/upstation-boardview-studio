@@ -37,3 +37,13 @@ export const syntheticPackageBoard=Buffer.from(
     ...[.62,.54,.46,.38].map(y=>[.3,y]),
   ].map(([x,y],i)=>`${i+1} P${i+1} ${x} ${y} 1 NET${i+1} ${i+1}\r\n`).join(''),
 );
+
+// Separate generated fixture for page navigation; existing one-page hash remains unchanged.
+export function multipagePdf(count=3){
+ const kids=Array.from({length:count},(_,i)=>(4+i*2)+' 0 R').join(' ');
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+kids+'] /Count '+count+' >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+ for(let i=0;i<count;i++){const stream='BT /F1 20 Tf 40 680 Td (R1 VCC GND PAGE '+(i+1)+') Tj ET';objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 750] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');}
+ let pdf='%PDF-1.4\n';const offsets=objects.map((body,i)=>{const offset=pdf.length;pdf+=(i+1)+' 0 obj\n'+body+'\nendobj\n';return offset;});
+ const xref=pdf.length;pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';for(const offset of offsets)pdf+=String(offset).padStart(10,'0')+' 00000 n \n';
+ return Buffer.from(pdf+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+}

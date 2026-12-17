@@ -11,7 +11,7 @@ concurrency:
 jobs:
   validate:
     # Only an explicitly authorized build commit or a manual dispatch runs.
-    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v055]'))
+    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v056]'))
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -34,21 +34,21 @@ jobs:
         shell: bash
         run: |
           mkdir -p web-preview
-          cp index.html *.js *.css web-preview/
+          cp *.html *.js *.css web-preview/
           cp -r vendor assets web-preview/
           cp THIRD_PARTY.md LICENSE-* web-preview/
           printf '%s\n' "$GITHUB_SHA" > web-preview/build.txt
           cd web-preview
-          7z a ../UPStation-Web-v0.5.5.zip .
+          7z a ../UPStation-Web-v0.5.6.zip .
       - name: Record checksums
         shell: bash
-        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.5.zip > SHA256SUMS.txt
+        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.6.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: UPStation-BoardView-Studio-v0.5.5-validated
+          name: UPStation-BoardView-Studio-v0.5.6-validated
           path: |
             dist/*-Portatil.exe
-            UPStation-Web-v0.5.5.zip
+            UPStation-Web-v0.5.6.zip
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

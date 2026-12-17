@@ -119,3 +119,16 @@ Contornos por componente fornecidos pelo arquivo são preservados; limites decla
 - O fluxo de validação da v0.5 só é disparado manualmente. As novas alterações aguardam autorização para testes de runtime, empacotamento e publicação; não são uma versão estável validada.
 
 A compilação da v0.5.5 pode ser autorizada por execução manual ou commit de desenvolvimento com o marcador `[build-v055]`. O fluxo gera artefatos de validação e SHA-256, sem publicar release ou modificar GitHub Pages. A publicação é uma etapa separada.
+
+### v0.5.6 — leitor PDF contínuo e melhorias de bancada (em desenvolvimento)
+
+- PDF.js offline agora usa o visualizador completo, com camada de texto selecionável, rolagem contínua, zoom ancorado no cursor (Ctrl+scroll), mão, pinça, ajuste à largura/página, rotação, tela cheia, miniaturas, sumário e navegação por links internos. Os controles de busca incluem próxima/anterior, palavra inteira e distinção de maiúsculas. Os resultados de página são limitados a 200; os realces de busca do PDF.js funcionam no documento.
+- Soltar PDF na área de trabalho abre o documento. A área de importação da biblioteca mantém seu fluxo de catalogação explícito. O limite de abertura de PDF passou a 256 MiB, mas a leitura do arquivo ainda é integral para hash; indexação de conteúdo permanece limitada a 100 MiB. Não é OCR.
+- Nova janela abre uma segunda visualização do mesmo documento com página, zoom e rotação independentes. O estado é local; o vínculo exige SHA-256 confirmado. Reunir ao Studio retorna à janela principal com o estado de leitura. As notas são compartilhadas pelo hash. No desktop, apenas a rota exata de janela PDF é permitida; links externos e acesso a rede continuam bloqueados.
+- Marcações coloridas em texto e notas são armazenadas como sobreposições locais, sem alterar o original. Captura da página/região é exportada como PNG ou copiada quando a área de transferência permite.
+- BoardView: quatro estilos de cor originais ajustáveis e destaque das NETs efetivamente registradas nos pads de um componente; nenhuma conectividade inferida.
+- SQLite: índice derivado FTS5 de trigramas com migração e fallback de busca literal, preservando referências parciais e restringindo a busca à biblioteca ativa. A primeira migração do índice pode demorar conforme o acervo.
+
+**Validação:** preparação dos arquivos PDF.js e testes de lógica/fixture; novos testes de interface web e desktop definidos para verificar arrastar/soltar, seleção, zoom, páginas contínuas, janelas e retorno ao Studio. Não iniciar aplicativo nem compilar antes da autorização. O marcador da próxima compilação é `[build-v056]`. O EXE v0.5.5 é preservado.
+
+**Próximas etapas:** isolamento visual de circuito, régua com unidades comprovadas, favoritos/filtros; casos individuais de reparo com medições antes/depois e referências segregadas; fila de revisão de acervo, checkpoints de varredura/indexação, prévias e gestão de memória de vários documentos grandes; lupa, exportação nativa de páginas PDF e restauração da lista de janelas após reinício. BIOS permanece fora do escopo.

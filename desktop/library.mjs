@@ -15,6 +15,7 @@ import { parseBoard } from '../formats.js';
 
 const documentKinds = new Set(['schematic', 'boardview']);
 export const maxDocumentBytes = 100 * 1024 * 1024;
+const maxPdfReadBytes = 256 * 1024 * 1024;
 const contains = (root, file) => {
   const rel = relative(root, file);
   return rel !== '' && !isAbsolute(rel) && !/^\.\.(?:[\\/]|$)/.test(rel);
@@ -97,7 +98,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       let records;
       if (!indexed && documentKinds.has(file.kind)) {
         try {
-          if (file.size > maxDocumentBytes) throw Error('Arquivo acima de 100 MB');
+          if (file.size > maxDocumentBytes) throw Error('Indexação de conteúdo limitada a 100 MB; abertura do PDF até 256 MB');
           records = await indexDocument(file, { parseBoard, loadPdf });
           indexed = 1;
         } catch (error) {
@@ -145,7 +146,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         const prior=lookup.get(path),id=prior?.id??randomUUID();
         const entry=await enrichIdentity(classify({path,source:source.id,name:path.split(/[\\/]/).pop(),kind:item.kind,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,dev:info.dev,ino:info.ino,sha256:item.sha256,change:prior?'unchanged':'added'}));
         let indexed=0,records=[];
-        try{records=await indexDocument(entry,{parseBoard,loadPdf});indexed=1;}catch(e){entry.indexError=e.message;warnings.push(entry.name+': '+e.message);}
+        try{if(info.size>maxDocumentBytes)throw Error('Indexação de conteúdo limitada a 100 MB; abertura do PDF até 256 MB');records=await indexDocument(entry,{parseBoard,loadPdf});indexed=1;}catch(e){entry.indexError=e.message;warnings.push(entry.name+': '+e.message);}
         db.exec('BEGIN IMMEDIATE');
         try{upsert.run(id,path,JSON.stringify(entry),indexed);clearContent.run(id);for(const rec of records)insertContent.run(id,rec.kind,rec.page??null,rec.text);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       }catch(e){warnings.push(item.destination+': '+e.message);}
@@ -160,17 +161,42 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
 
   db.exec("CREATE INDEX IF NOT EXISTS documents_sha256 ON documents(json_extract(data, '$.sha256'))");
   const byHash=db.prepare("SELECT id, data FROM documents WHERE json_extract(data, '$.sha256') = ? AND json_extract(data, '$.change') <> 'unavailable'");
-  const searchRows = db.prepare(`
-    SELECT id, data, NULL AS page, NULL AS match, NULL AS kind
-    FROM documents
-    WHERE instr(lower(json_extract(data, '$.name') || ' ' || path || ' ' ||
-      coalesce(json_extract(data, '$.model'), '') || ' ' || coalesce(json_extract(data, '$.boardCode'), '') || ' ' ||
-      coalesce(json_extract(data, '$.revision'), '') || ' ' || json_extract(data, '$.kind')), ?) > 0
-    UNION ALL
-    SELECT d.id, d.data, c.page, substr(c.text, max(1, instr(lower(c.text), ?) - 36), 130), c.kind
-    FROM content c JOIN documents d ON c.document = d.id
-    WHERE json_extract(d.data, '$.change') <> 'unavailable' AND instr(lower(c.text), ?) > 0
-  `);
+  // FTS5 trigram gives literal substring searches for references such as +3VALW
+  // and PDF text. It is a derived index only, and can be rebuilt from content.
+  let fastSearch;
+  const activeFilter="json_extract(d.data, '$.source') IN (SELECT value FROM json_each(?)) AND json_extract(d.data, '$.kind') IN ('schematic','boardview')";
+  const metadataSearch=db.prepare(`
+    SELECT d.id,d.data,NULL AS page,NULL AS match,NULL AS kind FROM documents d
+    WHERE ${activeFilter} AND instr(lower(json_extract(d.data,'$.name') || ' ' || d.path || ' ' ||
+      coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' ||
+      coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' ||
+      json_extract(d.data,'$.kind')),?)>0 LIMIT ?`);
+  const listActive=db.prepare(`SELECT d.id,d.data,NULL AS page,NULL AS match,NULL AS kind FROM documents d WHERE ${activeFilter} LIMIT 200`);
+  const contentFields="d.id,d.data,c.page,substr(c.text,max(1,instr(lower(c.text),?)-36),130) AS match,c.kind";
+  const slowSearch=db.prepare(`SELECT ${contentFields} FROM content c JOIN documents d ON c.document=d.id
+    WHERE ${activeFilter} AND json_extract(d.data,'$.change') <> 'unavailable' AND instr(lower(c.text),?)>0 LIMIT ?`);
+  try{
+    const exists=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_fts'").get();
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS content_fts USING fts5(text,content='content',content_rowid='rowid',tokenize='trigram');
+        CREATE TRIGGER IF NOT EXISTS content_fts_ai AFTER INSERT ON content BEGIN
+          INSERT INTO content_fts(rowid,text) VALUES(new.rowid,new.text);
+        END;
+        CREATE TRIGGER IF NOT EXISTS content_fts_ad AFTER DELETE ON content BEGIN
+          INSERT INTO content_fts(content_fts,rowid,text) VALUES('delete',old.rowid,old.text);
+        END;
+        CREATE TRIGGER IF NOT EXISTS content_fts_au AFTER UPDATE ON content BEGIN
+          INSERT INTO content_fts(content_fts,rowid,text) VALUES('delete',old.rowid,old.text);
+          INSERT INTO content_fts(rowid,text) VALUES(new.rowid,new.text);
+        END;`);
+      if(!exists)db.exec("INSERT INTO content_fts(content_fts) VALUES('rebuild')");
+      db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
+    fastSearch=db.prepare(`SELECT ${contentFields} FROM content_fts JOIN content c ON c.rowid=content_fts.rowid JOIN documents d ON d.id=c.document
+      WHERE ${activeFilter} AND json_extract(d.data,'$.change') <> 'unavailable' AND content_fts MATCH ? AND instr(lower(c.text),?)>0 LIMIT ?`);
+  }catch(error){console.warn('FTS5 indisponível; busca literal preservada:',error.message);}
   async function catalogEntry(id) {
     const row = get.get(id);
     if (!row) throw Error('Documento fora do catálogo');
@@ -186,9 +212,10 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     if (!documentKinds.has(entry.kind)) throw Error('Formato não abre no visualizador');
     const canonical = entry.path;
     const info = await stat(canonical);
-    if (!info.isFile() || info.size > maxDocumentBytes) throw Error('Documento inválido ou acima de 100 MB');
+    const limit=entry.kind==='schematic'?maxPdfReadBytes:maxDocumentBytes;
+    if (!info.isFile() || info.size > limit) throw Error('Documento inválido ou acima de '+(limit/1024/1024)+' MB');
     const bytes = await readFile(canonical);
-    if (bytes.length > maxDocumentBytes || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Arquivo alterado. Atualize o catálogo.');
+    if (bytes.length > limit || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Arquivo alterado. Atualize o catálogo.');
     return { bytes: Uint8Array.from(bytes), name: entry.name, kind: entry.kind, page };
   }
   const monitor=setInterval(()=>{
@@ -367,11 +394,18 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     },
     search(query) {
       const q = query.trim().slice(0, 240).toLowerCase();
-      const rows = q ? searchRows.all(q, q, q) : all.all();
-      const activeIds=new Set(listSources().map(root=>root.id));
-      return rows.map(row => ({
-        ...JSON.parse(row.data), id: row.id, page: row.page, match: row.match, matchKind: row.kind,
-      })).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind)).slice(0,200);
+      const ids=JSON.stringify(listSources().map(root=>root.id));
+      let rows=q?metadataSearch.all(ids,q,200):listActive.all(ids);
+      if(q&&rows.length<200){
+        let matches,remaining=200-rows.length;
+        // Quote everything, including FTS operators. Short queries use the literal fallback.
+        if(fastSearch&&[...q].length>=3&&!q.includes('\0')){
+          try{matches=fastSearch.all(q,ids,'"'+q.replaceAll('"','""')+'"',q,remaining);}catch{}
+        }
+        matches??=slowSearch.all(q,ids,q,remaining);
+        rows=rows.concat(matches);
+      }
+      return rows.map(row=>({...JSON.parse(row.data),id:row.id,page:row.page,match:row.match,matchKind:row.kind}));
     },
     close: () => {clearInterval(monitor);db.close();},
   };
