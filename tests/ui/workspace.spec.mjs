@@ -124,7 +124,15 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#filename')).toHaveText('EDM-044-synthetic.bdv');
     await expect(page.getByText('Start sintético',{exact:true})).toBeVisible();
     await bench(page);
-    const detachedPromise=app.waitForEvent('window');
+    await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
+    page.on('pageerror',error=>console.log('PDF renderer error:',error.message));
+    page.on('console',message=>{if(message.type()==='error')console.log('PDF console:',message.text());});
+    await app.evaluate(({app})=>{app.on('web-contents-created',(_,contents)=>console.log('PDF web contents created',contents.id));});
+    const detachedPromise=app.waitForEvent('window').catch(async error=>{
+      console.log('PDF status:',await page.locator('#pdf-status').textContent());
+      console.log('Electron windows:',await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().map(w=>w.webContents.getURL())));
+      throw error;
+    });
     await page.getByRole('button',{name:'Nova janela',exact:true}).click();
     const detached=await detachedPromise;
     await expect(detached.locator('#pdf-status')).toHaveText('synthetic.pdf');
