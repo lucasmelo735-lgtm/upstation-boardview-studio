@@ -43,6 +43,12 @@ async function enrichIdentity(entry){
       identity=m;
       for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())models.add(v.trim());
     }
+    if(identity&&names.includes('Modelos_Compativeis.json')){
+      const p=join(folder,'Modelos_Compativeis.json');
+      if(relative(p,await realpath(p))!==''||(await stat(p)).size>2*1024*1024)return entry;
+      const m=JSON.parse(await readFile(p,'utf8'));
+      if(['category','manufacturer','boardCode','revision'].every(k=>m[k]===identity[k])&&Array.isArray(m.models)&&m.models.every(v=>typeof v==='string'&&v.trim()&&v.length<=500)){models.clear();for(const v of m.models)models.add(v);}
+    }
     if(identity)return {...entry,boardCode:identity.boardCode,revision:identity.revision,manufacturer:identity.manufacturer,model:[...models].join('; '),identityStatus:'confirmed'};
   }catch{}
   return entry;
@@ -246,12 +252,14 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         if(await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado');
         const equipment=await readEquipment(entry);
         if(!equipment)throw Error('Confirme a identificação da placa primeiro');
-        const merged=[...new Set([...(equipment.identity.models||[]),...models.map(v=>v.trim())])];
+        const merged=[...new Set(models.map(v=>v.trim()))];
         const folder=dirname(entry.path);
         if(relative(folder,await realpath(folder))!=='')throw Error('Pasta redirecionada');
-        const record={...equipment.identity,models:merged,model:merged.join('; '),status:'confirmed',evidence:['Modelos confirmados manualmente pelo técnico'],documents:[{name:entry.name,kind:entry.kind,sha256:entry.sha256}]};
-        const suffix=createHash('sha256').update(JSON.stringify(record)).digest('hex').slice(0,16);
-        await writeFile(join(folder,'Identificacao-complemento-'+suffix+'.json'),JSON.stringify(record,null,2),{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e;});
+        const record={...equipment.identity,models:merged,model:merged.join('; '),updatedAt:new Date().toISOString()};
+        const target=join(folder,'Modelos_Compativeis.json'),tmp=target+'.'+randomUUID()+'.tmp';
+        const history=join(folder,'Modelos_Historico-'+randomUUID()+'.json');
+        await writeFile(history,JSON.stringify({previous:equipment.identity.models||[],next:merged,updatedAt:record.updatedAt},null,2),{flag:'wx'});
+        await writeFile(tmp,JSON.stringify(record,null,2),{flag:'wx'});await rename(tmp,target);
         for(const row of all.all()){
           const data=JSON.parse(row.data);
           if(data.source!==entry.source||dirname(data.path)!==folder||!documentKinds.has(data.kind))continue;
