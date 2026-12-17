@@ -1046,19 +1046,21 @@ async function openAttachments(){
  dialog.append(el('h2','Anexos · '+name),el('p','Fotos, capturas de osciloscópio, PDF e registros de texto. BIOS e executáveis não são aceitos.'),label,caption,target,add,feedback,list,btn('Fechar',()=>dialog.close()));
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();try{await refresh();}catch(e){feedback.textContent=e.message;}
 }
-async function previewLocalBackups(){
+async async function previewLocalBackups(){
  if(!fingerprint||!window.upstationLibrary?.listRecordBackups){status('Abra uma placa no aplicativo Windows.');return;}
  const hash=fingerprint,dialog=el('dialog'),type=el('select'),versions=el('select'),preview=el('pre'),feedback=el('p');
  dialog.className='technical-dialog';preview.style.cssText='max-height:45vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';
  for(const key of ['measurements','diagnostic','mapping',...Object.keys(optionalRecords)]){const option=el('option',key);option.value=key;type.append(option);}
- let snapshots=[],generation=0;
+ let snapshots=[],generation=0,busy=false;
+ const close=btn('Fechar',()=>{if(!busy)dialog.close();});
+ dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  const download=btn('Salvar cópia desta versão',()=>{const snapshot=snapshots[Number(versions.value)];if(!snapshot)return;saveDownload(new Blob([JSON.stringify(snapshot.value,null,2)],{type:'application/json'}),'backup-'+type.value+'-'+snapshot.version+'.json');});
  const restore=btn('Restaurar esta versão',async()=>{
   const snapshot=snapshots[Number(versions.value)],kind=type.value;
   if(!snapshot||hash!==fingerprint)return;
-  restore.disabled=true;type.disabled=true;versions.disabled=true;
+  busy=true;close.disabled=true;restore.disabled=true;type.disabled=true;versions.disabled=true;
   try{
-   clearTimeout(saveTimer);persist();
+   clearTimeout(saveTimer);persist();if(saveFailed)throw Error('Salvamento atual falhou; restauração cancelada.');
    const session=JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}');
    const {key,data}=validateLocalRecovery(hash,kind,snapshot.value,session,repairCases(),repairSessionState());
    if(!confirm('Substituir o registro '+kind+' pela versão selecionada? Uma cópia do estado atual será preservada.'))return;
@@ -1079,12 +1081,12 @@ async function previewLocalBackups(){
    measures=next.measures||[];requests=normalizedRequests;$('symptom').value=next.symptom||'';
    loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();
    await refresh();feedback.textContent='Versão restaurada. Cópia de segurança anterior preservada.';
-  }catch(e){feedback.textContent=e.message;}finally{type.disabled=false;versions.disabled=false;restore.disabled=!snapshots.length;}
+  }catch(e){feedback.textContent=e.message;}finally{busy=false;close.disabled=false;type.disabled=false;versions.disabled=false;restore.disabled=!snapshots.length;}
  });
  const show=()=>{const snapshot=snapshots[Number(versions.value)];preview.textContent=snapshot?JSON.stringify(snapshot.value,null,2).slice(0,100000):'';download.disabled=!snapshot;restore.disabled=!snapshot;};
  const refresh=async()=>{const token=++generation;versions.replaceChildren();snapshots=[];show();feedback.textContent='Consultando versões…';try{const result=await window.upstationLibrary.listRecordBackups(hash,type.value);if(token!==generation||!dialog.open)return;snapshots=result;result.forEach((snapshot,i)=>{const option=el('option','Versão '+snapshot.version+(snapshot.version===1?' (mais recente)':''));option.value=String(i);versions.append(option);});feedback.textContent=result.length?result.length+' versões disponíveis. Prévia limitada a 100 mil caracteres.':'Nenhum backup disponível.';show();}catch(e){if(token===generation)feedback.textContent=e.message;}};
  type.onchange=refresh;versions.onchange=show;
- dialog.append(el('h2','Backups locais da placa'),type,versions,feedback,preview,download,restore,btn('Fechar',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>{generation++;dialog.remove();},{once:true});dialog.showModal();await refresh();
+ dialog.append(el('h2','Backups locais da placa'),type,versions,feedback,preview,download,restore,close);document.body.append(dialog);dialog.addEventListener('close',()=>{generation++;dialog.remove();},{once:true});dialog.showModal();await refresh();
 }
 const backupButton=btn('Backup técnico',()=>{
  const dialog=el('dialog'),feedback=el('p'),input=el('input');input.type='file';input.accept='.json';dialog.className='technical-dialog';
