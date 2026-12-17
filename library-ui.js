@@ -265,7 +265,7 @@ window.addEventListener('upstation-board-ready',async()=>{
 /* Recent documents are local, independent of the optional library. */
 const recentButton=document.createElement('button');
 recentButton.type='button';recentButton.textContent='Recentes';
-document.getElementById('filename').after(recentButton);
+document.querySelector('header').append(recentButton);
 function recentDB(){return new Promise((resolve,reject)=>{
  const req=indexedDB.open('upstation-recent-documents',1);
  req.onupgradeneeded=()=>req.result.createObjectStore('files',{keyPath:'hash'});
