@@ -125,10 +125,14 @@ action('folder').onclick = async () => {
   try { await api.addSource('personal'); await refresh(); }
   catch (error) { status(error.message); }
 };
+const scanPause=document.createElement('button');scanPause.textContent='Pausar indexação';scanPause.hidden=true;action('scan').after(scanPause);
+let scanPaused=false;scanPause.onclick=async()=>{try{scanPaused=await api.pauseScan(!scanPaused);scanPause.textContent=scanPaused?'Retomar indexação':'Pausar indexação';}catch(e){status(e.message);}};
 async function scan(force=false) {
+  let progress;
   try {
     action('scan').disabled = action('rehash').disabled = true;
     status('Atualizando catálogo local…');
+    if(api.pauseScan&&api.scanStatus){scanPause.hidden=false;scanPaused=false;scanPause.textContent='Pausar indexação';progress=setInterval(async()=>{try{const p=await api.scanStatus();status((p.paused?'Pausado · ':'')+(p.phase==='inventory'?'Varredura':'Indexação')+' · '+p.processed+(p.total?' / '+p.total:''));}catch{}},500);}
     const report = await api.scan(force);
     get('changes').replaceChildren(
       line(`${report.reused} hashes reaproveitados · ${report.hashed} calculados · ${report.added} novos · ${report.modified} alterados · ${report.removed} removidos · ${report.unavailable} indisponíveis · ${report.indexErrors} erros de indexação · ${report.errors} erros de leitura`),
@@ -137,7 +141,7 @@ async function scan(force=false) {
     );
     await refresh();
   } catch (error) { status(error.message); }
-  finally { action('scan').disabled = action('rehash').disabled = false; }
+  finally { clearInterval(progress);scanPause.hidden=true;action('scan').disabled = action('rehash').disabled = false; }
 };
 action('scan').onclick=()=>scan();
 action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};
