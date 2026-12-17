@@ -426,3 +426,21 @@ test('corrupt ZIP reports failure without opening a document',async({page})=>{
  await expect(page.locator('#pdf-status')).toContainText('ZIP inválido');
  await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
 });
+
+function storedZip(name,bytes,corrupt=false){
+ const n=Buffer.from(name),data=Buffer.from(bytes);let crc=0xffffffff;
+ for(const byte of data){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+ crc=(crc^0xffffffff)>>>0;if(corrupt)crc=(crc^1)>>>0;
+ const local=Buffer.alloc(30);local.writeUInt32LE(0x04034b50);local.writeUInt16LE(20,4);local.writeUInt32LE(crc,14);local.writeUInt32LE(data.length,18);local.writeUInt32LE(data.length,22);local.writeUInt16LE(n.length,26);
+ const central=Buffer.alloc(46);central.writeUInt32LE(0x02014b50);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt32LE(crc,16);central.writeUInt32LE(data.length,20);central.writeUInt32LE(data.length,24);central.writeUInt16LE(n.length,28);
+ const end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(central.length+n.length,12);end.writeUInt32LE(local.length+n.length+data.length,16);
+ return Buffer.concat([local,n,data,central,n,end]);
+}
+for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incorrect CRC':'opens valid document'),async({page})=>{
+ await page.goto('/');
+ const bytes=[...storedZip('inside.pdf',syntheticPdf(),corrupt)];
+ const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'fixture.zip'));return dt;},bytes);
+ await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
+ if(corrupt)await expect(page.locator('#pdf-status')).toContainText('Falha de integridade CRC');
+ else await expect(page.locator('#pdf-status')).toHaveText('inside.pdf');
+});
