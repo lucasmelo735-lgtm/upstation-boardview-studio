@@ -297,13 +297,31 @@ function renderTargetTools(container){
  container.append(panel);
  }
 }
+function boardFavorites(){try{const a=JSON.parse(localStorage.getItem('upstation-favorites:'+fingerprint)||'[]');return Array.isArray(a)?a:[];}catch{return [];}}
+function renderFavorites(container){
+ if(!board||!fingerprint)return;
+ const hash=fingerprint,panel=el('details'),items=boardFavorites();
+ panel.append(el('summary','Favoritos ('+items.length+')'));
+ const target=part?{kind:'component',ref:part}:net!==null?{kind:'net',id:net}:null;
+ const key=x=>JSON.stringify(x);
+ const save=next=>{if(hash!==fingerprint)return;try{localStorage.setItem('upstation-favorites:'+hash,JSON.stringify(next));renderSelection();}catch(e){status(e.message);}};
+ if(target&&!items.some(x=>key(x)===key(target)))panel.append(btn('Adicionar seleção',()=>save([...items,target])));
+ for(const item of items){
+  const row=el('div',undefined,'row');
+  const p=item.kind==='component'?board.parts.find(p=>p.ref===item.ref):null;
+  const valid=item.kind==='component'?!!p:board.nets.has(item.id);
+  const go=btn(item.kind==='component'?item.ref:netName(item.id),()=>{if(hash!==fingerprint)return;if(p)selectPart(p);else if(board.nets.has(item.id)){selectNet(item.id);fitNet();}});
+  go.disabled=!valid;row.append(go,btn('×',()=>save(items.filter(x=>key(x)!==key(item)))));panel.append(row);
+ }
+ container.append(panel);
+}
 function renderSelection(){let s=$('selection'),pts=$('netpoints');s.replaceChildren();pts.replaceChildren();$('save').disabled=!selected;
  const note=$('logical-note');note.hidden=true;note.textContent='';
  if(selected)s.append(el('strong',pointLabel(selected)),el('div',netName(selected.net),'tag'),el('small',face(selected)+' · '+selected.x.toFixed(2)+', '+selected.y.toFixed(2)+' '+(board.unit||'unid. do arquivo')));
  else if(net!==null)s.append(el('strong',netName(net)+(aliasFor('nets',netName(net))?' · '+aliasFor('nets',netName(net)):'')));
  else if(part)s.append(el('strong',part));else s.append(el('div','Clique em um componente, pad, via ou trilha.','muted'));
  if(part){const owner=board.parts.find(p=>p.ref===part&&(!selected||p.pins.includes(selected))),g=spatial?.geometries.get(owner);if(g)s.append(el('small',g.source==='estimated'?' · Corpo aproximado pelos pads':g.source==='file-bounds'?' · Limites fornecidos pelo arquivo':' · Contorno fornecido pelo arquivo','body-source'));}
- renderTargetTools(s);renderInjectionDefaults(s);renderMarkerTools(s);renderContinuityTools(s);renderMultiNet(s);renderNotesIndex(s);
+ renderTargetTools(s);renderInjectionDefaults(s);renderMarkerTools(s);renderContinuityTools(s);renderMultiNet(s);renderNotesIndex(s);renderFavorites(s);
  let p=net!==null?netPads():part&&!selected?board.pins.filter(p=>p.ref===part):selected?.ref?[selected]:[];
  if(net!==null){
   const count=netTraceCount(),visibleCount=p.filter(visible).length,links=currentLinks();
