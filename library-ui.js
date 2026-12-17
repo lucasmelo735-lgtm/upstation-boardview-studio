@@ -10,7 +10,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <button data-action="import">Importar material técnico</button><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
 <div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
-<div data-role="results"></div>`;
+<button data-action="review">Fila de revisão</button><div data-role="review" hidden></div><div data-role="results"></div>`;
 document.body.append(panel);
 const toggle = document.createElement('button');
 toggle.textContent = 'Biblioteca';
@@ -125,6 +125,21 @@ action('folder').onclick = async () => {
   try { await api.addSource('personal'); await refresh(); }
   catch (error) { status(error.message); }
 };
+let reviewOffset=0;
+async function renderReview(){
+ const box=get('review');box.hidden=false;
+ try{
+ const data=await api.reviewQueue(reviewOffset);box.replaceChildren(line('Pendências: '+data.total));
+ for(const row of data.rows){
+ const item=document.createElement('div');item.append(line([row.name,row.identityStatus!=='confirmed'?'Identificação pendente':'',!row.indexed?'Conteúdo não indexado':'',row.change==='unavailable'?'Indisponível':'',row.indexError].filter(Boolean).join(' · ')));
+ const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Detalhes do documento';preview.append(summary,line(row.path),line([row.boardCode,row.revision,row.model].filter(Boolean).join(' · ')||'Identificação não confirmada'));item.append(preview);
+ if(row.change!=='unavailable'&&row.identityStatus!=='confirmed'){const b=document.createElement('button');b.textContent='Revisar identificação';b.onclick=async()=>{b.disabled=true;try{await importBatch(await api.inspectCatalogDocument(row.id));await renderReview();}catch(e){status(e.message);}finally{b.disabled=false;}};item.append(b);}
+ box.append(item);
+ }
+ for(const [label,delta,disabled] of [['Anterior',-100,reviewOffset===0],['Próxima',100,reviewOffset+100>=data.total]]){const b=document.createElement('button');b.textContent=label;b.disabled=disabled;b.onclick=()=>{reviewOffset+=delta;void renderReview();};box.append(b);}
+ }catch(e){status(e.message);}
+}
+action('review').disabled=!api?.reviewQueue;action('review').onclick=()=>{if(!get('review').hidden){get('review').hidden=true;return;}reviewOffset=0;void renderReview();};
 const scanPause=document.createElement('button');scanPause.textContent='Pausar indexação';scanPause.hidden=true;action('scan').after(scanPause);
 let scanPaused=false;scanPause.onclick=async()=>{try{scanPaused=await api.pauseScan(!scanPaused);scanPause.textContent=scanPaused?'Retomar indexação':'Pausar indexação';}catch(e){status(e.message);}};
 async function scan(force=false) {
