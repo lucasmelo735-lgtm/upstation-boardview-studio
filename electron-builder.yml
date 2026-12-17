@@ -5,6 +5,7 @@ files:
   - "*.html"
   - "*.js"
   - "*.css"
+  - assets/**
   - desktop/**
   - library/**
   - schemas/**
@@ -12,6 +13,7 @@ files:
   - LICENSE-*
   - THIRD_PARTY.md
 win:
+  icon: assets/icon.ico
   target: portable
 portable:
   artifactName: UPStation-BoardView-Studio-${version}-Windows-${arch}-Portatil.exe

@@ -55,6 +55,23 @@
           },
           "measurementType": {
             "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "standby",
+              "post-standby",
+              "start",
+              "other"
+            ]
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
           }
         }
       }

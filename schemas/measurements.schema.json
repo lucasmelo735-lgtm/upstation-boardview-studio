@@ -46,6 +46,30 @@
           },
           "unit": {
             "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "observed",
+              "reference"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "injection": {
+            "type": "object",
+            "properties": {
+              "voltageV": {
+                "type": "number"
+              },
+              "currentLimitA": {
+                "type": "number",
+                "minimum": 0
+              },
+              "polarity": {
+                "type": "string"
+              }
+            }
           }
         }
       }

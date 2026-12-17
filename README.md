@@ -107,3 +107,13 @@ Contornos por componente fornecidos pelo arquivo são preservados; limites decla
 - **Automático** usa ligações lógicas quando não há cobre extraído para a NET. **Netweb** mostra ligações radiais de todos os pads visíveis da NET a partir do pad selecionado (ou primeiro visível). **Constellation** usa uma cadeia espacial de todos os pads visíveis da mesma NET. **Ocultar** desativa as ligações tracejadas. Nenhum limite artificial de 8/100 ligações nem de 250 pontos na lista da NET. Outros exemplos resumidos no contexto para ChatGPT continuam separados.
 - Linhas tracejadas indicam apenas associação confirmada à mesma NET, nunca um percurso físico; trilhas contínuas continuam sendo exclusivamente a geometria extraída do boardview. Pads fora da face atual continuam acessíveis pela lista.
 - Preview Web e executável Windows x64 somente após testes unitários, Chromium, Electron e teste do pacote Windows; versão estável na raiz preservada e materiais privados excluídos.
+
+### v0.5.5 — preparação (sem publicação)
+- Abas de boardview por SHA-256, recuperação de até 12 placas não criptografadas / 250 MB e fechamento independente dos PDFs. As chaves autorizadas nunca são armazenadas.
+- Comparação lado a lado com componentes, contornos, cobre extraído, vias, faces, zoom/pan relativos opcionais e busca por termo original. Correspondências textuais não comprovam equivalência elétrica.
+- Aparência em janela separada, identidade vermelha aprovada; inclusão de ícone no pacote web e EXE.
+- Roteiros por estágio com conclusão manual, resultado, ordenação e seleção do ponto; medições observadas e referências informadas são separadas. A diferença numérica só é exibida para ponto, tipo, condição e unidade iguais.
+- Histórico de reparos e conhecimento técnico com evidências e estados distintos. Sessão JSON importada por hash exato sem sobrescrever itens locais conflitantes.
+- PDFs independentes até associação explícita ou abertura de equipamento confirmado; um PDF pode estar vinculado a várias placas.
+- Pesquisa técnica na placa ativa, seus registros, PDFs abertos e catálogo desktop. Anexos locais (12 MB por arquivo / 64 MB total) e backup de registros, configurações, vínculos e anexos. O acervo original, índice SQLite e cópias recentes devem ser preservados separadamente. A restauração preenche dados ausentes e relata conflitos.
+- O fluxo de validação da v0.5 só é disparado manualmente. As novas alterações aguardam autorização para testes de runtime, empacotamento e publicação; não são uma versão estável validada.
