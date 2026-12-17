@@ -162,13 +162,33 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     expect(await detached.evaluate(()=>typeof window.upstationLibrary)).toBe('undefined');
     expect(await detached.evaluate(()=>window.opener===null)).toBe(true);
     expect(await detached.evaluate(()=>window.open('upstation://studio/index.html','_blank')===null)).toBe(true);
-    const detachedUrl=detached.url();
-    await detached.evaluate(()=>{location.href='upstation://studio/index.html';});
-    await expect(detached).toHaveURL(detachedUrl);
     expect(await page.evaluate(()=>window.open('upstation://studio/index.html','_blank')===null)).toBe(true);
     await expect(detached.locator('#pdf-pages .textLayer span').first()).toContainText('R1 VCC GND');
     await detached.getByRole('button',{name:'Reunir ao Studio',exact:true}).click();
     await expect.poll(()=>detached.isClosed()).toBe(true);
+
+    // A cancelled renderer navigation has no load completion event in Playwright.
+    // Inspect the actual native WebContents and the cancelled event instead.
+    const secondWindow=app.waitForEvent('window');
+    await page.getByRole('button',{name:'Nova janela',exact:true}).click();
+    const second=await secondWindow;
+    await expect(second.locator('#pdf-status')).toHaveText('synthetic.pdf');
+    const secondUrl=second.url();
+    const result=await app.evaluate(async({BrowserWindow},url)=>{
+      const child=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL()===url);
+      const contents=child.webContents;
+      const attempted=new Promise(resolve=>{
+        const timer=setTimeout(()=>resolve({observed:false,blocked:false}),3000);
+        contents.once('will-navigate',event=>{clearTimeout(timer);resolve({observed:true,blocked:event.defaultPrevented});});
+      });
+      void contents.executeJavaScript("location.href='upstation://studio/index.html'").catch(()=>{});
+      const navigation=await attempted;
+      await new Promise(resolve=>setTimeout(resolve,100));
+      return {...navigation,url:contents.getURL(),rendererUrl:await contents.executeJavaScript('location.href')};
+    },secondUrl);
+    expect(result).toEqual({observed:true,blocked:true,url:secondUrl,rendererUrl:secondUrl});
+    await app.evaluate(({BrowserWindow},url)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL()===url).close(),secondUrl);
+    await expect.poll(()=>second.isClosed()).toBe(true);
 
     await app.close();
     app = await launch();
