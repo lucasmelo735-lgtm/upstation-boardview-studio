@@ -7,7 +7,7 @@ export const documentKind=name=>{const kind=formats[extname(name).slice(1).toLow
 const stamp=s=>[s.size,s.mtimeMs,s.ctimeMs,s.dev,s.ino];
 const unchanged=(a,b)=>stamp(a).every((v,i)=>v===stamp(b)[i]);
 async function hash(path){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
-export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,documentOnly=false}={}){
+export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,documentOnly=false,checkpoint=async()=>{}}={}){
  const old=new Map(previous.map(f=>[f.path,f])),files=[],errors=[],seen=new Set(),failed=[];
  let reused=0,hashed=0;
  async function walk(dir,source){
@@ -15,6 +15,7 @@ export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,d
   try{if(relative(dir,await realpath(dir))!=='')throw Error('Caminho redirecionado');entries=await readdir(dir,{withFileTypes:true});}
   catch(e){errors.push({path:dir,error:e.code||e.message});failed.push(dir);return;}
   for(const e of entries){
+   await checkpoint();
    const path=join(dir,e.name);
    if(e.isSymbolicLink()||e.name.toLowerCase()==='.upstation-quarantine')continue;
    if(e.isDirectory()){await walk(path,source);continue;}
