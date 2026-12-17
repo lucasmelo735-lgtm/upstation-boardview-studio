@@ -586,12 +586,12 @@ for(const [key,palette] of Object.entries({surface:['#292e28','#181818','#eeeeee
  input.parentElement.after(row);
 }
 
-applyColors();
 const saveIndicator=el('small','Sem alterações','muted');saveIndicator.setAttribute('role','status');shortcutsButton.after(saveIndicator);
 let pendingWrites=0,saveFailed=false,saveScheduled=false;
 const failedRecords=new Set();
 function updateSaveIndicator(){saveIndicator.textContent=(saveFailed||failedRecords.size)?'Falha ao salvar':(pendingWrites||saveScheduled)?'Salvando…':'Salvo localmente';}
 const recorded = new Map();
+applyColors();
 function backupRecord(type, fields){
  const api=window.upstationLibrary;
  if(!api||!fingerprint)return;
