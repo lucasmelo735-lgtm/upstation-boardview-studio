@@ -128,8 +128,8 @@ action('folder').onclick = async () => {
 async function previewDocument(row){
  const dialog=document.createElement('dialog'),title=line(row.name),close=document.createElement('button'),surface=document.createElement('canvas'),info=line('Carregando pré-visualização…');
  close.textContent='Fechar';close.onclick=()=>dialog.close();surface.style.maxWidth='100%';surface.style.height='auto';dialog.style.maxWidth='90vw';dialog.append(title,close,info,surface);panel.append(dialog);
- let task,worker,closed=false;
- dialog.addEventListener('close',()=>{closed=true;worker?.terminate();if(task)void task.destroy().catch(()=>{});surface.width=surface.height=0;dialog.remove();},{once:true});
+ let task,worker,renderTask,rejectWorker,closed=false;
+ dialog.addEventListener('close',()=>{closed=true;renderTask?.cancel();worker?.terminate();rejectWorker?.(Error('Prévia encerrada'));if(task)void task.destroy().catch(()=>{});surface.width=surface.height=0;dialog.remove();},{once:true});
  dialog.showModal();
  try{
  if(row.size>64*1024*1024)throw Error('Prévia limitada a 64 MB. Use Abrir para o documento completo.');
@@ -138,16 +138,16 @@ async function previewDocument(row){
  const lib=await import('./vendor/pdfjs/pdf.mjs');if(closed)return;lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',import.meta.url).href;
  task=lib.getDocument({data:new Uint8Array(doc.bytes),isEvalSupported:false,enableXfa:false,cMapUrl:new URL('./vendor/pdfjs/cmaps/',import.meta.url).href,cMapPacked:true,standardFontDataUrl:new URL('./vendor/pdfjs/standard_fonts/',import.meta.url).href});
  const pdf=await task.promise;if(closed)return;const page=await pdf.getPage(Math.max(1,Math.min(pdf.numPages,doc.page||1)));if(closed)return;
- const v=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(900/v.width,650/v.height,2)});surface.width=Math.ceil(viewport.width);surface.height=Math.ceil(viewport.height);await page.render({canvasContext:surface.getContext('2d'),viewport}).promise;if(!closed)info.textContent='Página '+page.pageNumber+' de '+pdf.numPages;
+ const v=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(900/v.width,650/v.height,2)});surface.width=Math.ceil(viewport.width);surface.height=Math.ceil(viewport.height);renderTask=page.render({canvasContext:surface.getContext('2d'),viewport});await renderTask.promise;renderTask=null;if(!closed)info.textContent='Página '+page.pageNumber+' de '+pdf.numPages;
  }else{
  worker=new Worker('worker.js',{type:'module'});const bytes=new Uint8Array(doc.bytes);
- const board=await new Promise((resolve,reject)=>{worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.board);worker.onerror=e=>reject(Error(e.message));worker.postMessage({bytes,name:doc.name},[bytes.buffer]);});worker.terminate();worker=null;if(closed)return;
+ const board=await new Promise((resolve,reject)=>{rejectWorker=reject;worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.board);worker.onerror=e=>reject(Error(e.message));worker.postMessage({bytes,name:doc.name},[bytes.buffer]);});worker.terminate();worker=null;rejectWorker=null;if(closed)return;
  const b=board.bounds,w=b.maxX-b.minX,h=b.maxY-b.minY;if(!(w>0&&h>0))throw Error('Geometria indisponível');
  const scale=Math.min(860/w,560/h);surface.width=Math.ceil(w*scale)+24;surface.height=Math.ceil(h*scale)+24;const ctx=surface.getContext('2d');ctx.fillStyle='#292e28';ctx.fillRect(0,0,surface.width,surface.height);ctx.fillStyle='#d6c18a';
  for(const p of board.pins||[]){const x=12+(p.x-b.minX)*scale,y=12+(b.maxY-p.y)*scale;ctx.fillRect(x,y,Math.max(1,Math.min(6,(p.w||1)*scale)),Math.max(1,Math.min(6,(p.h||1)*scale)));}
  info.textContent='Prévia dos pads · '+(board.parts?.length||0)+' componentes · '+(board.pins?.length||0)+' pads';
  }
- }catch(e){if(!closed)info.textContent=e.message;}
+ }catch(e){if(!closed)info.textContent=e.message;}finally{worker?.terminate();worker=null;rejectWorker=null;if(task){await task.destroy().catch(()=>{});task=null;}}
 }
 function previewButton(row){const b=document.createElement('button');b.textContent='Pré-visualizar';b.onclick=()=>void previewDocument(row);return b;}
 let reviewOffset=0;
