@@ -21,3 +21,21 @@ test('board folder is independent of commercial model',()=>{
  assert.equal(planBatchImport([],identity,tmpdir()).folder,planBatchImport([],{...identity,model:'Model B'},tmpdir()).folder);
  assert.throws(()=>planBatchImport([],{status:'unconfirmed'},tmpdir()));
 });
+
+import {readEquipment} from '../library/workspace.mjs';
+import {createHash} from 'node:crypto';
+test('explicit empty compatible model list overrides legacy manifests',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'upstation-models-'));
+ try{
+  const name='Boardview.brd',bytes='synthetic board',sha256=createHash('sha256').update(bytes).digest('hex');
+  const identity={category:'Notebooks',manufacturer:'Maker',boardCode:'TEST-01',revision:'A'};
+  await writeFile(join(root,name),bytes);
+  await writeFile(join(root,'Identificacao.json'),JSON.stringify({...identity,status:'confirmed',evidence:['manual'],model:'Old model',documents:[{name,kind:'boardview',sha256}]}));
+  for(const models of [['New model','Second model'],[]]){
+   await writeFile(join(root,'Modelos_Compativeis.json'),JSON.stringify({...identity,models}));
+   const result=await readEquipment({name,path:join(root,name),kind:'boardview',sha256});
+   assert.deepEqual(result.identity.models,models);
+   assert.equal(result.identity.model,models.join('; '));
+  }
+ }finally{await rm(root,{recursive:true,force:true});}
+});
