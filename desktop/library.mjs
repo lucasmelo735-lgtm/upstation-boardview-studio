@@ -90,7 +90,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     const old = new Map(all.all().map(row => [row.path, row]));
     const activeIds=new Set(listSources().map(root=>root.id));
     const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source));
-    const report = await scanLibrary(listSources(), previous,{force});
+    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     const updates = [];
     for (const file of report.files) {
