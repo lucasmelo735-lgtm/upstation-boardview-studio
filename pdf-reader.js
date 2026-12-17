@@ -295,6 +295,38 @@ export async function searchOpenPdfs(term,signal,onResult){
  }
 }
 function openPdfResult(t,p){if(!tabs.includes(t))return;snapshot();active=t;active.page=p;active.scroll=null;setMode(activeBoardHash()?'both':'pdf');tabbar();render();queueSave();}
+// ZIP: bounded central-directory reader; no filesystem extraction or executable content.
+async function unpackTechnicalZip(file){
+ const limit=256*1024*1024;if(file.size>limit)throw Error('ZIP acima de 256 MB');
+ const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);let end=-1;
+ for(let p=bytes.length-22;p>=Math.max(0,bytes.length-65557);p--){if(v.getUint32(p,true)===0x06054b50&&p+22+v.getUint16(p+20,true)===bytes.length){end=p;break;}}
+ if(end<0)throw Error('ZIP inválido');
+ const count=v.getUint16(end+10,true),size=v.getUint32(end+12,true),start=v.getUint32(end+16,true);
+ if(v.getUint16(end+4,true)||v.getUint16(end+6,true)||count!==v.getUint16(end+8,true)||count>2000||start+size>end)throw Error('ZIP multipartes, ZIP64 ou diretório inválido');
+ let p=start,total=0;const out=[];
+ for(let n=0;n<count;n++){
+ if(p+46>start+size||v.getUint32(p,true)!==0x02014b50)throw Error('Diretório ZIP inválido');
+ const flags=v.getUint16(p+8,true),method=v.getUint16(p+10,true),compressed=v.getUint32(p+20,true),length=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),extra=v.getUint16(p+30,true),comment=v.getUint16(p+32,true),offset=v.getUint32(p+42,true);
+ if(p+46+nl+extra+comment>start+size)throw Error('Entrada ZIP inválida');
+ const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+nl)).split(/[\\/]/).pop();p+=46+nl+extra+comment;
+ if(!/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(name))continue;
+ if(flags&1)throw Error('ZIP protegido por senha ainda não suportado');
+ if(length>limit||total+length>limit||out.length>=100)throw Error('Limite de extração excedido');
+ if(offset+30>start||v.getUint32(offset,true)!==0x04034b50)throw Error('Entrada ZIP inválida');
+ const begin=offset+30+v.getUint16(offset+26,true)+v.getUint16(offset+28,true);if(begin+compressed>start)throw Error('Dados ZIP inválidos');
+ let data=bytes.subarray(begin,begin+compressed);
+ if(method===8){const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();const chunks=[];let actual=0;try{while(true){const {done,value}=await reader.read();if(done)break;actual+=value.length;if(actual>length||actual>limit)throw Error('Expansão ZIP excedida');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}data=new Uint8Array(await new Blob(chunks).arrayBuffer());}
+ else if(method!==0)throw Error('Método de compactação não suportado');
+ if(data.length!==length)throw Error('Tamanho ZIP divergente');
+ total+=length;out.push(new File([data],name));
+ }
+ return out;
+}
+function chooseDroppedDocuments(files){return new Promise(resolve=>{
+ const d=document.createElement('dialog'),form=document.createElement('form');const title=document.createElement('p');title.textContent='Selecione os documentos para abrir';form.append(title);
+ const checks=files.map(f=>{const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=true;label.style.display='block';label.append(c,f.name);form.append(label);return c;});
+ const open=document.createElement('button');open.textContent='Abrir selecionados';const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();form.append(open,cancel);d.append(form);document.body.append(d);let result=[];form.onsubmit=e=>{e.preventDefault();result=files.filter((_,i)=>checks[i].checked);d.close();};d.addEventListener('close',()=>{d.remove();resolve(result);},{once:true});d.showModal();
+});}
 // Capture PDF drops anywhere except the library's explicit batch importer.
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')&&!e.target.closest?.('[data-role="import-drop"]'))e.preventDefault();},true);
 document.addEventListener('drop',e=>{
@@ -302,7 +334,20 @@ document.addEventListener('drop',e=>{
  const files=[...e.dataTransfer?.files||[]];if(!files.length)return;
  const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf'),boards=files.filter(f=>/\.(pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(f.name));
  e.preventDefault();e.stopImmediatePropagation();
- void(async()=>{for(const file of pdfs){try{await openPdf(file);}catch(error){status('PDF: '+error.message);}}if(!standalone)for(const file of boards){try{await boardAPI.openFile(file);}catch(error){status(error.message);}}if(!pdfs.length&&(!boards.length||standalone))status('Formato não suportado nesta área.');})();
+ void(async()=>{
+ const supported=f=>/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(f.name);
+ const expanded=files.filter(supported);
+ for(const archive of files.filter(f=>/\.zip$/i.test(f.name))){
+ try{expanded.push(...await unpackTechnicalZip(archive));}catch(e){status(archive.name+': '+e.message);}
+ }
+ const selected=expanded.length>2?await chooseDroppedDocuments(expanded):expanded;
+ const pdfFiles=selected.filter(f=>/\.pdf$/i.test(f.name)),boardFiles=selected.filter(f=>supported(f)&&!/\.pdf$/i.test(f.name));
+ let openedPdf=0,openedBoards=[];
+ if(!standalone)for(const file of boardFiles){try{const hash=await boardAPI.openFile(file);if(hash)openedBoards.push(hash);}catch(error){status(error.message);}}
+ for(const file of pdfFiles){try{await openPdf(file);openedPdf++;}catch(error){status('PDF: '+error.message);}}
+ if(!standalone&&openedPdf&&openedBoards.length){const association=openedPdf===1&&openedBoards.length===1&&confirm('Vincular o esquema e o boardview deste equipamento?')?openedBoards[0]:false;showEquipmentMode('both',association);}
+ if(!openedPdf&&!openedBoards.length)status(files.some(f=>/\.(rar|7z)$/i.test(f.name))?'RAR e 7Z ainda não suportados. Extraia os documentos ou utilize ZIP.':'Nenhum documento compatível aberto.');
+ })();
 },true);
 
 const children=new Map();
