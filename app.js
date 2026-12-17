@@ -102,6 +102,22 @@ function drawComponentLabels(parts,dim){
  }
  ctx.globalAlpha=1;ctx.textBaseline='alphabetic';
 }
+function drawPadNumbers(viewport){
+ if(!$('pads').checked)return;
+ ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const p of spatial.pins.query(viewport)){
+  if(!visible(p)||p.pin==null)continue;
+  const label=String(p.pin),w=(p.w||0)*zoom,h=(p.h||p.w||0)*zoom;
+  const active=selected&&p.id===selected.id;
+  const size=Math.min(14,Math.min(w,h)*.65,Math.max(w,h)/(Math.max(1,label.length)*.72));
+  if(size<8&&!active)continue;
+  const pos=toScreen(p);ctx.font='600 '+Math.max(9,Math.floor(size))+'px system-ui';
+  ctx.fillStyle='#20241e';
+  if(size<8){ctx.lineWidth=3;ctx.strokeStyle='#ffe078';ctx.strokeText(label,pos.x,pos.y-10);ctx.fillText(label,pos.x,pos.y-10);}
+  else{ctx.save();ctx.translate(pos.x,pos.y);if(h>w*1.4)ctx.rotate(Math.PI/2);ctx.fillText(label,0,0);ctx.restore();}
+ }
+ ctx.restore();
+}
 function drawPinMarkers(parts){
  if(!$('bodies').checked||!$('pin-one').checked||!$('pads').checked)return;
  ctx.save();ctx.font='600 9px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#dce7ef';
@@ -172,6 +188,7 @@ function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=boardColors.back
  }
  if($('labels').checked)drawComponentLabels(parts,dim);
  drawPinMarkers(parts);
+ drawPadNumbers(viewport);
 }
 function pointLabel(p){return p.ref?p.ref+(aliasFor('components',p.ref)?' ('+aliasFor('components',p.ref)+')':'')+' · pino '+p.pin:p.from==null?'Via (camadas não informadas)':'Via '+p.from+' → '+p.to;}
 function hit(x,y){
