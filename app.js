@@ -335,7 +335,23 @@ function finishDrag(e,cancel=false){
  if(!cancel&&!d.moved&&d.button===0&&!d.panOnly){const p=pointerXY(e),hitPoint=hit(p.x,p.y);if(hitPoint?.kind==='component')selectPart(hitPoint.component,false);else if(hitPoint)selectPoint(hitPoint);}
 }
 let spacePan=false;
-canvas.addEventListener('contextmenu',e=>e.preventDefault());
+const contextMenu=el('div',undefined,'board-context');contextMenu.id='board-context';contextMenu.hidden=true;Object.assign(contextMenu.style,{position:'fixed',zIndex:'1000',padding:'6px',background:'#17232b',border:'1px solid #60717c',borderRadius:'6px',maxWidth:'220px'});document.body.append(contextMenu);
+function dismissContext(){contextMenu.hidden=true;}
+function showContext(e){if(!board)return;const pos=pointerXY(e),target=hit(pos.x,pos.y);if(!target)return;contextMenu.replaceChildren();const ref=target.kind==='component'?target.component.ref:target.ref,term=target.kind==='component'?ref:target.net!=null?netName(target.net):ref;
+ function action(label,fn){const b=btn(label,()=>{dismissContext();fn();});b.style.display='block';b.style.width='100%';contextMenu.append(b);}
+ function copyText(value){navigator.clipboard.writeText(value).catch(()=>status('Não foi possível copiar.'));}
+ if(ref)action('Copiar referência',()=>copyText(ref));if(target.net!=null)action('Copiar NET',()=>copyText(netName(target.net)));
+ if(term)action('Buscar no esquema PDF',()=>{const q=$('pdf-query');if(q){if($('pdf-panel').hidden)document.querySelector('header button')?.focus();const view=document.querySelector('select[aria-label="Área de trabalho"]');if(view&&view.value==='board'){view.value='both';view.dispatchEvent(new Event('change'));}q.value=term;$('pdf-find').click();}});
+ if(target.id)action('Registrar medição',()=>{selectPoint(target);const main=document.querySelector('main');if(main.classList.contains('board-panels-hidden'))document.querySelector('button[aria-pressed="false"]')?.focus();$('value').focus();});
+ if(!contextMenu.children.length)return;contextMenu.hidden=false;contextMenu.style.left=Math.max(0,Math.min(innerWidth-contextMenu.offsetWidth,e.clientX))+'px';contextMenu.style.top=Math.max(0,Math.min(innerHeight-contextMenu.offsetHeight,e.clientY))+'px';
+}
+canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(!drag?.moved)showContext(e);});
+document.addEventListener('pointerdown',e=>{if(!contextMenu.contains(e.target))dismissContext();});document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissContext();});
+let longPressTimer;
+canvas.addEventListener('pointerdown',e=>{clearTimeout(longPressTimer);if(e.pointerType==='touch'&&touches.size===1)longPressTimer=setTimeout(()=>{if(drag&&!drag.moved&&!pinch){drag.moved=true;showContext(e);}},550);});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>clearTimeout(longPressTimer));
+canvas.addEventListener('pointermove',()=>{if(drag?.moved||pinch)clearTimeout(longPressTimer);});
+
 canvas.addEventListener('pointerdown',e=>{
  if(!board||drag||![0,1,2].includes(e.button))return;
  e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
