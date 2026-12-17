@@ -65,11 +65,12 @@ function createWindow() {
       const options=new Map((features||'').split(',').map(part=>part.split('=')));
       const number=(key,fallback)=>{const n=Number(options.get(key));return Number.isFinite(n)?Math.round(n):fallback;};
       const x=number('left',number('x',null)),y=number('top',number('y',null));
-      const display=x!==null&&y!==null?screen.getDisplayNearestPoint({x,y}):screen.getDisplayMatching(window.getBounds()),area=display.workArea;
+      const display=x!==null&&y!==null?screen.getDisplayNearestPoint({x,y}):screen.getDisplayMatching(window.getBounds());
+      const area=display.workArea;
       const width=Math.max(440,Math.min(area.width,number('width',1100))),height=Math.max(420,Math.min(area.height,number('height',840)));
       const position=x!==null&&y!==null?{x:Math.max(area.x,Math.min(area.x+area.width-width,x)),y:Math.max(area.y,Math.min(area.y+area.height-height,y))}:{};
       return {action:'allow',outlivesOpener:true,overrideBrowserWindowOptions:{width,height,...position,minWidth:440,minHeight:420,autoHideMenuBar:true,icon:join(import.meta.dirname,'..','assets','icon.png'),webPreferences:{preload:undefined,contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}}};
-    } catch {return {action:'deny'};}
+    } catch (error) {console.error('PDF window creation rejected:',error.message);return {action:'deny'};}
   });
   window.webContents.on('did-create-window',child=>{
     child.on('restore',recoverWindowBounds);
