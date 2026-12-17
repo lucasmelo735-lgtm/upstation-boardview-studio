@@ -91,7 +91,19 @@ else app.whenReady().then(() => {
     console.error(error);
   });
   const records = openRecords(app.getPath('userData'));
-  handle('readRecord', records.read);
+  handle('readRecord',async(hash,type)=>{
+    const local=await records.read(hash,type);
+    if(local!==null)return local;
+    const config=await libraryCall('libraryConfiguration');
+    if(!config.activePath)return null;
+    const mirrored=await libraryCall('readMirroredRecord',hash,type);
+    if(mirrored){
+      const existing=await records.read(hash,type);
+      if(existing!==null)return existing;
+      await records.write(hash,type,JSON.stringify(mirrored,null,2));
+    }
+    return mirrored;
+  });
   const mirrorPending=new Map();
   handle('writeRecord',async(hash,type,value)=>{
     await records.write(hash,type,value);
