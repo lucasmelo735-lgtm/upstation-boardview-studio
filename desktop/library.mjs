@@ -201,6 +201,16 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       try{return await mutationTask;}finally{mutationTask=null;}
     },
     inspectBatch: paths => inspectBatch(paths, loadPdf),
+    async hasActiveHash(hash){
+      if(!/^[a-f0-9]{64}$/.test(hash))return false;
+      const roots=listSources();
+      for(const row of byHash.all(hash)){
+        const entry=JSON.parse(row.data);
+        if(!roots.some(root=>root.id===entry.source)||entry.change==='unavailable')continue;
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)===hash)return true;}catch{}
+      }
+      return false;
+    },
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
       const plan = planBatchImport(entries, identity, root);
