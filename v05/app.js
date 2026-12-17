@@ -88,20 +88,25 @@ function drawBodies(parts){
  }
 }
 function drawComponentLabels(parts,dim){
- const occupied=new Set();ctx.textAlign='center';ctx.textBaseline='middle';
  for(const p of parts){
   if(!visible(p))continue;
-  const g=spatial.geometries.get(p),body=$('bodies').checked&&g,active=part===p.ref,hi=active||net!==null&&p.pins.some(p=>p.net===net);
-  const s=toScreen(body?g.center:p);if(s.x<0||s.y<0||s.x>W||s.y>H)continue;
-  let font=10,y=s.y-7;
-  if(body){
-   const box=screenBox(g.polygon||geomBox(g)),maxFont=Math.min(38,box.h*.38,box.w/(Math.max(1,p.ref.length)*.62));
-   if(maxFont>=8){font=maxFont;y=s.y;}else if(!hi&&zoom<fitZoom*3)continue;
-  }else if(!hi&&zoom<fitZoom*2.5)continue;
-  const cell=Math.floor(s.x/38)+':'+Math.floor(y/16);if(!active&&occupied.has(cell))continue;occupied.add(cell);
-  ctx.font='600 '+Math.round(font)+'px system-ui';ctx.fillStyle=active?visualColors.selected:visualColors.reference;ctx.globalAlpha=dim&&!active&&!hi?.65:.92;ctx.fillText(p.ref,s.x,y);
+  const g=spatial.geometries.get(p);if(!g)continue;
+  const poly=g.polygon||g.outline||geomBox(g), center=toScreen(g.center);
+  if(center.x<0||center.y<0||center.x>W||center.y>H)continue;
+  const pts=poly.map(toScreen);let longest=0,rotation=0;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],d=Math.hypot(b.x-a.x,b.y-a.y);if(d>longest){longest=d;rotation=Math.atan2(b.y-a.y,b.x-a.x);}}
+  if(rotation>Math.PI/2)rotation-=Math.PI;if(rotation< -Math.PI/2)rotation+=Math.PI;
+  const c=Math.cos(rotation),sn=Math.sin(rotation),xs=pts.map(q=>(q.x-center.x)*c+(q.y-center.y)*sn),ys=pts.map(q=>-(q.x-center.x)*sn+(q.y-center.y)*c);
+  const w=2*Math.min(Math.max(...xs),-Math.min(...xs)),h=2*Math.min(Math.max(...ys),-Math.min(...ys));
+  if(w<=0||h<=0)continue;
+  ctx.save();ctx.font='600 10px system-ui';const ratio=ctx.measureText(p.ref).width/10;
+  const size=Math.floor(Math.min(38,h*.65,w*.85/Math.max(.1,ratio)));
+  if(size<7){ctx.restore();continue;}
+  shapePath(poly);ctx.clip();ctx.translate(center.x,center.y);ctx.rotate(rotation);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 '+size+'px system-ui';
+  const active=part===p.ref,hi=active||net!==null&&p.pins.some(q=>q.net===net);
+  ctx.fillStyle=active?visualColors.selected:visualColors.reference;ctx.globalAlpha=dim&&!hi?.65:.92;ctx.fillText(p.ref,0,0);ctx.restore();
  }
- ctx.globalAlpha=1;ctx.textBaseline='alphabetic';
 }
 function drawPadNumbers(viewport){
  if(!$('pads').checked||!$('pin-numbers').checked)return;
