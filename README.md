@@ -140,3 +140,15 @@ Candidata em desenvolvimento, ainda sem validação integrada ou nova compilaç�
 Para a v0.5.7 ficam a extração de páginas PDF preservando texto/vetores, RAR, 7Z e compactados com senha. Não adicionar integração de IA nem exportação específica para ChatGPT ao novo fluxo de reparo. O intercâmbio JSON técnico existente permanece separado.
 
 Antes de distribuir: revisar persistência e recuperação, executar testes unitários e de interface web/Windows, validar abertura conjunta e arquivos ZIP inválidos, testar fechamento e restauração de janelas, conferir sessões antes/depois e biblioteca opcional. Compilar e publicar somente conforme autorização; preservar a versão estável e não incluir documentos técnicos particulares.
+
+
+### Melhorias finais da v0.5.6 — pendentes de validação integrada
+
+- Menu de atalhos, navegação sequencial entre pads da NET, indicador de gravação pendente/falha e desfazer/refazer em memória (notas, marcadores e exclusão de medições).
+- Rótulos opcionais das últimas medições observadas do atendimento ativo, com condição e fase antes/depois; até 200 rótulos simultâneos, sem limite adicional de armazenamento. Referências não são apresentadas como medições observadas.
+- Pontos de teste rápidos reutilizam favoritos e etapas do roteiro, incluindo vias; a conclusão permanece manual.
+- Electron: recuperação de posição das janelas após remoção de monitor ou mudança de área de trabalho. Estados minimizado, maximizado e tela cheia são respeitados.
+- Backups locais desktop: até cinco versões anteriores por SHA-256 e tipo de registro, consulta e exportação JSON, restauração explícita com validação de dependências entre casos, medições e sessão ativa. Cópia de segurança adicional no armazenamento local antes da substituição; até cinco cópias novas por placa/tipo após restauração bem-sucedida. Não substitui backup externo do acervo.
+- Índice de pontos por placa e reutilização do canvas da lupa; ganhos de desempenho ainda não medidos.
+
+**Checklist de validação:** `npm test`, preparação offline do PDF.js, testes Chromium e Electron, verificação de restauração e falhas de gravação, navegação entre faces, rótulos em placas grandes, atalhos e desfazer/refazer. Testar também remoção de monitor físico no Windows. A compilação manual com `[build-v056]` gera artefatos e checksums, sem publicação automática. Nenhuma documentação privada deve ser incluída.
