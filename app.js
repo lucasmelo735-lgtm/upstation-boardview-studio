@@ -1,5 +1,5 @@
 import {closedOutlineLoops} from './board-surface.js';
-import { getAttachments, saveAttachment, deleteAttachment, saveDownload, createTechnicalBackup, readTechnicalBackup, restoreTechnicalBackup, measurementsForCase, mergeRepairCaseRecords } from './technical-store.js';
+import { getAttachments, saveAttachment, deleteAttachment, saveDownload, createTechnicalBackup, readTechnicalBackup, restoreTechnicalBackup, measurementsForCase, mergeRepairCaseRecords, validateLocalRecovery } from './technical-store.js';
 import { openComparison } from './comparison.js';
 import {componentGeometry,explicitFirstPin,polygonContains} from './footprints.js';
 import {boardColors,pointTone,showLogical,logicalConnections} from './visualization.js';
@@ -1050,10 +1050,34 @@ async function previewLocalBackups(){
  for(const key of ['measurements','diagnostic','mapping',...Object.keys(optionalRecords)]){const option=el('option',key);option.value=key;type.append(option);}
  let snapshots=[],generation=0;
  const download=btn('Salvar cópia desta versão',()=>{const snapshot=snapshots[Number(versions.value)];if(!snapshot)return;saveDownload(new Blob([JSON.stringify(snapshot.value,null,2)],{type:'application/json'}),'backup-'+type.value+'-'+snapshot.version+'.json');});
- const show=()=>{const snapshot=snapshots[Number(versions.value)];preview.textContent=snapshot?JSON.stringify(snapshot.value,null,2).slice(0,100000):'';download.disabled=!snapshot;};
+ const restore=btn('Restaurar esta versão',async()=>{
+  const snapshot=snapshots[Number(versions.value)],kind=type.value;
+  if(!snapshot||hash!==fingerprint)return;
+  restore.disabled=true;type.disabled=true;versions.disabled=true;
+  try{
+   persist();
+   const session=JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}');
+   const {key,data}=validateLocalRecovery(hash,kind,snapshot.value,session,repairCases(),repairSessionState());
+   if(!confirm('Substituir o registro '+kind+' pela versão selecionada? Uma cópia do estado atual será preservada.'))return;
+   const previous=localStorage.getItem(key);
+   const recoveryKey='upstation-recovery-safety:'+hash+':'+crypto.randomUUID();
+   localStorage.setItem(recoveryKey,JSON.stringify({key,previous,created:new Date().toISOString()}));
+   try{
+    localStorage.setItem(key,JSON.stringify(data));
+    await window.upstationLibrary.writeRecord(hash,kind,JSON.stringify(snapshot.value,null,2));
+   }catch(e){if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous);throw e;}
+   recorded.delete(hash+':'+kind);
+   activeRepairCases.delete(hash);recordEdits.delete(hash);
+   const next=JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}');
+   measures=next.measures||[];requests=(next.requests||[]).map(normalizeRequest);$('symptom').value=next.symptom||'';
+   loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();
+   await refresh();feedback.textContent='Versão restaurada. Cópia de segurança anterior preservada.';
+  }catch(e){feedback.textContent=e.message;}finally{type.disabled=false;versions.disabled=false;restore.disabled=!snapshots.length;}
+ });
+ const show=()=>{const snapshot=snapshots[Number(versions.value)];preview.textContent=snapshot?JSON.stringify(snapshot.value,null,2).slice(0,100000):'';download.disabled=!snapshot;restore.disabled=!snapshot;};
  const refresh=async()=>{const token=++generation;versions.replaceChildren();snapshots=[];show();feedback.textContent='Consultando versões…';try{const result=await window.upstationLibrary.listRecordBackups(hash,type.value);if(token!==generation||!dialog.open)return;snapshots=result;result.forEach((snapshot,i)=>{const option=el('option','Versão '+snapshot.version+(snapshot.version===1?' (mais recente)':''));option.value=String(i);versions.append(option);});feedback.textContent=result.length?result.length+' versões disponíveis. Prévia limitada a 100 mil caracteres.':'Nenhum backup disponível.';show();}catch(e){if(token===generation)feedback.textContent=e.message;}};
  type.onchange=refresh;versions.onchange=show;
- dialog.append(el('h2','Backups locais da placa'),type,versions,feedback,preview,download,btn('Fechar',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>{generation++;dialog.remove();},{once:true});dialog.showModal();await refresh();
+ dialog.append(el('h2','Backups locais da placa'),type,versions,feedback,preview,download,restore,btn('Fechar',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>{generation++;dialog.remove();},{once:true});dialog.showModal();await refresh();
 }
 const backupButton=btn('Backup técnico',()=>{
  const dialog=el('dialog'),feedback=el('p'),input=el('input');input.type='file';input.accept='.json';dialog.className='technical-dialog';
