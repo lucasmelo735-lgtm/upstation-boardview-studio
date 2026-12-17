@@ -28,7 +28,7 @@ export async function saveAttachment(boardHash,file,caption,target=''){
  await tx('readwrite',s=>s.add(record));return record;
 }
 export function saveDownload(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
-const recordKey=/^upstation-(bv|notes|markers|injection|knowledge|repair-history|alias|highlights|pdf-notes|pdf-links):([a-f0-9]{64})$/;
+const recordKey=/^upstation-(bv|notes|markers|injection|knowledge|repair-history|repair-cases|repair-session|favorites|alias|highlights|pdf-notes|pdf-links):([a-f0-9]{64})$/;
 const preferenceKeys=new Set(['upstation-bv:colors','upstation-bv:intensity','upstation-hover-visible','upstation-markers-visible','upstation-note-indicators','upstation-board-panels','upstation-reader-split','upstation-view','upstation-multi-links']);
 const textFields=(x,fields)=>object(x)&&fields.every(k=>isText(x[k]));
 const optionalText=(x,fields)=>fields.every(k=>x[k]===undefined||isText(x[k]));
@@ -48,6 +48,9 @@ function safeRecord(key,v){
   case 'markers':return arr(v,validMarker);
   case 'knowledge':return arr(v,x=>validKnowledge(x,hash));
   case 'repair-history':return arr(v,x=>object(x));
+  case 'repair-cases':return arr(v,x=>object(x)&&id(x.id)&&isText(x.title)&&typeof x.closed==='boolean'&&optionalText(x,['serviceOrder','created','outcome','model','symptom','errorCode','cause','correction','result']));
+  case 'repair-session':return object(v)&&(v.id===''||id(v.id))&&['before','after'].includes(v.phase);
+  case 'favorites':return arr(v,x=>object(x)&&(x.kind==='component'?id(x.ref):x.kind==='net'&&(Number.isFinite(x.id)||id(x.id))));
   case 'alias':return object(v)&&['components','nets'].every(k=>v[k]===undefined||object(v[k])&&Object.values(v[k]).every(x=>isText(x,200)));
   case 'injection':return object(v)&&(v.board===undefined||v.board===null||Number.isFinite(v.board))&&(v.nets===undefined||object(v.nets)&&Object.values(v.nets).every(x=>Number.isFinite(x)));
   case 'highlights':return arr(v,x=>Array.isArray(x)&&x.length===2&&(Number.isFinite(x[0])||isText(x[0],200))&&/^#[0-9a-f]{6}$/i.test(x[1]));
