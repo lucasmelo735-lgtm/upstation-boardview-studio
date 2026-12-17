@@ -25,10 +25,11 @@ export async function readEquipment(entry){
  for(const name of names.filter(n=>manifestName.test(n)).sort((a,b)=>Number(b.toLowerCase()==='identificacao.json')-Number(a.toLowerCase()==='identificacao.json'))){
   const m=JSON.parse(await localBytes(join(folder,name),2*1024*1024));
   if(m.status!=='confirmed'||!Array.isArray(m.evidence)||!m.evidence.length||!m.evidence.every(v=>typeof v==='string'&&v.trim())||!Array.isArray(m.documents))throw Error('Identificação não confirmada: '+name);
-  const fields=['category','manufacturer','model','boardCode','revision'];
+  const fields=['category','manufacturer','boardCode','revision'];
   if(!fields.every(k=>typeof m[k]==='string'&&m[k].trim()))throw Error('Identificação incompleta');
   if(identity&&fields.some(k=>identity[k]!==m[k]))throw Error('Identificações conflitantes');
-  identity=Object.fromEntries(fields.map(k=>[k,m[k]]));
+  const models=[...new Set([...(identity?.models||[]),...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])].filter(v=>typeof v==='string').map(v=>v.trim()).filter(Boolean))];
+  identity={...Object.fromEntries(fields.map(k=>[k,m[k]])),models,model:models.join('; ')};
   for(const d of m.documents){
    if(typeof d.name!=='string'||d.name!==basename(d.name)||/[\\/:]/.test(d.name)||!kinds.has(d.kind)||!sha.test(d.sha256))throw Error('Documento inválido no manifesto');
    const key=d.name.toLowerCase(),prior=docs.get(key);
