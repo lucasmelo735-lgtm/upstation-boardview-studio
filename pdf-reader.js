@@ -111,10 +111,11 @@ associateButton.onclick=()=>{const hash=activeBoardHash();if(!active||!hash)retu
 function updateControls(){
  const t=active;$('pdf-page').value=t?.page||1;$('pdf-count').textContent=t?'/ '+t.doc.numPages:'';$('pdf-zoom').textContent=t?Math.round(t.scale*100)+'%':'—';$('pdf-fit').value=t?.fit||'';$('pdf-empty').hidden=!!t;$('pdf-detach').disabled=!t;$('pdf-back').disabled=!t||!(t.historyIndex>0);$('pdf-forward').disabled=!t||!((t.historyIndex??0)<(t.history?.length||0)-1);
 }
+function releaseInactivePdfCaches(){for(const t of tabs){if(t!==active&&t.doc){void t.doc.cleanup().catch(()=>{});}}}
 async function render(){
  const seq=++generation,t=active;viewReady=false;resetCapture();++searchSeq;$('pdf-results').replaceChildren();$('pdf-find-count').textContent='';$('pdf-query').value=t?.query||'';$('pdf-whole').checked=!!t?.whole;$('pdf-case').checked=!!t?.caseSensitive;updateAssociation();updateControls();showNotes();
  if(!t){stopThumbs();$('pdf-sidebar').replaceChildren();viewer?.setDocument(null);linkService?.setDocument(null);status('Nenhum PDF aberto');return;}
- try{await reader();if(seq!==generation)return;viewer.setDocument(null);linkService.setDocument(t.doc);viewer.setDocument(t.doc);status(t.name);if(!$('pdf-sidebar').hidden)void (sidebarMode==='thumbs'?renderThumbnails():renderOutline());if(standalone)document.title=t.name+' · UPStation BoardView Studio';}catch(e){if(seq===generation)status('PDF: '+e.message);}
+ try{await reader();if(seq!==generation)return;viewer.setDocument(null);linkService.setDocument(t.doc);viewer.setDocument(t.doc);releaseInactivePdfCaches();status(t.name);if(!$('pdf-sidebar').hidden)void (sidebarMode==='thumbs'?renderThumbnails():renderOutline());if(standalone)document.title=t.name+' · UPStation BoardView Studio';}catch(e){if(seq===generation)status('PDF: '+e.message);}
 }
 let openQueue=Promise.resolve();
 export function openPdf(file,targetPage=null,restoring=false,scale=1.25){
@@ -265,7 +266,7 @@ function stopThumbs(){thumbObserver?.disconnect();thumbGeneration++;}
 async function renderThumbnails(){
  stopThumbs();const seq=thumbGeneration,t=active,panel=$('pdf-sidebar');panel.replaceChildren();if(!t)return;
  const label=document.createElement('strong');label.textContent='Páginas';panel.append(label);
- thumbObserver=new IntersectionObserver(async entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;const button=entry.target;thumbObserver?.unobserve(button);if(seq!==thumbGeneration||active!==t)return;try{const p=await t.doc.getPage(Number(button.dataset.page));if(seq!==thumbGeneration||active!==t)return;const base=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(120/base.width,100/base.height)}),canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await p.render({canvasContext:canvas.getContext('2d'),viewport:v}).promise;if(seq===thumbGeneration&&active===t)button.prepend(canvas);}catch{}}},{root:panel,rootMargin:'80px'});
+ thumbObserver=new IntersectionObserver(async entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;const button=entry.target;thumbObserver?.unobserve(button);if(seq!==thumbGeneration||active!==t)return;try{const p=await t.doc.getPage(Number(button.dataset.page));if(seq!==thumbGeneration||active!==t)return;const base=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(120/base.width,100/base.height)}),canvas=document.createElement('canvas');canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);await p.render({canvasContext:canvas.getContext('2d'),viewport:v}).promise;if(seq===thumbGeneration&&active===t){button.prepend(canvas);const rendered=[...panel.querySelectorAll('.pdf-thumbnail canvas')];if(rendered.length>80){for(const old of rendered.filter(c=>c!==canvas).slice(0,rendered.length-80)){const parent=old.parentElement;old.width=old.height=0;old.remove();if(parent)thumbObserver?.observe(parent);}}}else{canvas.width=canvas.height=0;}}catch{}}},{root:panel,rootMargin:'80px'});
  // Cap DOM creation for pathological documents; page field remains available for all pages.
  for(let i=1;i<=Math.min(t.doc.numPages,2000);i++){const b=document.createElement('button');b.className='pdf-thumbnail';b.dataset.page=i;b.textContent='Página '+i;b.onclick=()=>page(i);panel.append(b);thumbObserver.observe(b);}
  if(t.doc.numPages>2000)panel.append('Use o campo de página para navegar além da 2000.');
@@ -288,7 +289,7 @@ export async function searchOpenPdfs(term,signal,onResult){
   for(const n of t.notes||[]){if(signal.aborted)return;if(n.text.toLowerCase().includes(query))onResult({label:t.name+' · nota pág. '+n.page+' · '+n.text,open:()=>openPdfResult(t,n.page)});}
   for(let i=1;i<=t.doc.numPages;i++){
    if(signal.aborted||!tabs.includes(t))break;
-   const p=await t.doc.getPage(i),text=(await p.getTextContent()).items.map(x=>x.str||'').join(' '),at=text.toLowerCase().indexOf(query);
+   const p=await t.doc.getPage(i),text=(await p.getTextContent()).items.map(x=>x.str||'').join(' '),at=text.toLowerCase().indexOf(query);if(t!==active)p.cleanup();
    if(at>=0){onResult({label:t.name+' · pág. '+i+' · '+text.slice(Math.max(0,at-30),at+query.length+45),open:()=>openPdfResult(t,i)});if(++hits>=200)return;}
   }
  }
