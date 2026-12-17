@@ -361,6 +361,7 @@ function renderSelection(){let s=$('selection'),pts=$('netpoints');s.replaceChil
   note.hidden=false;
   note.textContent=(count?count+' segmentos de cobre extraídos nesta NET.':'Sem trilhas físicas extraídas nesta NET.')+(links.links.length?' '+($('link-mode').value==='constellation'?'Constellation':'Netweb')+' · '+links.links.length+' ligações. Linhas tracejadas = ligação lógica, não trilha física.':'');
   if(board.aligned||board.split){const faces=el('div',undefined,'row');for(const faceName of ['TOP','BOTTOM']){const points=p.filter(q=>face(q)===faceName);const b=btn(faceName+' ('+points.length+')',()=>{setSide(faceName);fitNet();});b.disabled=!points.length;faces.append(b);}pts.append(faces);}
+  if(p.length){const nav=el('div',undefined,'row');const move=step=>{const points=netPads();if(!points.length)return;const index=points.findIndex(q=>q.id===selected?.id);const q=points[index<0?(step>0?0:points.length-1):(index+step+points.length)%points.length];if(!visible(q))setSide(face(q),false);cx=q.x;cy=q.y;selectPoint(q);};nav.append(btn('Pad anterior',()=>move(-1)),btn('Próximo pad',()=>move(1)));pts.append(nav);}
   if(visibleCount){const b=btn('Enquadrar NET',fitNet,'net-fit');b.id='fit-net';pts.append(b);}
   pts.append(el('small',p.length+' pads · '+visibleCount+' nesta vista'+(p.length-visibleCount?' · '+(p.length-visibleCount)+' fora da vista':''),'muted'));
  }
@@ -548,6 +549,12 @@ document.body.append(appearanceDialog);
 const appearanceButton=btn('Aparência',()=>{openSettings(false);appearanceDialog.showModal();});
 appearanceButton.title='Configurar cores da placa e do fundo';
 settingsButton.after(appearanceButton);
+const shortcutsButton=btn('Atalhos',()=>{
+ const dialog=el('dialog');dialog.append(el('h2','Atalhos do Studio'));
+ for(const [key,label] of [['F','Enquadrar placa'],['R','Girar'],['M','Espelhar'],['0 / 1 / 2','Ambas as faces / TOP / BOTTOM'],['+ / −','Zoom'],['Setas','Deslocar placa'],['Espaço','Modo mão'],['Esc','Limpar seleção'],['Ctrl+F (PDF)','Buscar texto'],['F3 / Shift+F3 (PDF)','Próximo / anterior resultado']]){const row=el('p');row.append(el('strong',key),document.createTextNode(' — '+label));dialog.append(row);}
+ dialog.append(btn('Fechar',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+});appearanceButton.after(shortcutsButton);
+
 for(const [key,palette] of Object.entries({surface:['#292e28','#181818','#eeeeee','#205d3c','#244d78','#78282b'],background:['#424242','#181818','#777777','#dddddd','#ffffff']})){
  const input=colorInputs.get(key),row=el('div');row.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
  for(const color of palette){const swatch=btn('',()=>{visualColors[key]=color;applyColors();});swatch.title=color;swatch.setAttribute('aria-label',colorFields[key]+' '+color);swatch.style.cssText='background:'+color+';width:28px;height:28px;border:1px solid #888';row.append(swatch);}
