@@ -164,6 +164,8 @@ else app.whenReady().then(() => {
     if(answer.response!==1)return null;
     return libraryCall('restoreDuplicate',root,id);
   });
+  handle('scanStatus',()=>libraryCall('scanStatus'));
+  handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
   handle('scan', force => libraryCall('scan',force===true));
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
