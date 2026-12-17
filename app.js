@@ -77,10 +77,16 @@ function currentLinks(){
 function screenBox(points){let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of points){const s=toScreen(p);minX=Math.min(minX,s.x);minY=Math.min(minY,s.y);maxX=Math.max(maxX,s.x);maxY=Math.max(maxY,s.y);}return {w:maxX-minX,h:maxY-minY};}
 function shapePath(polygon){ctx.beginPath();for(let i=0;i<polygon.length;i++){const p=toScreen(polygon[i]);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);}ctx.closePath();}
 function geomBox(g){const b=g.bounds;return [{x:b.minX,y:b.minY},{x:b.maxX,y:b.minY},{x:b.maxX,y:b.maxY},{x:b.minX,y:b.maxY}];}
+let isolateCircuit=false,componentFilter='';
+function circuitNets(){return new Set(part?board.parts.filter(p=>p.ref===part).flatMap(p=>p.pins.map(q=>q.net)).filter(n=>n!=null&&board.nets.has(n)):net!==null?[net]:[]);}
+function circuitActive(){return isolateCircuit&&board&&(part!==null||net!==null);}
+function circuitPoint(p){return !circuitActive()||p.ref===part&&part!==null||circuitNetsCache.has(p.net);}
+let circuitNetsCache=new Set();
+function componentShown(p){return (!componentFilter||p.ref.toUpperCase().startsWith(componentFilter))&&(!circuitActive()||p.ref===part||p.pins.some(q=>circuitNetsCache.has(q.net)));}
 function drawBodies(parts){
  if(!$('bodies').checked)return;
  for(const p of parts){
-  if(!visible(p))continue;const g=spatial.geometries.get(p);if(!g)continue;
+  if(!visible(p)||!componentShown(p))continue;const g=spatial.geometries.get(p);if(!g)continue;
   const box=screenBox(geomBox(g));if(box.w<3&&box.h<3)continue;
   const active=part===p.ref,estimated=g.source==='estimated';
   ctx.save();ctx.globalAlpha=active||net===null&&part===null?1:intensity.bodies;ctx.lineWidth=active?1.35:.85;ctx.strokeStyle=active?'#d3c69b':estimated?'#929789':'#a3a598';
@@ -92,7 +98,7 @@ function drawBodies(parts){
 }
 function drawComponentLabels(parts,dim){
  for(const p of parts){
-  if(!visible(p))continue;
+  if(!visible(p)||!componentShown(p))continue;
   const g=spatial.geometries.get(p);if(!g)continue;
   const poly=g.polygon||g.outline||geomBox(g), center=toScreen(g.center);
   if(center.x<0||center.y<0||center.x>W||center.y>H)continue;
@@ -154,6 +160,7 @@ function draw(){
  ctx.fillStyle='#888';ctx.fillRect(full/2,0,1,H);updateZoomLabel();
 }
 function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fillStyle=visualColors.background;ctx.fillRect(0,0,W,H);if(!board||!spatial)return;updateZoomLabel();
+ circuitNetsCache=circuitActive()?circuitNets():new Set();
  const viewport=screenBounds(camera(),48),selection={selected,net,part},dim=Boolean(selected||net!==null||part!==null),parts=spatial.parts.query(viewport);
  ctx.fillStyle=visualColors.surface;
  ctx.beginPath();
@@ -170,8 +177,8 @@ function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fil
  for(const l of enabled){
   const widths=new Map();
   for(const t of spatial.traces.get(l)?.query(viewport)||[]){
-   if(!visibleLine(t))continue;
-   const hi=net!==null&&t.net===net,table=hi?highlights:widths;
+   if(!visibleLine(t)||!circuitPoint(t))continue;
+   const hi=circuitActive()?circuitNetsCache.has(t.net):net!==null&&t.net===net,table=hi?highlights:widths;
    const width=Math.max(hi?1.7:.45,Math.min(40,Math.round(t.width*zoom*2)/2));let list=table.get(width);if(!list)table.set(width,list=[]);list.push(t);
   }
   for(const [w,list] of widths)segmentSet(list,dim?visualColors.neutral:color(l),w,(dim?.24:.46)*intensity.traces);
@@ -179,12 +186,12 @@ function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fil
  for(const [w,list] of highlights)segmentSet(list,visualColors.net,w,1);
  const {links}=currentLinks();
  if(links.length){ctx.save();ctx.setLineDash([6,5]);ctx.strokeStyle=visualColors.logical;ctx.globalAlpha=(links.length>5?.57:.83)*intensity.logical;ctx.lineWidth=links.length>5?1.15:1.5;ctx.beginPath();for(const {from,to} of links){const a=toScreen(from),b=toScreen(to);ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);}ctx.stroke();ctx.restore();}
- if($('vias').checked){for(const v of spatial.vias.query(viewport)){if(!visible(v)||!viaEnabled(v))continue;const p=toScreen(v),r=Math.max(1.1,v.w*zoom/2),tone=pointTone(v,selection,{via:true,colors:visualColors});ctx.strokeStyle=tone.color;ctx.lineWidth=tone.role==='selected'?2:tone.role==='net'?1.5:.7;ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI);ctx.stroke();if(tone.role==='selected'){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,r+1.5,0,2*Math.PI);ctx.stroke();}}}
+ if($('vias').checked){for(const v of spatial.vias.query(viewport)){if(!visible(v)||!viaEnabled(v)||!circuitPoint(v))continue;const p=toScreen(v),r=Math.max(1.1,v.w*zoom/2),tone=pointTone(v,selection,{via:true,colors:visualColors});ctx.strokeStyle=tone.color;ctx.lineWidth=tone.role==='selected'?2:tone.role==='net'?1.5:.7;ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI);ctx.stroke();if(tone.role==='selected'){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,r+1.5,0,2*Math.PI);ctx.stroke();}}}
  const measured=new Set(measures.map(m=>m.pointId)),pending=new Set(requests.filter(r=>!r.completed).map(r=>r.pointId)),pendingNets=new Set(requests.filter(r=>!r.completed&&r.netId!=null).map(r=>r.netId));
  const isPending=p=>pending.has(p.id)||pendingNets.has(p.net);
  if($('pads').checked){
   const groups=[[],[],[]];
-  for(const p of spatial.pins.query(viewport)){if(!visible(p))continue;const tone=pointTone(p,selection,{measured:measured.has(p.id),pending:isPending(p),colors:visualColors});groups[tone.role==='selected'?2:tone.role==='net'||tone.role==='component'?1:0].push({p,tone});}
+  for(const p of spatial.pins.query(viewport)){if(!visible(p)||!circuitPoint(p))continue;const tone=pointTone(p,selection,{measured:measured.has(p.id),pending:isPending(p),colors:visualColors});groups[tone.role==='selected'?2:tone.role==='net'||tone.role==='component'?1:0].push({p,tone});}
   for(const group of groups)for(const {p,tone} of group){const s=toScreen(p),w=Math.max(1.5,p.w*zoom),h=Math.max(1.5,p.h*zoom);ctx.save();ctx.translate(s.x,s.y);ctx.rotate((angle-(p.angle||0)*mirror)*Math.PI/180);ctx.fillStyle=tone.color;ctx.beginPath();if(p.shape===1)ctx.ellipse(0,0,w/2,h/2,0,0,2*Math.PI);else ctx.rect(-w/2,-h/2,w,h);ctx.fill();if(tone.role==='selected'||tone.role==='pending'){ctx.strokeStyle=tone.role==='selected'?'#ffffff':visualColors.pending;ctx.lineWidth=1;ctx.stroke();}ctx.restore();}
  }
  if($('labels').checked)drawComponentLabels(parts,dim);
@@ -352,6 +359,10 @@ function setSide(s,reset=false){
 }
 document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>setSide(b.dataset.side));
 $('fit').onclick=fit;
+const isolateButton=btn('Isolar circuito',()=>{isolateCircuit=!isolateCircuit;isolateButton.setAttribute('aria-pressed',String(isolateCircuit));isolateButton.classList.toggle('active',isolateCircuit);schedule();});
+isolateButton.setAttribute('aria-pressed','false');isolateButton.title='Exibe somente pads e cobre das NETs da seleção; não infere conexões.';
+const filterInput=el('input');filterInput.placeholder='Prefixo: R, C, U…';filterInput.setAttribute('aria-label','Filtrar corpos e referências por prefixo');filterInput.style.maxWidth='130px';filterInput.oninput=()=>{componentFilter=filterInput.value.trim().toUpperCase();schedule();};
+$('fit').after(isolateButton,filterInput);
 const fullscreenButton=btn('Tela cheia',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.querySelector('.workspace').requestFullscreen();}catch(e){status('Tela cheia indisponível: '+e.message);}});
 fullscreenButton.id='board-fullscreen';$('fit').after(fullscreenButton);
 document.addEventListener('fullscreenchange',()=>{fullscreenButton.textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia';resize();});
