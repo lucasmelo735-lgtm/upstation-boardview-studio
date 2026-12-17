@@ -103,6 +103,19 @@ async function search() {
             } catch (error) { status(error.message); }
           };
           item.append(open);
+          if(api.addCompatibleModels&&row.identityStatus==='confirmed'){
+            const edit=document.createElement('button');edit.textContent='Adicionar modelos';
+            edit.onclick=()=>{
+              const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input');
+              input.placeholder='Modelos separados por ponto e vírgula';input.required=true;input.maxLength=500;
+              const save=document.createElement('button');save.textContent='Salvar';
+              const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();
+              form.append(line('Modelos atuais: '+(row.model||'Nenhum')),input,save,cancel);d.append(form);panel.append(d);
+              d.addEventListener('close',()=>d.remove(),{once:true});
+              form.onsubmit=async e=>{e.preventDefault();save.disabled=true;cancel.disabled=true;try{await api.addCompatibleModels(row.id,input.value.split(';').map(v=>v.trim()).filter(Boolean));d.close();await search();}catch(error){status(error.message);}finally{save.disabled=false;cancel.disabled=false;}};
+              d.showModal();
+            };item.append(edit);
+          }
           if(api.openEquipment){
            const equipment=document.createElement('button');
            equipment.textContent='Abrir equipamento';
