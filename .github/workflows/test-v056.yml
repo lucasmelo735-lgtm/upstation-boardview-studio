@@ -1,0 +1,25 @@
+name: BoardView v0.5.6 tests only
+on:
+  push:
+    branches: [develop-v0.5]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[test-v056]'))
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prepare:pdf
+      - run: node --check app.js
+      - run: node --check pdf-reader.js
+      - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:ui
