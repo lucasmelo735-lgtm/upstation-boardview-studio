@@ -81,9 +81,10 @@ async function search() {
     const box = get('results');
     box.replaceChildren();
     for (const row of rows) {
+      if(row.kind==='binary')continue;
       const item = document.createElement('div');
       const label = document.createElement('span');
-      label.textContent = [row.name, row.kind === 'binary' ? 'Candidato a BIOS' : '',
+      label.textContent = [row.name, 
         row.boardCode, row.revision, row.model, row.page ? 'Pág. ' + row.page : '',
         row.match, row.change === 'unavailable' ? 'Indisponível' : ''].filter(Boolean).join(' · ');
       label.title = row.indexError || row.path;
@@ -179,9 +180,9 @@ async function importBatch(inspected=null){
   if(/^(PS[2345]|XBOX|SWITCH)/.test(model))category.value='Consoles';
   else if(/^(XPS|INSPIRON|LATITUDE|THINKPAD|IDEAPAD|NP)/.test(model))category.value='Notebooks';
   form.append(category);
-  for(const [name,label,value] of [['manufacturer','Fabricante',batch.manufacturer],['model','Modelo',batch.model],['boardCode','Placa',batch.boardCode],['revision','Revisão',batch.revision],['evidence','Evidência da identificação',batch.warning?'':batch.entries.flatMap(e=>(e.hints?.codes||[]).map(c=>e.name+': '+c.code+' ('+c.evidence.join(', ')+')')).join('; ').slice(0,500)]]){
+  for(const [name,label,value] of [['manufacturer','Fabricante (opcional)',batch.manufacturer],['model','Modelos compatíveis (opcional; separados por ponto e vírgula)',batch.model],['boardCode','Código da placa',batch.boardCode],['revision','Revisão (opcional)',batch.revision],['observations','Observações (opcional)','']]){
    const field=document.createElement('label'),input=document.createElement('input');
-   input.name=name;input.value=value||'';input.required=true;input.maxLength=500;field.append(label,input);form.append(field);
+   input.name=name;input.value=value||'';input.required=name==='boardCode';input.maxLength=500;field.append(label,input);form.append(field);
   }
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';form.append(cancel,submit);
