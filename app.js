@@ -166,11 +166,12 @@ function drawRuler(){
  if(rulerPoints.length===2){const d=Math.hypot(rulerPoints[1].x-rulerPoints[0].x,rulerPoints[1].y-rulerPoints[0].y),u=String(board.unit||'').toLowerCase(),label=u==='mil'? (d*.0254).toFixed(3)+' mm':u==='mm'?d.toFixed(3)+' mm':d.toFixed(2)+' unid. do arquivo';ctx.font='bold 13px system-ui';ctx.textAlign='center';const x=(a.x+b.x)/2,y=(a.y+b.y)/2-12;ctx.lineWidth=4;ctx.strokeStyle='#202020';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);}
  ctx.restore();
 }
+let loupeScratch;
 function drawLoupe(){
  if(!loupeMode||!loupePosition||!board)return;
  const {x,y}=loupePosition,r=65;if(x<0||y<0||x>W||y>H)return;
- const scratch=document.createElement('canvas');scratch.width=130*dpr;scratch.height=130*dpr;
- const sc=scratch.getContext('2d');sc.drawImage(canvas,(x-r/2)*dpr,(y-r/2)*dpr,r*dpr,r*dpr,0,0,scratch.width,scratch.height);
+ const scratch=loupeScratch||(loupeScratch=document.createElement('canvas'));const size=Math.round(130*dpr);if(scratch.width!==size||scratch.height!==size){scratch.width=size;scratch.height=size;}
+ const sc=scratch.getContext('2d');sc.clearRect(0,0,scratch.width,scratch.height);sc.drawImage(canvas,(x-r/2)*dpr,(y-r/2)*dpr,r*dpr,r*dpr,0,0,scratch.width,scratch.height);
  const lx=Math.max(r,Math.min(W-r,x+85)),ly=Math.max(r,Math.min(H-r,y-85));
  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.beginPath();ctx.arc(lx,ly,r,0,Math.PI*2);ctx.clip();ctx.drawImage(scratch,lx-r,ly-r,r*2,r*2);ctx.restore();ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.strokeStyle='#ffcf57';ctx.lineWidth=2;ctx.beginPath();ctx.arc(lx,ly,r,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
@@ -302,7 +303,7 @@ function drawMeasurementOverlay(){
   const p=locate(id);if(!p||!visible(p)||!circuitPoint(p))continue;
   const q=toScreen(p);if(q.x<0||q.x>W||q.y<0||q.y>H)continue;
   const label=String(m.value).slice(0,40)+' '+String(m.unit).slice(0,20)+' · '+String(m.condition).slice(0,60)+(m.repairPhase==='before'?' · Antes':m.repairPhase==='after'?' · Depois':'');
-  const width=ctx.measureText(label).width+10,x=Math.max(0,Math.min(W-width,q.x+8)),y=Math.max(9,Math.min(H-9,q.y-12));
+  const width=Math.min(W,ctx.measureText(label).width+10),x=Math.max(0,Math.min(W-width,q.x+8)),y=Math.max(9,Math.min(H-9,q.y-12));
   const cells=[];for(let col=Math.floor(x/32);col<=Math.floor((x+width)/32);col++)for(let row=Math.floor((y-9)/20);row<=Math.floor((y+9)/20);row++)cells.push(col+':'+row);
   if(cells.some(c=>occupied.has(c)))continue;cells.forEach(c=>occupied.add(c));
   ctx.fillStyle='#202622';ctx.fillRect(x,y-9,width,18);ctx.fillStyle='#e0f2e5';ctx.fillText(label,x+5,y,Math.max(1,W-x-10));
@@ -639,7 +640,8 @@ function persist(){
  backupRecord('diagnostic',{requests,symptom});
  updateSaveIndicator();
 }
-function locate(id){if(id==null||!board)return undefined;return board.pins.find(p=>p.id===id)||board.vias.find(p=>p.id===id);}
+const pointIndexes=new WeakMap();
+function locate(id){if(id==null||!board)return undefined;let index=pointIndexes.get(board);if(!index){index=new Map();for(const p of [...board.vias,...board.pins])if(p.id!=null)index.set(p.id,p);pointIndexes.set(board,index);}return index.get(id);}
 const stages=[['standby','Standby'],['post-standby','Pós-standby'],['start','Start'],['other','Outras condições']];
 function requestStage(r){return stages.some(([k])=>k===r.stage)?r.stage:({'Standby':'standby','Pós-standby':'post-standby','Durante start':'start','Ligado':'other'})[r.condition]||'other';}
 function normalizeRequest(r){
