@@ -177,6 +177,24 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   return {
     listSources, addSources, readDocument,
     async readEquipment(id){return readEquipment(await catalogEntry(id));},
+    async readMirroredRecord(hash,type){
+      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history'].includes(type))throw Error('Registro inválido');
+      const roots=listSources(),folders=new Set();
+      for(const row of byHash.all(hash)){
+        const entry=JSON.parse(row.data);
+        if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash)folders.add(dirname(current.path));}catch{}
+      }
+      if(folders.size!==1)return null;
+      const path=join([...folders][0],'Registros_UPStation',hash,type+'.json');
+      try{
+        const info=await stat(path);
+        if(relative(path,await realpath(path))!==''||!info.isFile()||info.size>16*1024*1024)throw Error('Registro inválido');
+        const value=JSON.parse(await readFile(path,'utf8'));
+        if(value.board?.sha256!==hash)throw Error('Hash divergente');
+        return value;
+      }catch(error){if(error.code==='ENOENT')return null;throw error;}
+    },
     async mirrorRecord(hash,type,value){
       if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history'].includes(type))throw Error('Registro inválido');
       if(typeof value!=='string'||value.length>16*1024*1024||JSON.parse(value).board?.sha256!==hash)throw Error('Conteúdo inválido');
