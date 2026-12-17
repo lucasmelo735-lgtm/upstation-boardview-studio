@@ -206,7 +206,7 @@ function drawSingle(offset=0){ctx.setTransform(dpr,0,0,dpr,offset*dpr,0);ctx.fil
  }
  if($('labels').checked)drawComponentLabels(parts,dim);
  drawPinMarkers(parts);
- drawPadNumbers(viewport);drawTechnicalMarkers();
+ drawPadNumbers(viewport);drawExtraHighlights(viewport);drawTechnicalMarkers();
 }
 function pointLabel(p){return p.ref?p.ref+(aliasFor('components',p.ref)?' ('+aliasFor('components',p.ref)+')':'')+' · pino '+p.pin:p.from==null?'Via (camadas não informadas)':'Via '+p.from+' → '+p.to;}
 function hit(x,y){if(dualFace()){const half=W/2;return inFacePanel(x<half?'TOP':'BOTTOM',()=>hitSingle(x<half?x:x-half,y));}return hitSingle(x,y);}
@@ -278,6 +278,10 @@ function renderContinuityTools(container){if(!selected||net===null)return;const 
  const other=netPads().filter(p=>p.id!==origin.id&&face(p)!==face(origin));if(other.length){panel.append(el('small','Outras faces (sem estimativa de distância)'));for(const p of other)panel.append(btn(pointLabel(p)+' · '+face(p),()=>focusPoint(p),'point'));}
  container.append(panel);}
 function hoverDescription(p){const component=p.kind==='component',ref=component?p.component.ref:p.ref,n=component?null:p.net,parts=[component?ref+' · '+p.component.pins.length+' pinos':(p.id?pointLabel(p):'Trilha · camada '+p.layer),component?face(p.component):face(p)];if(n!=null)parts.push(netName(n));const notes=technicalNotes().filter(t=>t.kind==='components'&&t.target===ref||n!=null&&t.kind==='nets'&&t.target===netName(n));const readings=measures.filter(m=>component?m.ref===ref:m.pointId===p.id).slice(-3);for(const m of readings)parts.push((m.kind==='reference'?'Ref. ':'')+m.type+': '+m.value+' '+m.unit);if(notes.length)parts.push(notes[0].text.slice(0,160));return parts.join(' | ');}
+const highlightedNets=new Map(),highlightPalette=['#ff6464','#54d9ff','#e9d65b','#c695ff','#6ee7a0','#ffab55'];let highlightHash='';
+function activeHighlights(){if(highlightHash!==fingerprint){highlightedNets.clear();highlightHash=fingerprint;}return highlightedNets;}
+function renderMultiNet(container){if(!board)return;const map=activeHighlights(),panel=el('details');panel.append(el('summary','NETs destacadas ('+map.size+')'));if(net!==null){const id=net;panel.append(btn('Adicionar NET atual',()=>{if(!map.has(id))map.set(id,highlightPalette[map.size%highlightPalette.length]);renderSelection();schedule();}));}for(const [id,color] of map){const row=el('div',undefined,'row'),picker=el('input');picker.type='color';picker.value=color;picker.oninput=()=>{map.set(id,picker.value);schedule();};row.append(picker,btn(netName(id),()=>selectNet(id)),btn('×',()=>{map.delete(id);renderSelection();schedule();}));panel.append(row);}if(map.size)panel.append(btn('Limpar destaques',()=>{map.clear();renderSelection();schedule();}));container.append(panel);}
+function drawExtraHighlights(viewport){const map=activeHighlights();if(!map.size)return;ctx.save();for(const p of spatial.pins.query(viewport)){if(!visible(p)||!map.has(p.net))continue;const q=toScreen(p);ctx.strokeStyle=map.get(p.net);ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,Math.max(3,Math.max(p.w||0,p.h||0)*zoom/2+2),0,Math.PI*2);ctx.stroke();}for(const l of enabled){const groups=new Map();for(const t of spatial.traces.get(l)?.query(viewport)||[]){if(!visibleLine(t)||!map.has(t.net))continue;const color=map.get(t.net);if(!groups.has(color))groups.set(color,[]);groups.get(color).push(t);}for(const [color,list] of groups)segmentSet(list,color,2,1);}ctx.restore();}
 function renderTargetTools(container){
  if(!board||!fingerprint)return;
  const targets=[];if(part)targets.push(['components',part]);if(net!==null)targets.push(['nets',netName(net)]);
@@ -299,7 +303,7 @@ function renderSelection(){let s=$('selection'),pts=$('netpoints');s.replaceChil
  else if(net!==null)s.append(el('strong',netName(net)+(aliasFor('nets',netName(net))?' · '+aliasFor('nets',netName(net)):'')));
  else if(part)s.append(el('strong',part));else s.append(el('div','Clique em um componente, pad, via ou trilha.','muted'));
  if(part){const owner=board.parts.find(p=>p.ref===part&&(!selected||p.pins.includes(selected))),g=spatial?.geometries.get(owner);if(g)s.append(el('small',g.source==='estimated'?' · Corpo aproximado pelos pads':g.source==='file-bounds'?' · Limites fornecidos pelo arquivo':' · Contorno fornecido pelo arquivo','body-source'));}
- renderTargetTools(s);renderInjectionDefaults(s);renderMarkerTools(s);renderContinuityTools(s);
+ renderTargetTools(s);renderInjectionDefaults(s);renderMarkerTools(s);renderContinuityTools(s);renderMultiNet(s);
  let p=net!==null?netPads():part&&!selected?board.pins.filter(p=>p.ref===part):selected?.ref?[selected]:[];
  if(net!==null){
   const count=netTraceCount(),visibleCount=p.filter(visible).length,links=currentLinks();
