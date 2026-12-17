@@ -227,11 +227,12 @@ function pointLabel(p){return p.ref?p.ref+(aliasFor('components',p.ref)?' ('+ali
 function hit(x,y){if(dualFace()){const half=W/2;return inFacePanel(x<half?'TOP':'BOTTOM',()=>hitSingle(x<half?x:x-half,y));}return hitSingle(x,y);}
 function hitSingle(x,y){
  if(!board||!spatial)return null;
+ circuitNetsCache=circuitNets();
  const q=fromScreen(x,y),r=8/zoom,box={minX:q.x-r,maxX:q.x+r,minY:q.y-r,maxY:q.y+r};
  function points(list,via=false){
   let best=null,score=Infinity;
   for(const p of list){
-   if(!visible(p)||via&&!viaEnabled(p))continue;
+   if(!visible(p)||!circuitPoint(p)||via&&!viaEnabled(p))continue;
    const s=toScreen(p),dx=x-s.x,dy=y-s.y,a=(angle-(p.angle||0)*mirror)*Math.PI/180;
    const px=dx*Math.cos(a)+dy*Math.sin(a),py=-dx*Math.sin(a)+dy*Math.cos(a);
    const hw=Math.max(.75,(p.w||0)*zoom/2),hh=Math.max(.75,(p.h||p.w||0)*zoom/2);
@@ -247,14 +248,14 @@ function hitSingle(x,y){
  if(via)return via;
  let dist=Infinity,trace=null;
  for(const l of enabled)for(const t of spatial.traces.get(l)?.query(box)||[]){
-  if(!visibleLine(t))continue;
+  if(!visibleLine(t)||!circuitPoint(t))continue;
   const dx=t.x2-t.x,dy=t.y2-t.y,k=Math.max(0,Math.min(1,((q.x-t.x)*dx+(q.y-t.y)*dy)/(dx*dx+dy*dy||1))),dd=Math.hypot(q.x-t.x-dx*k,q.y-t.y-dy*k);
   if(dd<=Math.max(4/zoom,(t.width||0)/2+2/zoom)&&dd<dist){dist=dd;trace=t;}
  }
  if(trace)return trace;
  if($('bodies').checked){
   let hitPart=null,minArea=Infinity;
-  for(const p of spatial.parts.query(box)){const g=spatial.geometries.get(p);if(!g||!visible(p))continue;
+  for(const p of spatial.parts.query(box)){const g=spatial.geometries.get(p);if(!g||!visible(p)||!componentShown(p))continue;
    const poly=g.polygon||geomBox(g),b=g.bounds,area=(b.maxX-b.minX)*(b.maxY-b.minY);
    if(area>0&&area<minArea&&polygonContains(poly,q)){hitPart=p;minArea=area;}
   }
