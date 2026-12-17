@@ -289,6 +289,31 @@ $('mirror').onclick=()=>{mirror*=-1;$('mirror').setAttribute('aria-pressed',Stri
 function clearSelection(){selected=null;net=null;part=null;if(board)renderSelection();schedule();}
 $('clear').onclick=clearSelection;
 let drag=null,hoverFrame=0,hoverPos=null;
+const touches=new Map();let pinch=null;
+function touchPair(){const [a,b]=touches.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)};}
+canvas.style.touchAction='none';
+canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='touch'||!board)return;
+ touches.set(e.pointerId,pointerXY(e));
+ if(touches.size>=2){e.preventDefault();e.stopImmediatePropagation();drag=null;canvas.classList.remove('panning');canvas.setPointerCapture(e.pointerId);pinch=touchPair();hideHover();}
+},true);
+canvas.addEventListener('pointermove',e=>{
+ if(!touches.has(e.pointerId))return;
+ touches.set(e.pointerId,pointerXY(e));
+ if(!pinch||touches.size<2)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const next=touchPair(),anchor=fromScreen(pinch.x,pinch.y);
+ if(pinch.d>0&&next.d>0){zoomAt(next.d/pinch.d,pinch.x,pinch.y);const at=fromScreen(next.x,next.y);cx+=anchor.x-at.x;cy+=anchor.y-at.y;schedule();}
+ pinch=next;
+},true);
+function endTouch(e){
+ if(!touches.has(e.pointerId))return;
+ const wasPinch=!!pinch;touches.delete(e.pointerId);
+ if(wasPinch){e.stopImmediatePropagation();drag=null;if(touches.size>=2)pinch=touchPair();else if(!touches.size)pinch=null;}
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,endTouch,true);
+window.addEventListener('blur',()=>{touches.clear();pinch=null;});
+
 function pointerXY(e){const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
 function hideHover(){$('hover').hidden=true;hoverPos=null;}
 function finishDrag(e,cancel=false){
@@ -460,6 +485,15 @@ const pasteButton=btn('Colar roteiro do ChatGPT',async()=>{try{if(!board)throw E
 
 function sessionDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open('upstation-boardview',1);q.onupgradeneeded=()=>q.result.createObjectStore('session');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
 async function cacheBoard(file){const db=await sessionDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('session','readwrite');tx.objectStore('session').put({file,name:file.name},'last');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
+async function clearCachedBoard(){const db=await sessionDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('session','readwrite');tx.objectStore('session').delete('last');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
+const closeBoardButton=btn('×',async()=>{
+ persist();clearTimeout(saveTimer);++loadSeq;cancelDecode?.();cancelDecode=null;worker?.terminate();worker=null;
+ board=null;spatial=null;surfaceBoard=null;surfaceLoops=[];logicalCache=null;fingerprint='';name='';selected=null;net=null;part=null;measures=[];requests=[];enabled.clear();drag=null;touches.clear();pinch=null;
+ $('filename').textContent='Nenhuma placa aberta';$('empty').hidden=false;$('loading').hidden=true;$('search').value='';$('results').replaceChildren();$('results').hidden=true;$('layers').replaceChildren();$('stats').textContent='Abra um arquivo de boardview.';$('selection').textContent='Clique em um pad, via ou trilha.';$('netpoints').replaceChildren();$('logical-note').hidden=true;$('history').replaceChildren();$('requests').replaceChildren();$('symptom').value='';$('value').value='';$('notes').value='';$('save').disabled=true;closeBoardButton.hidden=true;renderKnowledge();hideHover();updateZoomLabel();schedule();
+ try{await clearCachedBoard();status('Placa fechada');}catch{status('Placa fechada; falha ao limpar recuperação local.');}
+});
+closeBoardButton.id='close-board';closeBoardButton.title='Fechar boardview';closeBoardButton.setAttribute('aria-label','Fechar boardview');closeBoardButton.hidden=true;$('filename').after(closeBoardButton);
+window.addEventListener('upstation-board-ready',()=>{closeBoardButton.hidden=!board;});
 async function restoreBoard(){const db=await sessionDB();try{const saved=await new Promise((resolve,reject)=>{const q=db.transaction('session').objectStore('session').get('last');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});if(saved&&!board&&!loadSeq)openFile(new File([saved.file],saved.name));}finally{db.close();}}
 let aliases={components:{},nets:{}};
 function loadAliases(){try{aliases=JSON.parse(localStorage.getItem('upstation-alias:'+fingerprint)||'{}')||{};}catch{aliases={};}aliases.components=aliases.components||{};aliases.nets=aliases.nets||{};}
