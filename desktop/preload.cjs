@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   scanStatus:()=>ipcRenderer.invoke('library:scanStatus'),
   pauseScan:paused=>ipcRenderer.invoke('library:pauseScan',paused),
   scan: force => ipcRenderer.invoke('library:scan',force===true),
+  reviewQueue:offset=>ipcRenderer.invoke('library:reviewQueue',offset),
   search: query => ipcRenderer.invoke('library:search', query),
   organize: (id, fields) => ipcRenderer.invoke('library:organize', id, fields),
   addCompatibleModels: (id,models) => ipcRenderer.invoke('library:addCompatibleModels',id,models),
