@@ -483,6 +483,11 @@ function backupRecord(type, fields){
 async function recoverRecords(hash){
  const api=window.upstationLibrary;
  if(!api)return;
+ for(const [type,prefix] of Object.entries(optionalRecords)){
+  const key=prefix+hash;
+  if(localStorage.getItem(key)!==null)continue;
+  try{const record=await api.readRecord(hash,type);if(record?.board?.sha256===hash&&record.data!==undefined&&localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(record.data));}catch(error){console.warn('Recuperação opcional:',error.message);}
+ }
  const sessionKey='upstation-bv:'+hash,mappingKey='upstation-alias:'+hash;
  if(!localStorage.getItem(sessionKey)){
   const [measurement,diagnostic]=await Promise.all([api.readRecord(hash,'measurements'),api.readRecord(hash,'diagnostic')]);
@@ -495,8 +500,12 @@ async function recoverRecords(hash){
   if(map&&!localStorage.getItem(mappingKey))localStorage.setItem(mappingKey,JSON.stringify(map));
  }
 }
+const optionalRecords={notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:'};
 function persist(){
  if(!fingerprint)return;
+ for(const [type,prefix] of Object.entries(optionalRecords)){
+  try{const raw=localStorage.getItem(prefix+fingerprint);if(raw!==null)backupRecord(type,{data:JSON.parse(raw)});}catch(error){console.warn('Registro opcional:',error.message);}
+ }
  const symptom=$('symptom').value;
  try{localStorage.setItem('upstation-bv:'+fingerprint,JSON.stringify({measures,requests,symptom,view:{zoom,cx,cy,angle,mirror,side,enabled:[...enabled],pointId:selected?.id,net,part}}));}
  catch{status('Armazenamento local indisponível; exporte a sessão.');}
