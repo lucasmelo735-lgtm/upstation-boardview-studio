@@ -30,3 +30,4 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 ### v0.5.7 — correção de compactados e quinto lote
 - Corrigido painel pequeno com PDF/boardview: botão de compactado não força outra linha, inspector possui área de rolagem utilizável e abas em fila única no dock. Run 50297921927: 63/63 lógica, 21/21 interface aprovados.
 - Cancelamento e pausa de indexação, checkpoint persistente dos SHA-256, retomada de documentos concluídos, proteção contra reconciliação parcial e troca de pasta durante operações. 64 testes locais aprovados, um teste de decoder não executado no ambiente local; CI pendente.
+- Quinto lote validado: 65 testes de lógica e 22 de interface passaram no Windows (run 50298371353). Sem build/publicação.

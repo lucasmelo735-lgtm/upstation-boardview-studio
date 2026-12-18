@@ -84,3 +84,4 @@ ZIP aprimorado (Worker, seleção prévia, limites, CRC e cancelamento); RAR4/RA
 
 ### Quinto lote — indexação retomável
 Cancelamento cooperativo, checkpoints de SHA-256 no SQLite, retomada após reinício, pausa e controles compactos no painel da biblioteca; registros concluídos preservados e nenhuma remoção reconciliada em scans interrompidos. Revalidar hash ignora caches. A leitura da árvore recomeça; cursor persistente de diretório e cancelamento imediato de decodificadores pesados não implementados. Validação do quinto lote ainda pendente. Próximo: revisão guiada do acervo legado, sessão/backup por identidade e refinamento de medições/reparos.
+- Validação do quinto lote aprovada (run 50298371353; 65 lógica, 22 UI); seguir fila guiada de revisão, sessão e medições sem compilar/publicar.
