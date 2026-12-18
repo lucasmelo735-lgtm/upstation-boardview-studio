@@ -203,3 +203,5 @@ Feedback da bancada orienta a próxima versão: navegação explícita placa→P
 
 ## Candidata v0.5.8 — lançamento autorizado
 A compilação v0.5.8 foi autorizada. O pacote portátil Windows x64 e o ZIP web serão publicados após aprovação da suíte e checksums; a v0.5.7 anterior fica disponível como rollback.
+
+**Compilação v0.5.8 validada:** [run 50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744) · [artefato](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744/artifacts/17251419702). 114 testes aprovados. A publicação promove somente os pacotes deste artefato, sem recompilar.

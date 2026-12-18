@@ -97,3 +97,5 @@
 
 ## v0.5.8 — compilação autorizada
 Marcador [build-v058]: repetir auditoria, 7-Zip oficial, 82 testes de lógica, 27 testes de interface Chromium/Electron, empacotar e verificar metadados v0.5.8 e executar testes de desktop empacotado; ZIP web e checksums somente como artefatos até aprovação.
+
+- [Build Windows 50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744) aprovado: 82/82 lógica, 27/27 UI e 5/5 desktop empacotado, 114 testes sem falhas/omitidos, auditoria sem alto/crítico. Artefato 17251419702, SHA-256 externo b78f52aeba41b55c7ed0d3f03a50a22e7f98aee79a2ccfe547b9b5780833a2d9. EXE portátil sem assinatura; testes do executável interno win-unpacked não substituem ensaio do invólucro e uso prolongado na bancada.

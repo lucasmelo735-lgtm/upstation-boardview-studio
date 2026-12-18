@@ -132,3 +132,5 @@ O proprietário autorizou iniciar o desenvolvimento após revisar o feedback de 
 
 ### v0.5.8 — compilação e publicação autorizadas (18/12/2026)
 Proprietário autorizou substituir a versão web e compilar a v0.5.8. Versionamento do cabeçalho, package/lock e validação Windows atualizado; marcador [build-v058] executa somente compilação validada. Publicação será feita em etapa separada, a partir do artefato aprovado; manter main e v0.5.7 para retorno. Ensaio manual prolongado e invólucro portátil na bancada seguem pendentes.
+
+- Build oficial aprovado: [50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744), commit 3718d1309cf92a3ebafac2359aaba04ed7f12d9a. 82/82 lógica, 27/27 UI, 5/5 desktop empacotado, metadados do EXE 0.5.8, nenhum omitido. Artefato 17251419702; publicação autorizada em workflow separado com validação do digest e checksums. Pages ainda v0.5.7 até promoção da nova branch.
