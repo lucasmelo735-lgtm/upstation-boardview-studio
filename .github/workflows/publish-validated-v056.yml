@@ -25,7 +25,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/validated"
-          grep '  UPStation-Web-v0.5.6.zip$' SHA256SUMS.txt | sha256sum -c -
+          tr -d '\r' < SHA256SUMS.txt | awk '$2 == "UPStation-Web-v0.5.6.zip" || $2 == "*UPStation-Web-v0.5.6.zip" {print $1 "  UPStation-Web-v0.5.6.zip"; n++} END {if(n != 1) exit 1}' > web-checksum.txt
+          sha256sum -c web-checksum.txt
           mkdir "$RUNNER_TEMP/web"
           unzip -q UPStation-Web-v0.5.6.zip -d "$RUNNER_TEMP/web"
           test "$(cat "$RUNNER_TEMP/web/build.txt")" = ccbaf8dfc582969bfc45419f57e92f3de0bc0929
