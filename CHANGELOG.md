@@ -1,5 +1,12 @@
 # Histórico resumido
 
+## v0.5.8 — publicada (18/12/2026)
+- Localização placa → PDF com Ctrl+clique/menu, centralização e realce temporário de ocorrência; sincronização opcional, sem saltos por clique normal. Leitor compacto, modo limpo e retorno ao contexto anterior.
+- GND destaca pontos sem linhas lógicas; inspector de Pads/NETs virtualizado e navegação por teclado.
+- Biblioteca física por categoria/fabricante/família-modelo/código, presets, pesquisa por aliases, vínculo na mesma pasta confirmada, remoção reversível, organização e migração protegida de registros/preferências. Nenhum original ou schema técnico alterado.
+- [Build](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744): 82/82 lógica, 27/27 interface, 5/5 desktop empacotado; 114/114, sem omitidos. Publicação [50353647893](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353647893) a partir do artefato validado; [Pages](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353860380) implantado com sucesso, v0.5.8 confirmada no navegador.
+- [Release](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8) Windows portátil x64 sem assinatura e ZIP web, checksums anexados. v0.5.7 e main preservados. Ensaio manual prolongado na bancada permanece pendente.
+
 ## v0.5.8 — sexto lote (desenvolvimento)
 - Quinto lote e diálogo corrigido aprovados no Windows: 79/79 lógica e 27/27 UI.
 - Edição de modelos na placa e organização de pasta completa por cópia, com proteção de código/fabricante/revisões.

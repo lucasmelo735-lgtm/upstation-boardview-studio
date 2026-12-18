@@ -2,15 +2,15 @@
 
 Aplicativo de bancada para boardviews, esquemas PDF e pesquisa no acervo local. Esta documentação é da branch de desenvolvimento `develop-v0.5`; a versão estável permanece separada.
 
-## Versão pública v0.5.7 — 18/12/2026
+## Versão pública v0.5.8 — 18/12/2026
 
 - [Abrir versão web](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/)
-- [Windows x64 portátil](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.7/UPStation-BoardView-Studio-0.5.7-Windows-x64-Portatil.exe)
-- [ZIP web](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.7/UPStation-Web-v0.5.7.zip)
-- [Release e notas](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.7)
-- [SHA256SUMS.txt](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.7/SHA256SUMS.txt)
+- [Windows x64 portátil](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.8/UPStation-BoardView-Studio-0.5.8-Windows-x64-Portatil.exe)
+- [ZIP web](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.8/UPStation-Web-v0.5.8.zip)
+- [Release e notas](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8)
+- [SHA256SUMS.txt](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.8/SHA256SUMS.txt)
 
-A versão web foi substituída no mesmo endereço, a partir da branch estática `pages-v0.5.7`. A branch main anterior foi preservada para eventual rollback. O pacote foi aprovado em 71 testes de lógica, 23 de interface e 5 do desktop empacotado, sem omitidos.
+Versão validada em 114 testes automatizados (82 lógica, 27 interface, 5 desktop empacotado). GitHub Pages atualizado no mesmo endereço, a partir de `pages-v0.5.8`; versão e carregamento confirmados em navegador. A [v0.5.7 anterior](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.7), sua branch estática e main foram preservadas. As notas de desenvolvimento abaixo mantêm os estados históricos.
 
 ## Windows
 
@@ -205,3 +205,5 @@ Feedback da bancada orienta a próxima versão: navegação explícita placa→P
 A compilação v0.5.8 foi autorizada. O pacote portátil Windows x64 e o ZIP web serão publicados após aprovação da suíte e checksums; a v0.5.7 anterior fica disponível como rollback.
 
 **Compilação v0.5.8 validada:** [run 50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744) · [artefato](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744/artifacts/17251419702). 114 testes aprovados. A publicação promove somente os pacotes deste artefato, sem recompilar.
+
+**Publicação concluída:** [release](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8) e [workflow Pages](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353860380) aprovados. A versão pública vigente é v0.5.8; os estados anteriores acima são históricos.

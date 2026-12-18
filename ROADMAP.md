@@ -132,3 +132,6 @@ Sexto lote aprovado no CI 50351687202: 109 testes (82 lógica + 27 UI). Próximo
 
 ### v0.5.8 — lançamento autorizado
 Executar [build-v058], validar auditoria, lógica, UI, metadados, desktop empacotado e checksums. Somente após aprovação publicar os dois pacotes exatos e atualizar Pages, preservando rollback.
+
+### v0.5.8 — lançamento concluído
+[Build](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744), [publicação](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353647893) e [Pages](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353860380) aprovados. 114/114 testes. [Release pública](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8) e [site](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/) disponíveis; v0.5.7 preservada para rollback. Próxima etapa é validação manual de bancada, coleta de feedback e correções pontuais conforme evidência; não abrir novo ciclo de build/publicação sem autorização. Não ampliar escopo para instrumentos, OCR ou conversão elétrica inferida.

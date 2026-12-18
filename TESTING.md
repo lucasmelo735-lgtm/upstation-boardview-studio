@@ -1,4 +1,14 @@
 # Validação
+
+## Resultado vigente — v0.5.8 publicada
+- Build [50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744): 114/114 testes, sem omitidos, auditoria sem alto/crítico.
+- Publicação [50353647893](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353647893): digest do artefato original e checksums internos conferidos antes da promoção, sem recompilação.
+- Deployment [50353860380](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353860380): build, deploy e report-build-status aprovados; visualização pública confirmou v0.5.8 e estado Pronto.
+- EXE portátil (122.888.620 bytes): SHA-256 `a40202ed44dddbfca1c32aeebfc3c3f58de7f7ee55a4ada69963cabbac31e877`.
+- ZIP web (2.482.668 bytes): SHA-256 `f7895847a8c39f7cbbbd82365692ca03b9ea3aa9db8071a3e8011ce8bb35cf06`.
+- [Release pública](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8). EXE sem assinatura digital. Testes automatizados win-unpacked e leitura privada de arquivos reais não equivalem a ensaio manual completo do invólucro portátil e uso prolongado em bancada.
+
+Abaixo estão registros históricos dos ciclos anteriores.
 Última compilação v0.5.6: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50159357731 (50/50 lógica, 15/15 interface, pacote Windows aprovado). CSS posterior f66947e não validado.
 ## Antes de entregar v0.5.7
 - npm ci; npm run prepare:pdf; npm test; npm run test:ui; auditoria de dependências sem atualizações forçadas indiscriminadas.

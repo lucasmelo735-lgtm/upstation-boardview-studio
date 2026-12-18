@@ -1,4 +1,13 @@
 # Estado do projeto — 17/12/2026
+
+## Estado vigente — v0.5.8
+**Estado atual (18/12/2026): v0.5.8 pública e validada.**
+- [Web](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/) — carregamento da versão v0.5.8 e estado Pronto confirmados no navegador após deployment.
+- [Release Windows x64 portátil e ZIP web](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8) — publicação oficial, 114 testes aprovados (82 lógica + 27 UI + 5 desktop empacotado), sem omitidos.
+- Build [50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744), commit `3718d1309cf92a3ebafac2359aaba04ed7f12d9a`; publicação [50353647893](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353647893) e Pages [50353860380](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353860380) concluídos com sucesso. A branch estática ativa é `pages-v0.5.8` (51feef1311a2811ecb38bea1bc07a71df9b85141); `pages-v0.5.7` (ac1bbbc0ac58993485cd957d342e8155368e8720), release anterior e main preservados.
+- Próximo ciclo: colher feedback de bancada; verificar uso prolongado, executável portátil completo, navegação placa/PDF reais, desempenho visual e migração de acervos reais. Sem autorização automática para nova compilação/publicação. Nenhum documento privado publicado.
+
+O conteúdo abaixo registra o histórico de desenvolvimento; os estados anteriores de pendência/publicação não representam a situação atual.
 Branch de trabalho: develop-v0.5. Próximo ciclo: v0.5.7.
 Última compilação validada v0.5.6: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50159357731 — 50 testes de lógica, 15 de interface e teste do pacote Windows aprovados. Executável portátil x64 sem assinatura digital; pacote web e SHA-256 gerados. Não confundir artefato com publicação pública.
 Após essa compilação, commit f66947e1831adbed8d7921bf30dc23f859c1d789 compactou o CSS do leitor PDF; ainda não validado visualmente nem recompilado.

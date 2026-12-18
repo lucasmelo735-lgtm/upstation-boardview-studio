@@ -16,3 +16,6 @@ Desenvolver em lotes testados na branch develop-v0.5; manter v0.5.7 pública int
 
 ## v0.5.8 — lançamento autorizado
 Em 18/12/2026, proprietário autorizou compilar e publicar v0.5.8 web/Windows. Gerar pacote a partir do commit versionado, repetir auditoria, testes e teste do desktop empacotado antes de publicar; usar somente artefato validado e verificar checksum. Preservar v0.5.7, main e branches anteriores para rollback. Não publicar material privado.
+
+## Estado vigente após lançamento
+v0.5.8 publicada em 18/12/2026: [release](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.8), [site](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/); `pages-v0.5.8` ativa. O lançamento anterior está preservado em `pages-v0.5.7` e nas releases. Consulte PROJECT_STATUS.md para retomar. Autorização concedida apenas para esta versão: não compilar/publicar próxima versão sem nova autorização específica.
