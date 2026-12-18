@@ -5,7 +5,12 @@ const normalized=s=>String(s||'').toUpperCase().replace(/[-_ ]/g,'');
 const knownCode=code=>{
  if(/^EDM\d{3}$/.test(code))return {category:'Videogame',manufacturer:'Sony',family:'PlayStation 5',boardCode:'EDM-'+code.slice(-3)};
  if(/^(HEG|HAC|HDH)CPU\d{2}$/.test(code))return {category:'Videogame',manufacturer:'Nintendo',family:'Switch',boardCode:code.slice(0,3)+'-CPU-'+code.slice(-2)};
- return null; // other families need explicit identification, not guesswork
+ const ps3=/^(COK|SEM|DIA|VER|DYN|SUR|JTP|JSD|KTE|KTL|MSX|MPX|NPX|PPX)(\d{3})$/.exec(code);
+ const ps4=/^(SAB|SAE|SAC|SAD|SAF|SAA|NVA|NVB|NVC|NVG)(\d{3})$/.exec(code);
+ if(ps3||ps4){const m=ps3||ps4;return {category:'Videogame',manufacturer:'Sony',family:ps3?'PlayStation 3':'PlayStation 4',boardCode:m[1]+'-'+m[2]};}
+ const xbox=/^(CORONA|TRINITY|JASPER|FALCON|ZEPHYR|XENON|WINCHESTER)(?:V|REV)([1-6])$/.exec(code);
+ if(xbox)return {category:'Videogame',manufacturer:'Microsoft',family:'Xbox 360',boardCode:xbox[1]+' V'+xbox[2]};
+ return null; // notebook ODM codes alone cannot establish a retail manufacturer
 };
 export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',refsFor=()=>[],hasConflictingHash=()=>false}={}){
  const key=normalized(code),docs=rows.map(({id,sha256,name,path,kind,size,revision,identityStatus,indexed})=>({id,sha256,name,path,kind,size,revision,identityStatus,indexed}));
@@ -28,7 +33,8 @@ export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',r
   const pathHints=identityHints({name:row.path.split(/[\\/]/).slice(-2).join(' ')});
   // Paths and names are only hints; contradictory data must not be merged.
   if([...hints.codes,...pathHints.codes].some(c=>c.code!==key))conflict=true;
-  if(identity?.manufacturer==='Sony'&&[...hints.models,...pathHints.models].some(m=>/^(?:PS|PlayStation\s*)[234](?:\b|$)/i.test(m)))conflict=true;
+  if(identity?.manufacturer==='Sony'&&[...hints.models,...pathHints.models].some(m=>{const v=/^(?:PS|PlayStation\s*)([2345])(?:\b|$)/i.exec(m);return v&&identity.family!=='PlayStation '+v[1];}))conflict=true;
+  if(identity?.family==='Xbox 360'&&[...hints.models,...pathHints.models].some(m=>/^Xbox\s+(?:One|Series)/i.test(m)))conflict=true;
   if(identity&&[...hints.manufacturers,...pathHints.manufacturers,...hints.models.map(consoleModelManufacturer),...pathHints.models.map(consoleModelManufacturer)].filter(Boolean).some(m=>m.toLowerCase()!==identity.manufacturer.toLowerCase()))conflict=true;
   for(const rev of [row.revision,...hints.revisions,...pathHints.revisions])if(rev)revisionSet.add(rev.toUpperCase());
   if(row.kind==='schematic'){
