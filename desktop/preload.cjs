@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   cancelScan:()=>ipcRenderer.invoke('library:cancelScan'),
   scan: force => ipcRenderer.invoke('library:scan',force===true),
   listCatalogArchives:(offset=0,query='')=>ipcRenderer.invoke('library:listCatalogArchives',offset,query),
-  inspectCatalogArchive:id=>ipcRenderer.invoke('library:inspectCatalogArchive',id),
+  inspectCatalogArchive:(id,selection=null)=>ipcRenderer.invoke('library:inspectCatalogArchive',id,selection),
   bulkProposals:(offset=0,query='')=>ipcRenderer.invoke('library:bulkProposals',offset,query),
   bulkStatus:()=>ipcRenderer.invoke('library:bulkStatus'),
   cancelBulk:()=>ipcRenderer.invoke('library:cancelBulk'),
