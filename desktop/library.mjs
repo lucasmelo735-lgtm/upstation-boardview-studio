@@ -34,9 +34,10 @@ const contains = (root, file) => {
 
 function classify(entry) {
   const filename=entry.name.replace(/_/g,' ');
-  const filenameCode = filename.match(/\b(?:EDM[- ]?\d{3}|(?:HEG|HAC|HDH)[- ]?CPU[- ]?\d{2}|LA[- ]?[A-Z0-9]{4,8}|820[- ]?\d{4,6}[A-Z]?|NM[- ]?[A-Z]\d{3,4}|DA0[A-Z0-9]{5,12})\b/i)?.[0];
+  const filenameCodes=identityHints({name:filename}).codes;
   const parentCodes=identityHints({name:dirname(entry.path).split(/[\\/]/).at(-1)}).codes;
-  const boardCode=filenameCode||(parentCodes.length===1?parentCodes[0].code:undefined);
+  const codes=[...new Set([...filenameCodes,...parentCodes].map(c=>c.code))];
+  const boardCode=codes.length===1?codes[0]:undefined;
   const revision = filename.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = filename.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
   return { ...entry, consolidatedSources:undefined,equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
