@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, screen } from 'electron';
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
+import { createArchiveService } from './archives.mjs';
 import { openRecords } from './records.mjs';
 import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -14,9 +15,11 @@ protocol.registerSchemesAsPrivileged([{
 let window;
 let library;
 let nextCall = 0;
+const archives=createArchiveService();
+let archiveQuit=false;
 const pending = new Map();
 const bundled = new Set(['index.html', 'app.js', 'navigation.js', 'visualization.js', 'footprints.js', 'formats.js', 'parser.js', 'des.js', 'worker.js', 'ui-dialog.js',
-  'pdf-reader.js', 'workspace-preferences.js', 'pdf-window.html', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
+  'pdf-reader.js', 'workspace-preferences.js', 'archive-utils.js', 'archive-zip.js', 'archive-zip-worker.js', 'pdf-window.html', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
 const mime = { '.png': 'image/png', '.svg':'image/svg+xml', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
 const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -167,6 +170,9 @@ else app.whenReady().then(() => {
     mirrorPending.set(key,task);
     try{await task;}finally{if(mirrorPending.get(key)===task)mirrorPending.delete(key);}
   });
+  handle('inspectArchive',(bytes,name)=>archives.inspect(bytes,name));
+  handle('readArchive',(id,entry)=>{if(typeof id!=='string'||!Number.isSafeInteger(entry)||entry<0)throw Error('Seleção inválida');return archives.read(id,entry);});
+  handle('closeArchive',id=>{if(id!==null&&typeof id!=='string')throw Error('Sessão inválida');return archives.close(id);});
   handle('list', () => libraryCall('listSources'));
   handle('configuration',()=>libraryCall('libraryConfiguration'));
   handle('disable',()=>libraryCall('setActiveLibrary',null));
@@ -328,4 +334,9 @@ else app.whenReady().then(() => {
 });
 app.on('second-instance', () => { if(!window){createWindow();return;} if (window.isMinimized()) window.restore(); window.focus(); });
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit',event=>{
+ if(archiveQuit)return;
+ event.preventDefault();archiveQuit=true;
+ archives.close(null).catch(error=>console.warn('Limpeza temporária:',error.message)).finally(()=>app.quit());
+});
 

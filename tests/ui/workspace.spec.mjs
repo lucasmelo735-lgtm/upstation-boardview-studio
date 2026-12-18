@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { syntheticBoard, syntheticPdf, multipagePdf } from '../fixtures.mjs';
+import { zipFixture, rar5 } from '../archive-fixtures.mjs';
 
 const hash = createHash('sha256').update(syntheticBoard).digest('hex');
 const file = (name, buffer, mimeType = 'application/octet-stream') => ({ name, buffer, mimeType });
@@ -516,6 +517,40 @@ for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incor
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
  if(corrupt)await expect(page.locator('#status')).toContainText('Falha de integridade CRC');
  else await expect(page.locator('#pdf-status')).toHaveText('inside.pdf');
+});
+
+test('ZIP picker selects entries before extraction and can cancel',async({page})=>{
+ await page.goto('/');
+ const bytes=zipFixture([{name:'clean.pdf',bytes:syntheticPdf(),method:8},{name:'corrupt.pdf',bytes:syntheticPdf(),corrupt:true},{name:'ignored.exe',bytes:Buffer.from('not executable')}]);
+ const input=page.getByLabel('Abrir compactado');
+ await input.setInputFiles(file('fixture.zip',bytes));
+ const picker=page.locator('.archive-picker');
+ await expect(picker).toBeVisible();
+ await expect(picker).toContainText('1 entradas ignoradas');
+ await picker.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(picker).toHaveCount(0);
+ await expect(page.locator('#status')).toContainText('Abertura cancelada');
+ await input.setInputFiles(file('fixture.zip',bytes));
+ await expect(picker).toBeVisible();
+ await picker.locator('label').filter({hasText:'corrupt.pdf'}).locator('input').uncheck();
+ await picker.getByRole('button',{name:'Abrir selecionados'}).click();
+ await expect(page.locator('#pdf-status')).toHaveText('clean.pdf');
+ await expect(picker).toHaveCount(0);
+});
+test('desktop archive selection with official RAR5 decoder',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1'||!process.env.UPSTATION_TEST_7ZIP||process.platform!=='win32','7-Zip oficial instalado no caminho padrão Windows necessário');
+ test.setTimeout(90000);
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+testInfo.outputPath('archive-profile')]});
+ try{
+  const page=await app.firstWindow();
+  await page.getByLabel('Abrir compactado').setInputFiles(file('fixture.rar',rar5([{name:'selected.pdf',bytes:syntheticPdf()},{name:'unselected.pdf',bytes:syntheticPdf()},{name:'ignored.exe',bytes:Buffer.from('not executable')}])));
+  const picker=page.locator('.archive-picker');await expect(picker).toBeVisible();
+  await picker.locator('label').filter({hasText:'unselected.pdf'}).locator('input').uncheck();
+  await picker.getByRole('button',{name:'Abrir selecionados'}).click();
+  await expect(page.locator('#pdf-status')).toHaveText('selected.pdf');
+  await expect(picker).toHaveCount(0);
+ }finally{await app.close();}
 });
 
 test('repair case OS and before/after measurements survive reload',async({page})=>{

@@ -26,6 +26,17 @@ jobs:
       - run: npm run prepare:pdf
       - run: node --check app.js
       - run: node --check pdf-reader.js
+      - name: Install pinned official 7-Zip for archive tests
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP "7z2606-x64.exe"
+          Invoke-WebRequest -Uri "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe" -OutFile $path
+          if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec') { throw "7-Zip SHA-256 mismatch" }
+          $p = Start-Process -FilePath $path -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "7-Zip installer failed" }
+          $exe = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          if (!(Test-Path $exe)) { throw "7-Zip not installed" }
+          "UPSTATION_TEST_7ZIP=$exe" >> $env:GITHUB_ENV
       - run: npm test
       - run: npx playwright install chromium
       - run: npm run test:ui

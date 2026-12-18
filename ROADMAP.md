@@ -78,3 +78,6 @@ Segundo lote: vínculo virtual persistente e sem cópia, favoritos/recentes, res
 
 ### Terceiro lote — decisão de organização física
 Prioridade do proprietário: `Fabricante/Família/Código` como destino de novas importações, com os três campos obrigatórios; demais metadados opcionais e pesquisáveis, inclusive revisão por documento. Implementado layout 2, fluxo Organizar selecionados (copy-only), preservação de manifestos anteriores e cópia de registros técnicos adjacentes pelo hash. Vínculos virtuais ficam como recurso auxiliar. Não migrar/mover acervo existente automaticamente. Validação integrada aprovada (run 50214052056, sem build). Próximos: revisão guiada de acervo legado e validação visual; RAR/RAR5/7Z, sessão/backup completos e refinamento de medições conforme roadmap.
+
+### Quarto lote — abertura de compactados
+ZIP aprimorado (Worker, seleção prévia, limites, CRC e cancelamento); RAR4/RAR5/7Z implementados no desktop com 7-Zip oficial instalado (26.06+). Web e leitor PDF separado continuam ZIP sem senha; decoder web RAR/7Z, senhas e indexação de conteúdo interno permanecem pendentes. Priorizar a estabilidade do catálogo e sessões antes de expandir formatos. Não incluir ferramenta desatualizada apenas para completar a lista.

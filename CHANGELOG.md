@@ -22,3 +22,7 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - Identificação: fabricante, família e código de placa como únicos obrigatórios, prévia da pasta, demais dados opcionais pesquisáveis.
 - Organização física copy-only `Fabricante/Família/Código`; ação Organizar selecionados, cópia de JSONs técnicos verificados, principais documentos juntos e revisões/variantes por documento.
 - Manifestos e vínculos legados preservados; não migrar nem excluir automaticamente. 59 testes locais e suíte integrada Chromium/Electron aprovados (run 50214052056). Sem compilação/publicação.
+
+### v0.5.7 — quarto lote (desenvolvimento)
+- Abertura de compactados com seleção antes da extração, filtro de documentos técnicos, progresso, cancelamento, verificação CRC e ZIP em worker.
+- RAR4/RAR5/7Z no desktop com 7-Zip oficial 26.06+ instalado pelo usuário; sem extrair arquivos na biblioteca. Sem senha, sem indexar entradas internas e sem RAR/7Z web por enquanto. 63 testes locais aprovados; validação integrada pendente. Sem build ou publicação.

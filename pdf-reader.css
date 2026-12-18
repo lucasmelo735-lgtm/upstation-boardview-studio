@@ -99,3 +99,10 @@ body[data-pdf-window] header .brand small{display:none}
 #pdf-panel .pdf-extra-tools summary{cursor:pointer;padding:4px 6px;border:1px solid var(--line);border-radius:4px;font-size:12px}
 #pdf-panel .pdf-extra-tools-body{position:absolute;z-index:35;top:100%;left:0;display:grid;gap:4px;min-width:130px;max-width:180px;background:var(--panel);border:1px solid var(--line);padding:6px;border-radius:5px;box-shadow:0 6px 16px #0007}
 #pdf-panel .pdf-extra-tools-body button{white-space:normal;text-align:left}
+.archive-picker{max-width:min(720px,92vw);max-height:85vh;overflow:auto}
+.archive-picker h2{font-size:16px;overflow-wrap:anywhere}
+.archive-entry-list{max-height:55vh;overflow:auto;display:grid;gap:2px;margin:8px 0}
+.archive-entry-list label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px;border-bottom:1px solid var(--line);font-size:13px}
+.archive-entry-list span{overflow-wrap:anywhere}
+.archive-entry-list small{color:var(--muted)}
+.archive-entry-list input{width:auto}

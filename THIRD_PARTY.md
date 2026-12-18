@@ -9,3 +9,6 @@
 - [fflate](https://github.com/101arrowz/fflate) v0.8.2, Arjun Barrett, MIT — descompressão local FZ. Versão browser, convertida de TS em JS. Ver vendor/boardloupe/LICENSE-fflate.
 
 Os avisos de terceiros permanecem com o código. Esta versão não inclui arquivos de placa de terceiros.
+
+## Optional desktop archive decoder (v0.5.7 development)
+7-Zip (https://www.7-zip.org/, https://github.com/ip7z/7zip/releases/tag/26.06): optional external application installed independently by the user, version 26.06 or newer. No executable, source or library from 7-Zip is bundled in Studio. Upstream licensing applies to the external installation. Test-only CI downloads the pinned official installer and verifies its upstream SHA-256.

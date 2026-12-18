@@ -1,3 +1,4 @@
+import {archiveLimit,nativeArchiveLimit,archiveOutputLimit,openingLimit,maxDocuments,isTechnicalDocument,isArchive,documentLimit,validateArchiveSelection,MiB} from './archive-utils.js';
 import { verifiedPdfState } from './workspace-preferences.js';
 import { askText } from './ui-dialog.js';
 const standalone=document.body.dataset.pdfWindow==='true';
@@ -350,34 +351,84 @@ export async function searchOpenPdfs(term,signal,onResult){
  }
 }
 function openPdfResult(t,p){if(!tabs.includes(t))return;snapshot();active=t;active.page=p;active.scroll=null;setMode(activeBoardHash()?'both':'pdf');tabbar();render();queueSave();}
-// ZIP: bounded central-directory reader; no filesystem extraction or executable content.
-const zipCrcTable=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0;});
-function zipCrc32(data){let crc=0xffffffff;for(const byte of data)crc=(crc>>>8)^zipCrcTable[(crc^byte)&255];return (crc^0xffffffff)>>>0;}
-async function unpackTechnicalZip(file){
- const limit=256*1024*1024;if(file.size>limit)throw Error('ZIP acima de 256 MB');
- const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);let end=-1;
- for(let p=bytes.length-22;p>=Math.max(0,bytes.length-65557);p--){if(v.getUint32(p,true)===0x06054b50&&p+22+v.getUint16(p+20,true)===bytes.length){end=p;break;}}
- if(end<0)throw Error('ZIP inválido');
- const count=v.getUint16(end+10,true),size=v.getUint32(end+12,true),start=v.getUint32(end+16,true);
- if(v.getUint16(end+4,true)||v.getUint16(end+6,true)||count!==v.getUint16(end+8,true)||count>2000||start+size>end)throw Error('ZIP multipartes, ZIP64 ou diretório inválido');
- let p=start,total=0;const out=[];
- for(let n=0;n<count;n++){
- if(p+46>start+size||v.getUint32(p,true)!==0x02014b50)throw Error('Diretório ZIP inválido');
- const flags=v.getUint16(p+8,true),method=v.getUint16(p+10,true),crc=v.getUint32(p+16,true),compressed=v.getUint32(p+20,true),length=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),extra=v.getUint16(p+30,true),comment=v.getUint16(p+32,true),offset=v.getUint32(p+42,true);
- if(p+46+nl+extra+comment>start+size)throw Error('Entrada ZIP inválida');
- const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+nl)).split(/[\\/]/).pop();p+=46+nl+extra+comment;
- if(!/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(name))continue;
- if(flags&1)throw Error('ZIP protegido por senha ainda não suportado');
- if(length>limit||total+length>limit||out.length>=100)throw Error('Limite de extração excedido');
- if(offset+30>start||v.getUint32(offset,true)!==0x04034b50||v.getUint16(offset+8,true)!==method||(v.getUint16(offset+6,true)&1))throw Error('Entrada ZIP inválida');
- const begin=offset+30+v.getUint16(offset+26,true)+v.getUint16(offset+28,true);if(begin+compressed>start)throw Error('Dados ZIP inválidos');
- let data=bytes.subarray(begin,begin+compressed);
- if(method===8){const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();const chunks=[];let actual=0;try{while(true){const {done,value}=await reader.read();if(done)break;actual+=value.length;if(actual>length||actual>limit)throw Error('Expansão ZIP excedida');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}data=new Uint8Array(await new Blob(chunks).arrayBuffer());}
- else if(method!==0)throw Error('Método de compactação não suportado');
- if(data.length!==length)throw Error('Tamanho ZIP divergente');if(zipCrc32(data)!==crc)throw Error('Falha de integridade CRC: '+name);
- total+=length;out.push(new File([data],name));
+// Only the selected entries are decompressed. ZIP runs in an isolated browser worker;
+// RAR/7Z uses an optional current local 7-Zip on the desktop.
+function archiveProgress(archive,label,work){
+ const d=document.createElement('dialog'),message=document.createElement('p'),cancel=document.createElement('button');
+ const controller=new AbortController();message.textContent=label+' · '+archive.name;cancel.textContent='Cancelar';cancel.type='button';
+ d.append(message,cancel);document.body.append(d);cancel.onclick=()=>controller.abort();d.addEventListener('cancel',e=>{e.preventDefault();controller.abort();});
+ d.showModal();
+ return Promise.resolve().then(()=>work(controller.signal,message)).finally(()=>{d.close();d.remove();});
+}
+function zipWorkerSession(file){
+ const worker=new Worker(new URL('./archive-zip-worker.js',import.meta.url),{type:'module'});
+ let closed=false;
+ function close(){closed=true;worker.terminate();}
+ function request(data,signal){
+  if(closed||signal.aborted)return Promise.reject(Error('Operação cancelada'));
+  return new Promise((resolve,reject)=>{
+   const abort=()=>{cleanup();close();reject(Error('Operação cancelada'));};
+   const timer=setTimeout(()=>{cleanup();close();reject(Error('Tempo limite de decodificação excedido'));},45000);
+   function cleanup(){clearTimeout(timer);signal.removeEventListener('abort',abort);worker.onmessage=null;worker.onerror=null;}
+   worker.onmessage=e=>{cleanup();if(e.data?.type==='error')reject(Error(e.data.message));else resolve(e.data);};
+   worker.onerror=()=>{cleanup();close();reject(Error('Falha no leitor ZIP'));};
+   signal.addEventListener('abort',abort,{once:true});worker.postMessage(data);
+  });
  }
- return out;
+ return {inspect:signal=>request({type:'inspect',file},signal),extract:(ids,signal)=>request({type:'extract',ids},signal).then(r=>r.docs),close};
+}
+function nativeArchiveSession(file){
+ const api=window.upstationLibrary;let token=null;
+ if(!api?.inspectArchive)throw Error('RAR/RAR5 e 7Z disponíveis no desktop com 7-Zip atualizado. Na web, use ZIP.');
+ const cancel=()=>void api.closeArchive(token).catch(()=>{});
+ return {
+  async inspect(signal){
+   signal.addEventListener('abort',cancel,{once:true});
+   try{const bytes=new Uint8Array(await file.arrayBuffer());if(signal.aborted)throw Error('Operação cancelada');const result=await api.inspectArchive(bytes,file.name);token=result.id;if(signal.aborted)throw Error('Operação cancelada');return result;}
+   finally{signal.removeEventListener('abort',cancel);}
+  },
+  async extract(ids,signal,message){
+   const docs=[];signal.addEventListener('abort',cancel,{once:true});
+   try{for(const [i,id] of ids.entries()){if(signal.aborted)throw Error('Operação cancelada');message.textContent='Extraindo '+(i+1)+' de '+ids.length+' · '+file.name;docs.push(await api.readArchive(token,id));}if(signal.aborted)throw Error('Operação cancelada');return docs;}
+   finally{signal.removeEventListener('abort',cancel);}
+  },
+  async close(){if(token)await api.closeArchive(token);}
+ };
+}
+function chooseArchiveEntries(file,entries,skipped,budget,countBudget){
+ const selectable=entries.filter(e=>!e.disabled);
+ if(!selectable.length)throw Error(entries.some(e=>e.disabled?.includes('senha'))?'Compactado protegido por senha; extração criptografada ainda não suportada.':'Nenhum documento técnico seguro e compatível no compactado');
+ if(selectable.length===1&&entries.length===1){validateArchiveSelection(entries,[selectable[0].id],budget);if(countBudget<1)throw Error('Limite de documentos excedido');return Promise.resolve([selectable[0].id]);}
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog'),form=document.createElement('form'),title=document.createElement('h2'),list=document.createElement('div'),summary=document.createElement('p'),open=document.createElement('button'),cancel=document.createElement('button');
+  d.className='archive-picker';title.textContent=file.name;list.className='archive-entry-list';open.textContent='Abrir selecionados';cancel.textContent='Cancelar';cancel.type='button';
+  const checks=entries.map(e=>{
+   const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.disabled=Boolean(e.disabled);check.checked=false;
+   const name=document.createElement('span');name.textContent=e.path;name.title=e.path;
+   const size=document.createElement('small');size.textContent=e.disabled||((e.size/MiB).toFixed(2)+' MiB');
+   label.append(check,name,size);list.append(label);return {check,e};
+  });
+  // Preselect what fits; the user can freely alter the selection.
+  let size=0,count=0;for(const {check,e} of checks)if(!check.disabled&&count<countBudget&&size+e.size<=Math.min(budget,archiveOutputLimit)){check.checked=true;count++;size+=e.size;}
+  const selected=()=>checks.filter(x=>x.check.checked).map(x=>x.e.id);
+  const update=()=>{const ids=selected(),total=checks.filter(x=>x.check.checked).reduce((n,x)=>n+x.e.size,0);summary.textContent=ids.length+' selecionados · '+(total/MiB).toFixed(2)+' MiB'+(skipped?' · '+skipped+' entradas ignoradas':'');open.disabled=!ids.length||ids.length>countBudget||total>Math.min(budget,archiveOutputLimit);};
+  list.addEventListener('change',update);update();let result=[];
+  cancel.onclick=()=>d.close();form.onsubmit=e=>{e.preventDefault();if(open.disabled)return;result=selected();d.close();};
+  form.append(title,list,summary,cancel,open);d.append(form);document.body.append(d);d.addEventListener('close',()=>{d.remove();resolve(result);},{once:true});d.showModal();
+ });
+}
+async function unpackArchive(file,budget,countBudget){
+ const zip=/\.zip$/i.test(file.name);
+ if(file.size>(zip?archiveLimit:nativeArchiveLimit))throw Error('Compactado acima do limite de '+(zip?256:128)+' MiB');
+ const session=zip?zipWorkerSession(file):nativeArchiveSession(file);
+ try{
+  const result=await archiveProgress(file,'Lendo conteúdo',signal=>session.inspect(signal));
+  const entries=result.entries.filter(e=>!standalone||/\.pdf$/i.test(e.name));
+  const ids=await chooseArchiveEntries(file,entries,result.skipped,budget,countBudget);if(!ids.length)return [];
+  validateArchiveSelection(entries,ids,budget);
+  const docs=await archiveProgress(file,'Extraindo documentos', (signal,message)=>session.extract(ids,signal,message));
+  return docs.map(d=>new File([d.bytes],d.name));
+ }finally{await session.close();}
 }
 function chooseDroppedDocuments(files){return new Promise(resolve=>{
  const d=document.createElement('dialog'),form=document.createElement('form');const title=document.createElement('p');title.textContent='Selecione os documentos para abrir';form.append(title);
@@ -396,7 +447,38 @@ async function collectDroppedEntries(entries){
  }
  for(const entry of entries)await walk(entry,0);return files;
 }
-// Capture PDF drops anywhere except the library's explicit batch importer.
+// Capture document/compactado drops, except the explicit library batch importer.
+let openingDocuments=false;
+async function openTechnicalFiles(files){
+ if(openingDocuments){status('Aguarde ou cancele a abertura em andamento.');return;}
+ openingDocuments=true;
+ try{
+  const expanded=files.filter(f=>isTechnicalDocument(f.name)&&(!standalone||/\.pdf$/i.test(f.name))),errors=[];
+  let total=expanded.reduce((n,f)=>n+f.size,0);
+  if(expanded.length>maxDocuments||total>openingLimit||expanded.some(f=>f.size>documentLimit(f.name)))throw Error('Limite de abertura conjunta: 100 documentos ou 512 MiB.');
+  let cancelled=false;
+  const archives=files.filter(f=>isArchive(f.name));
+  for(const archive of archives){
+   try{const docs=await unpackArchive(archive,openingLimit-total,maxDocuments-expanded.length);if(!docs.length){cancelled=true;continue;}expanded.push(...docs);total+=docs.reduce((n,f)=>n+f.size,0);}
+   catch(e){if(e.message==='Operação cancelada'){cancelled=true;continue;}errors.push(archive.name+': '+e.message);}
+  }
+  const pdfCount=expanded.filter(f=>/\.pdf$/i.test(f.name)).length;
+  // One archive already had its entry selection. Avoid asking twice.
+  const selected=files.length>1&&(expanded.length>2||pdfCount>1||expanded.length-pdfCount>1)?await chooseDroppedDocuments(expanded):expanded;
+  if(!selected.length&&expanded.length)return;
+  const pdfFiles=selected.filter(f=>/\.pdf$/i.test(f.name)),boardFiles=selected.filter(f=>!/(\.pdf)$/i.test(f.name));
+  let openedPdf=0,openedBoards=[];
+  if(!standalone)for(const file of boardFiles){try{const hash=await boardAPI.openFile(file);if(hash)openedBoards.push(hash);else errors.push(file.name+': não aberto');}catch(error){errors.push(file.name+': '+error.message);}}
+  for(const file of pdfFiles){try{await openPdf(file);openedPdf++;}catch(error){errors.push(file.name+': '+error.message);}}
+  if(!standalone&&openedPdf&&openedBoards.length){const association=openedPdf===1&&openedBoards.length===1&&confirm('Vincular o esquema e o boardview deste equipamento?')?openedBoards[0]:false;showEquipmentMode('both',association);}
+  if(errors.length)status('Abertos: '+(openedPdf+openedBoards.length)+' · '+errors.join(' · '));
+  else if(!openedPdf&&!openedBoards.length)status(cancelled?'Abertura cancelada.':'Nenhum documento compatível aberto.');
+ }catch(e){status(e.message);}finally{openingDocuments=false;}
+}
+const archivePicker=document.createElement('label');archivePicker.className='file secondary';archivePicker.textContent='Abrir compactado';
+const archiveInput=document.createElement('input');archiveInput.type='file';archiveInput.accept=standalone?'.zip':'.zip,.rar,.7z';archiveInput.multiple=true;archiveInput.setAttribute('aria-label','Abrir compactado');archivePicker.append(archiveInput);
+archiveInput.onchange=()=>{const files=[...archiveInput.files];archiveInput.value='';void openTechnicalFiles(files);};
+document.querySelector('header').append(archivePicker);
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')&&!e.target.closest?.('[data-role="import-drop"]'))e.preventDefault();},true);
 document.addEventListener('drop',e=>{
  if(e.target.closest?.('[data-role="import-drop"]'))return;
@@ -404,26 +486,8 @@ document.addEventListener('drop',e=>{
  const dropped=[...e.dataTransfer?.files||[]];if(!dropped.length&&!entries.length)return;
  e.preventDefault();e.stopImmediatePropagation();
  void(async()=>{
- let files=dropped;
- if(entries.some(entry=>entry.isDirectory)){try{files=await collectDroppedEntries(entries);}catch(error){status(error.message);return;}}
- const supported=f=>/\.(pdf|pcb|brd|bvr|bv|cad|bdv|fz|tvw|cae)$/i.test(f.name);
- const expanded=files.filter(f=>supported(f)&&(!standalone||/\.pdf$/i.test(f.name))),errors=[];
- const limit=512*1024*1024;let total=expanded.reduce((n,f)=>n+f.size,0);
- if(expanded.length>100||total>limit){status('Limite de abertura conjunta: 100 documentos ou 512 MB.');return;}
- for(const archive of files.filter(f=>/\.zip$/i.test(f.name))){
- try{const docs=(await unpackTechnicalZip(archive)).filter(f=>!standalone||/\.pdf$/i.test(f.name));const size=docs.reduce((n,f)=>n+f.size,0);if(expanded.length+docs.length>100||total+size>limit)throw Error('Limite total de abertura excedido');expanded.push(...docs);total+=size;}catch(e){errors.push(archive.name+': '+e.message);}
- }
- for(const archive of files.filter(f=>/\.(rar|7z)$/i.test(f.name)))errors.push(archive.name+': formato ainda não suportado');
- const pdfCount=expanded.filter(f=>/\.pdf$/i.test(f.name)).length;
- const selected=expanded.length>2||pdfCount>1||expanded.length-pdfCount>1||(expanded.length>1&&files.some(f=>/\.zip$/i.test(f.name)))?await chooseDroppedDocuments(expanded):expanded;
- if(!selected.length&&expanded.length)return;
- const pdfFiles=selected.filter(f=>/\.pdf$/i.test(f.name)),boardFiles=selected.filter(f=>supported(f)&&!/\.pdf$/i.test(f.name));
- let openedPdf=0,openedBoards=[];
- if(!standalone)for(const file of boardFiles){try{const hash=await boardAPI.openFile(file);if(hash)openedBoards.push(hash);else errors.push(file.name+': não aberto');}catch(error){errors.push(file.name+': '+error.message);}}
- for(const file of pdfFiles){try{await openPdf(file);openedPdf++;}catch(error){errors.push(file.name+': '+error.message);}}
- if(!standalone&&openedPdf&&openedBoards.length){const association=openedPdf===1&&openedBoards.length===1&&confirm('Vincular o esquema e o boardview deste equipamento?')?openedBoards[0]:false;showEquipmentMode('both',association);}
- if(errors.length)status('Abertos: '+(openedPdf+openedBoards.length)+' · '+errors.join(' · '));
- else if(!openedPdf&&!openedBoards.length)status('Nenhum documento compatível aberto.');
+  try{const files=entries.some(entry=>entry.isDirectory)?await collectDroppedEntries(entries):dropped;await openTechnicalFiles(files);}
+  catch(error){status(error.message);}
  })();
 },true);
 
