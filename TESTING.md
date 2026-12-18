@@ -1,0 +1,10 @@
+# Validação
+Última compilação v0.5.6: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50159357731 (50/50 lógica, 15/15 interface, pacote Windows aprovado). CSS posterior f66947e não validado.
+## Antes de entregar v0.5.7
+- npm ci; npm run prepare:pdf; npm test; npm run test:ui; auditoria de dependências sem atualizações forçadas indiscriminadas.
+- Fixtures sintéticas: pesquisa EDM010/EDM-010, agrupamento por identidade, revisões diferentes, duplicatas, ambiguidades, ausência de PDF/boardview, múltiplos documentos, arquivo modificado/indisponível, migração/reconstrução SQLite sem perda.
+- Abertura conjunta, restauração após reinício, alternância de abas, painel estreito/largo, lista de pads, sincronização bidirecional sem loops, janela PDF isolada e bloqueio de navegação proibida.
+- Regressões: medições, referências, antes/depois, notas, anexos, roteiros, backups, restauração, ZIP/CRC, segurança IPC, modo offline e avulso.
+- Medir desempenho com acervo sintético grande; registrar métricas e ambiente, sem inventar resultados.
+- Validar visualmente PDF compacto e painel em Windows; testar arquivos reais localmente sem enviar ao GitHub.
+- Compilar somente após autorização; testar pacote empacotado, gerar checksums; publicação exige autorização separada.
