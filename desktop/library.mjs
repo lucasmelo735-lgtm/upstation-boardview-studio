@@ -14,6 +14,7 @@ import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleM
 import { parseBoard } from '../formats.js';
 import { loadLinks,saveLinks,uuid } from '../library/virtual-equipment.mjs';
 import { planTechnicalCopies } from '../library/organize-records.mjs';
+import { mirrorTypes,mirrorPath,readMirror,readMirrorReceipts,planMirrorMigration } from '../library/mirror-migration.mjs';
 import { samePlate,isPhysicalLayout,compatibleRevisions } from '../library/plate-identity.mjs';
 import { loadExclusions,saveExclusions,isExcluded } from '../library/catalog-exclusions.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
@@ -400,30 +401,41 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       return readEquipment(await catalogEntry(id),{selectedOnly:selectedOnly===true,allowDocument:(path,sha)=>!isExcluded(exclusions,path,sha)});
     },
     async readMirroredRecord(hash,type){
-      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
-      const roots=listSources(),folders=new Set();
+      if(!/^[a-f0-9]{64}$/.test(hash)||!mirrorTypes.includes(type))throw Error('Registro inválido');
+      const roots=listSources(),folders=new Map();
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
         if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
-        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const metadata=await readEquipmentMetadata(dirname(current.path));if(matchesDocument(metadata,current))folders.add(dirname(current.path));}catch{}
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const folder=dirname(current.path),metadata=await readEquipmentMetadata(folder);if(matchesDocument(metadata,current))folders.set(folder,metadata);}catch{}
       }
-      let selected=null,serialized=null;
-      for(const folder of folders){
-        const path=join(folder,'Registros_UPStation',hash,type+'.json');
+      // A migrated origin is historical only when its bytes still match the
+      // immutable receipt AND the unique canonical folder has board provenance.
+      const canonical=[...folders].filter(([,m])=>m.identity.layout===3);
+      let target=null,sources=new Set(),receipts=[],selected=null,serialized=null;
+      if(canonical.length===1){
+        const [folder,metadata]=canonical[0];
         try{
-          const info=await stat(path);
-          if(relative(path,await realpath(path))!==''||!info.isFile()||info.size>16*1024*1024)throw Error('Registro inválido');
-          const value=JSON.parse(await readFile(path,'utf8'));
-          if(value.board?.sha256!==hash)throw Error('Hash divergente');
+          target=folder;const record=await readMirror(mirrorPath(folder,hash,type),hash);
+          selected=record.value;serialized=JSON.stringify(selected);
+          sources=new Set([...metadata.docs.values()].filter(d=>d.kind==='boardview'&&d.sha256===hash).flatMap(d=>d.sources||[]).map(dirname));
+          receipts=await readMirrorReceipts(folder,hash,type);
+        }catch(e){if(e.code!=='ENOENT')throw e;target=null;}
+      }
+      for(const folder of folders.keys()){
+        if(folder===target)continue;
+        const path=mirrorPath(folder,hash,type);
+        try{
+          const {value,sha256}=await readMirror(path,hash);
+          if(target&&sources.has(folder)&&receipts.some(v=>v.source===path&&v.sha256===sha256))continue;
           const current=JSON.stringify(value);
           if(serialized!==null&&serialized!==current)throw Error('Registros espelhados conflitantes; preserve e revise as versões.');
-          selected=value;serialized=current;
-        }catch(error){if(error.code!=='ENOENT')throw error;}
+          if(serialized===null){selected=value;serialized=current;}
+        }catch(e){if(e.code!=='ENOENT')throw e;}
       }
       return selected;
     },
     async mirrorRecord(hash,type,value){
-      if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
+      if(!/^[a-f0-9]{64}$/.test(hash)||!mirrorTypes.includes(type))throw Error('Registro inválido');
       if(typeof value!=='string'||value.length>16*1024*1024||JSON.parse(value).board?.sha256!==hash)throw Error('Conteúdo inválido');
       const roots=listSources(),folders=new Set(),organized=new Set(),canonicalFolders=new Set();
       for(const row of byHash.all(hash)){
@@ -566,13 +578,33 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       return false;
     },
-    async planBatch(entries, identity, directory) {
+    async planBatch(entries, identity, directory, allowFolderCorrection=false) {
       const root = await realpath(directory);
       const plan = planBatchImport(entries, identity, root);
+      const migrationSources=[];
+      const sourceFolders=[...new Set(entries.filter(e=>e.confirmed).map(e=>dirname(e.path)))].sort();
+      let reorganizedFrom=null;
+      if(plan.identity.layout===3){
+        for(const folder of sourceFolders){
+          if(relative(folder,plan.folder)==='')continue;
+          const metadata=await readEquipmentMetadata(folder);
+          if(!metadata)continue;
+          const all=[...metadata.docs.values()],selected=entries.filter(e=>dirname(e.path)===folder);
+          const complete=all.length&&all.every(d=>selected.some(e=>e.name.toLowerCase()===d.name.toLowerCase()&&e.sha256===d.sha256&&e.kind===d.kind)&&!isExcluded(exclusions,join(folder,d.name),d.sha256));
+          if(complete)migrationSources.push(JSON.stringify(['folder',folder]));
+          // A category/family correction is only allowed from the entire single
+          // confirmed layout-3 folder, with manufacturer and board code intact.
+          if(allowFolderCorrection===true&&complete&&sourceFolders.length===1&&selected.length===entries.length&&selected.every(e=>matchesDocument(metadata,e))&&metadata.identity.layout===3&&!samePlate(metadata.identity,plan.identity)&&metadata.identity.manufacturer===plan.identity.manufacturer&&metadata.identity.boardCode===plan.identity.boardCode){
+            try{if((await readdir(plan.folder)).length)throw Error('O destino da reorganização já contém arquivos; revise manualmente');}
+            catch(e){if(e.code!=='ENOENT')throw e;}
+            reorganizedFrom=folder;
+          }
+        }
+      }
       const known=value=>typeof value==='string'&&value.trim()&&!/^(?:desconhecid[oa]|não informad[oa]|sem fabricante|fabricante não informado|unknown|unspecified)$/i.test(value.trim());
       for(const entry of entries){
         const prior=entry.confirmed;
-        if(prior?.layout===3&&!samePlate(prior,plan.identity)||prior?.layout===2&&plan.identity.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
+        if(prior?.layout===3&&!samePlate(prior,plan.identity)&&dirname(entry.path)!==reorganizedFrom||prior?.layout===2&&plan.identity.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
         if(prior?.layout===2&&plan.identity.layout===3){
           // A legacy family may be refined (PlayStation -> PlayStation 5),
           // but never silently changed to an unrelated family.
@@ -586,17 +618,23 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       for(const entry of entries)if(entry.confirmedRevision&&!compatibleRevisions(entry.confirmedRevision,plan.identity.revision))throw Error('Revisão confirmada divergente: '+entry.name);
       if(listSources().some(source => source.type !== 'personal' && (source.path===root || contains(source.path,root) || contains(root,source.path))))throw Error('Destino sobrepõe uma fonte protegida');
       const candidates = [...new Set(entries.map(e=>e.sha256))].flatMap(hash=>byHash.all(hash).map(row=>JSON.parse(row.data)));
-      return {...await reconcileDuplicates(plan,candidates,root,listSources()),...(isPhysicalLayout(plan.identity.layout)?await planTechnicalCopies(entries,plan.folder):{}),root};
+      const records=isPhysicalLayout(plan.identity.layout)?await planTechnicalCopies(entries,plan.folder):{technicalCopies:[],technicalWarnings:[]};
+      const mirrors=plan.identity.layout===3?await planMirrorMigration(entries,plan.folder):{technicalCopies:[],technicalWarnings:[],mirrorReceipts:[]};
+      return {...await reconcileDuplicates(plan,candidates,root,listSources()),technicalCopies:[...records.technicalCopies,...mirrors.technicalCopies],technicalWarnings:[...records.technicalWarnings,...mirrors.technicalWarnings],mirrorReceipts:mirrors.mirrorReceipts,migrationSources,reorganizedFrom,root};
     },
-    async copyBatch(entries, identity, root, approved) {
+    async copyBatch(entries, identity, root, approved, allowFolderCorrection=false) {
       if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
       const operation=(async()=>{
-      const plan = await this.planBatch(entries,identity,root);
+      const plan = await this.planBatch(entries,identity,root,allowFolderCorrection);
       if(JSON.stringify(plan)!==JSON.stringify(approved))throw Error('Plano alterado; confirme novamente');
       const result=await executeBatch(plan,root);
       await addSources([root],'personal');
       const indexWarnings=await registerImported(plan);
-      return {...result,indexWarnings,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
+      const key=JSON.stringify(['folder',plan.folder]),ids=JSON.stringify(listSources().map(r=>r.id));
+      const documents=groupDocs.all(ids,key).map(row=>JSON.parse(row.data)).filter(d=>d.change!=='unavailable').map(({kind,sha256})=>({kind,sha256}));
+      const verified=[...plan.proposed,...plan.existingDuplicates].every(d=>documents.some(v=>v.kind===d.kind&&v.sha256===d.sha256));
+      const workspaceMigration=verified&&plan.migrationSources.length?{key,sources:plan.migrationSources,documents}:null;
+      return {...result,indexWarnings,workspaceMigration,reorganizedFrom:plan.reorganizedFrom,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
       })();
       mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
     },

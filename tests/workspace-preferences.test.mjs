@@ -46,3 +46,17 @@ test('legacy workspace preferences migrate only for the explicitly resolved fold
  assert.equal(readPreferences(storage).get('folder').favorite,true);
  assert.deepEqual(preferenceKeys(storage,'favorites'),['folder']);
 });
+
+test('explicit complete-folder migration copies exact view preferences and pointer without overwriting history',async()=>{
+ const {migrateFolderPreferences}=await import('../workspace-preferences.js');
+ const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const board='a'.repeat(64),pdf='b'.repeat(64),layout={board,pdf,mode:'both',split:66,panels:false},source='old-folder',key='new-folder';
+ savePreference(storage,source,{board,pdf,layout,favorite:true,opened:30});writeActiveEquipment(storage,{key:source,board,pdf,contextBoard:board});
+ const migration={key,sources:[source],documents:[{kind:'boardview',sha256:board},{kind:'schematic',sha256:pdf}]};
+ assert.equal(migrateFolderPreferences(storage,{...migration,documents:migration.documents.slice(0,1)}),null);
+ savePreference(storage,'ambiguous',{favorite:true});assert.equal(migrateFolderPreferences(storage,{...migration,sources:[source,'ambiguous']}),null);
+ assert.deepEqual(migrateFolderPreferences(storage,migration),{source,key});
+ assert.deepEqual(readPreferences(storage).get(key),readPreferences(storage).get(source));
+ assert.equal(readActiveEquipment(storage).key,key);
+ savePreference(storage,key,{favorite:false});assert.equal(migrateFolderPreferences(storage,migration),null);assert.equal(readPreferences(storage).get(key).favorite,false);
+});

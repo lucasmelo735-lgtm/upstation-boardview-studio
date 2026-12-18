@@ -8,6 +8,7 @@ import {parseBoard} from '../formats.js';
 import {hashFile} from '../library/duplicates.mjs';
 import {isPhysicalLayout,compatibleRevisions} from '../library/plate-identity.mjs';
 import {readEquipmentMetadata,writeCompatibleModels,sameEquipmentIdentity} from '../library/workspace.mjs';
+import {writeMirrorReceipt} from '../library/mirror-migration.mjs';
 const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
 export async function inspectBatch(paths,loadPdf){
  if(!Array.isArray(paths)||!paths.length||paths.length>50)throw Error('Selecione até 50 documentos do mesmo equipamento');
@@ -65,6 +66,7 @@ export async function executeBatch(plan,root){
    }else await writeFile(manifest,JSON.stringify(record,null,2),{flag:'wx'});
   }
   for(const item of plan.technicalCopies||[])await copyPlannedFile(item,canonical);
+  await writeMirrorReceipt(plan.folder,plan.mirrorReceipts);
   if(metadata?.overridden&&priorModels.size>previousCount)await writeCompatibleModels(plan.folder,metadata,[...priorModels]);
  }catch(e){throw Error(e.message+'; cópias concluídas: '+copied.join(', '));}
  return {folder:plan.folder,copied,duplicates:plan.duplicates,technicalCopied:(plan.technicalCopies||[]).map(x=>x.destination),technicalWarnings:plan.technicalWarnings||[]};

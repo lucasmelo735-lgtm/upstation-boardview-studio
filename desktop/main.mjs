@@ -293,15 +293,15 @@ else app.whenReady().then(() => {
       return {...result,batchId:batch.id};
     }finally{inspecting=false;}
   });
-  handle('inspectCatalogBatch',async selection=>{
+  handle('inspectCatalogBatch',async (selection,completeFolder=false)=>{
     if(inspecting||organizing)throw Error('Importação em andamento');
     inspecting=true;batch=null;
     try{
       const config=await libraryCall('libraryConfiguration');
       if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
       const result=await libraryCall('inspectCatalogBatch',selection);
-      batch={id:randomUUID(),entries:result.entries,activePath:config.activePath};
-      return {...result,batchId:batch.id};
+      batch={id:randomUUID(),entries:result.entries,activePath:config.activePath,completeFolder:completeFolder===true};
+      return {...result,batchId:batch.id,completeFolder:batch.completeFolder};
     }finally{inspecting=false;}
   });
   handle('inspectBatch', async () => {
@@ -321,7 +321,7 @@ else app.whenReady().then(() => {
   handle('organizeBatch', async (fields,batchId) => {
     if(inspecting||organizing||!batch||batch.id!==batchId)throw Error('Lote alterado; selecione novamente os documentos');
     organizing=true;
-    const entries=batch.entries,originalRoot=batch.activePath;
+    const entries=batch.entries,originalRoot=batch.activePath,allowFolderCorrection=batch.completeFolder===true;
     try{
     const keys=['manufacturer','family','boardCode','category','model','revision','observations'];
     if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=(k==='model'?25000:500))||!['category','manufacturer','family','boardCode'].every(k=>fields?.[k]?.trim()))throw Error('Informe categoria, fabricante, família/modelo e código da placa');
@@ -333,12 +333,12 @@ else app.whenReady().then(() => {
     const config=await libraryCall('libraryConfiguration');
     if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
     if(originalRoot&&originalRoot!==config.activePath)throw Error('Pasta da biblioteca alterada; abra o documento novamente');
-    const plan=await libraryCall('planBatch',entries,identity,config.activePath);
-    const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...(plan.technicalCopies||[]).map(p=>'Registro técnico: '+p.source+' → '+p.destination),...(plan.technicalWarnings||[]).map(v=>'Registro preservado na origem: '+v),...plan.existingDuplicates.map(p=>'Já existe no destino: '+p.existing),...plan.catalogDuplicates.map(p=>'Cópia idêntica em outra pasta: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
+    const plan=await libraryCall('planBatch',entries,identity,config.activePath,allowFolderCorrection);
+    const detail=[...(plan.reorganizedFrom?['Reorganização por cópia. A pasta original permanece disponível no catálogo: '+plan.reorganizedFrom]:[]),...plan.proposed.map(p=>p.source+' → '+p.destination),...(plan.technicalCopies||[]).map(p=>'Registro técnico: '+p.source+' → '+p.destination),...(plan.technicalWarnings||[]).map(v=>'Registro preservado na origem: '+v),...plan.existingDuplicates.map(p=>'Já existe no destino: '+p.existing),...plan.catalogDuplicates.map(p=>'Cópia idêntica em outra pasta: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
     const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar importação',message:plan.proposed.length+' novas cópias em '+plan.folder,detail,buttons:['Cancelar','Confirmar'],defaultId:0,cancelId:0});
     if(answer.response!==1){batch=null;return null;}
     if((await libraryCall('libraryConfiguration')).activePath!==config.activePath)throw Error('Pasta da biblioteca alterada; confirme novamente');
-    const result=await libraryCall('copyBatch',entries,identity,plan.root,plan);batch=null;return result;
+    const result=await libraryCall('copyBatch',entries,identity,plan.root,plan,allowFolderCorrection);batch=null;return result;
     }finally{organizing=false;}
   });
   createWindow();

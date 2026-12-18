@@ -1,6 +1,6 @@
 import {taxonomy,categoryName,plateIdentity,isPhysicalLayout} from './plate-identity.js';
 import { openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash,hasBoardTab } from './app.js';
-import { readPreferences,savePreference,preferenceKeys,migrateWorkspacePreference,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
+import { readPreferences,savePreference,preferenceKeys,migrateWorkspacePreference,migrateFolderPreferences,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
 import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose,hasPdfTab } from './pdf-reader.js';
 
 const panel = document.createElement('section');
@@ -232,6 +232,17 @@ function choosePlate(group,force=false){
  const bv=picker('Boardview',boards,board),pdfSelect=picker('Esquema',pdfs,compatibleDocs(board,pdf)?pdf:null);const warning=line('');warning.setAttribute('role','alert');d.append(warning);
  d.append(itemButton('Abrir',async()=>{const b=boards.find(r=>r.id===bv.value),p=pdfs.find(r=>r.id===pdfSelect.value);if(!b&&!p)return;if(!compatibleDocs(b,p)){warning.textContent='Revisões divergentes. Escolha documentos compatíveis ou abra apenas um.';return;}d.close();await openPlate(group,b,p);}),itemButton('Cancelar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
 }
+function editModelsButton(id,models){
+ return itemButton('Editar modelos',()=>{
+  const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input'),heading=document.createElement('h2'),error=line('');
+  heading.textContent='Modelos compatíveis';input.placeholder='Modelos separados por ponto e vírgula';input.value=models||'';input.maxLength=25000;input.setAttribute('aria-label','Modelos compatíveis');error.setAttribute('role','alert');
+  const save=document.createElement('button');save.textContent='Salvar';const cancel=itemButton('Cancelar',()=>d.close());
+  form.append(heading,line('Deixe vazio para remover todos.'),input,error,cancel,save);d.append(form);panel.append(d);
+  d.addEventListener('close',()=>d.remove(),{once:true});
+  form.onsubmit=async e=>{e.preventDefault();save.disabled=cancel.disabled=true;try{await api.addCompatibleModels(id,input.value.split(';').map(v=>v.trim()).filter(Boolean));d.close();await search();}catch(e){error.textContent=e.message;}finally{save.disabled=cancel.disabled=false;}};
+  d.showModal();input.focus();
+ });
+}
 function renderPlates(result,seq){
  const box=get('results');box.replaceChildren();get('pagination').replaceChildren();
  for(const group of result.groups){
@@ -248,6 +259,11 @@ function renderPlates(result,seq){
   detail.append(itemButton('Escolher documentos',()=>choosePlate(group,true)));
   const available=group.documents.find(d=>d.change!=='unavailable');
   if(api.openEquipmentFolder&&available)detail.append(itemButton('Abrir pasta',async()=>{try{await api.openEquipmentFolder(available.id,available.sha256);}catch(e){status(e.message);}}));
+  if(api.addCompatibleModels&&available)detail.append(editModelsButton(available.id,group.models.join('; ')));
+  if(api.inspectCatalogBatch&&available&&group.documents.length<=50&&group.documents.every(d=>d.change!=='unavailable')){
+   const organize=itemButton('Organizar pasta completa',async()=>{organize.disabled=true;try{await importBatch(await api.inspectCatalogBatch(group.documents.map(({id,sha256})=>({id,sha256})),true));}catch(e){status(e.message);}finally{organize.disabled=false;}});
+   detail.append(organize);
+  }
   if(api.excludeCatalog&&available)detail.append(removalButton(available,'folder'));
   const primary=itemButton('Abrir equipamento',async()=>{primary.disabled=true;try{await choosePlate(group);}catch(e){status(e.message);}finally{primary.disabled=false;}});primary.disabled=!group.documents.some(d=>d.change!=='unavailable');primary.className='primary';
   const fav=itemButton(preferredDocs(group).favorite?'★':'☆',()=>{saveWorkspace(group.key,{favorite:!preferredDocs(group).favorite});void search();});fav.className='equipment-favorite';fav.title=fav.textContent==='★'?'Remover dos favoritos':'Adicionar aos favoritos';fav.setAttribute('aria-label',fav.title);fav.setAttribute('aria-pressed',String(fav.textContent==='★'));
@@ -314,19 +330,7 @@ async function search() {
           };
           item.append(open,previewButton(row));
           if(api.excludeCatalog)item.append(removalButton(row));
-          if(api.addCompatibleModels&&row.identityStatus==='confirmed'){
-            const edit=document.createElement('button');edit.textContent='Editar modelos';
-            edit.onclick=()=>{
-              const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input');
-              input.placeholder='Modelos separados por ponto e vírgula';input.value=row.model||'';input.required=false;input.maxLength=25000;
-              const save=document.createElement('button');save.textContent='Salvar';
-              const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();
-              form.append(line('Edite os modelos compatíveis. Deixe vazio para remover todos.'),input,save,cancel);d.append(form);panel.append(d);
-              d.addEventListener('close',()=>d.remove(),{once:true});
-              form.onsubmit=async e=>{e.preventDefault();save.disabled=true;cancel.disabled=true;try{await api.addCompatibleModels(row.id,input.value.split(';').map(v=>v.trim()).filter(Boolean));d.close();await search();}catch(error){status(error.message);}finally{save.disabled=false;cancel.disabled=false;}};
-              d.showModal();
-            };item.append(edit);
-          }
+          if(api.addCompatibleModels&&row.identityStatus==='confirmed')item.append(editModelsButton(row.id,row.model));
           if(api.openEquipment&&row.identityStatus==='confirmed'){
            const equipment=document.createElement('button');
            equipment.textContent='Abrir equipamento';
@@ -500,16 +504,26 @@ async function importBatch(inspected=null){
   status('Analisando documentos…');
   const batch=inspected??await api.inspectBatch();if(!batch){status('Importação cancelada');return;}
   const dialog=document.createElement('dialog'),form=document.createElement('form');
-  const title=document.createElement('h2');title.textContent='Identificar placa';form.append(title);
+  const title=document.createElement('h2');title.textContent=batch.completeFolder?'Organizar pasta completa':'Identificar placa';form.append(title);
   const list=document.createElement('details'),summary=document.createElement('summary');summary.textContent=batch.entries.length+' documento(s) selecionado(s)';list.append(summary,...batch.entries.map(entry=>line(entry.name+(entry.confirmedRevision?' · rev. '+entry.confirmedRevision:'')+(entry.warning?' · '+entry.warning:''))));form.append(list);
   if(batch.warning)form.append(line(batch.warning));
-  identityForm(form,batch);
+  const inputs=identityForm(form,batch);
+  if(batch.completeFolder&&batch.entries.every(e=>e.confirmed?.layout===3)){
+   for(const k of ['manufacturer','boardCode','revision'])inputs[k].readOnly=true;
+   form.append(line('Você pode corrigir a categoria ou família/modelo. A pasta original continua no catálogo; após conferir a nova, você pode ocultar a antiga sem apagar arquivos.'));
+  }
   form.append(line('Os documentos serão copiados para a pasta da placa. Os arquivos originais permanecem intactos.'));
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';const errorLine=line('');errorLine.setAttribute('role','alert');form.append(errorLine,cancel,submit);
   let finish;const finished=new Promise(resolve=>finish=resolve);let submitting=false;
   form.onsubmit=async e=>{e.preventDefault();if(submitting)return;submitting=true;submit.disabled=true;cancel.disabled=true;const fields=Object.fromEntries(new FormData(form));button.disabled=true;
-   try{const result=await api.organizeBatch(fields,batch.batchId);if(result){selectedLinks.clear();get('scope').value='plates';get('query').value=fields.boardCode;folderBranch=[];plateOffset=folderOffset=0;await refresh();}if(result){const warnings=[...(result.indexWarnings||[]),...(result.technicalWarnings||[])];if(warnings.length)alert(warnings.join('\n'));}status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder:'Importação cancelada');}
+   try{if(activeWorkspace){captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());}const result=await api.organizeBatch(fields,batch.batchId);if(result){
+    try{
+     const migrated=migrateFolderPreferences(localStorage,result.workspaceMigration);
+     if(migrated&&activeWorkspace?.key===migrated.source){const pointer=readActiveEquipment(localStorage);if(pointer?.key===migrated.key)setActiveWorkspace(pointer);}
+     if(migrated&&pendingWorkspace?.key===migrated.source)pendingWorkspace=readActiveEquipment(localStorage);
+    }catch(e){console.warn('Preferências preservadas na origem:',e.message);}
+    selectedLinks.clear();get('scope').value='plates';get('query').value=fields.boardCode;folderBranch=[];plateOffset=folderOffset=0;await refresh();}const migrationWarnings=result?[...(result.indexWarnings||[]),...(result.technicalWarnings||[])]:[];status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder+(result.reorganizedFrom?' · Origem mantida no catálogo; confira a nova pasta antes de ocultá-la.':'')+(migrationWarnings.length?' · Avisos: '+migrationWarnings.join('; '):''):'Importação cancelada');}
    catch(error){status(error.message);errorLine.textContent=error.message;submitting=false;submit.disabled=cancel.disabled=false;return;}
    dialog.close();finish();
   };

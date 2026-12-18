@@ -19,6 +19,7 @@ export async function copyPlannedFile(item, root) {
     await mkdir(current).catch(error => { if (error.code !== 'EEXIST') throw error; });
     if (relative(current, await realpath(current)) !== '') throw Error('Destino redirecionado');
   }
+  if(relative(item.source,await realpath(item.source))!=='')throw Error('Origem redirecionada');
   const source = await open(item.source, 'r');
   let destination;
   try {
