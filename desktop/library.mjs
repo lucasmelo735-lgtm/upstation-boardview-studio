@@ -765,7 +765,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
           finally{await pdf.destroy();}
          }catch{warning='Não foi possível ler o texto nativo do PDF';}
         }
-        return {name:d.name,entryPath,size:d.bytes.length,sha256,hints:identityHints({name:entryPath,text}),warning};
+        return {name:d.name,entryPath,size:d.bytes.length,sha256,hints:identityHints({name:entryPath,text}),warning,provenance:{kind:'archive',archivePath:row.path,archiveSha256,entryPath,documentSha256:sha256}};
        };
        if(selection!==null&&(!selection||selection.archiveSha256!==archiveSha256||!Array.isArray(selection.ids)))throw Error('Seleção desatualizada; revise novamente o compactado');
        if(zip){const result=inspectZip(bytes);
