@@ -623,6 +623,7 @@ test('compact split workspace keeps measurement buttons reachable',async({page})
  await page.getByLabel('Área de trabalho').selectOption('both');
  await page.locator('#pdf-files').setInputFiles(file('compact.pdf',syntheticPdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('compact.pdf');
+ await expect.poll(()=>page.locator('#pdf-reader-body').evaluate(el=>el.clientHeight)).toBeGreaterThan(110);
  await page.locator('#search').fill('R1.1');
  await page.locator('#results button').first().click();
  await page.getByRole('tab',{name:'Medições',exact:true}).click();
@@ -775,4 +776,26 @@ test('desktop physical library uses only three required identification fields an
   await expect(page.locator('#filename')).toHaveText('Boardview.bdv');
   await expect(page.locator('#pdf-status')).toHaveText('Esquema.pdf');
  }finally{await app.close();}
+});
+
+test('multiple board and PDF sessions recover independent selections and pages',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
+ const boardB=Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2'));
+ const openBoard=async(name,buffer)=>{await page.locator('#file').setInputFiles(file(name,buffer));await expect(page.locator('#filename')).toHaveText(name);};
+ const openSchematic=async(name,buffer,count)=>{await page.getByLabel('Área de trabalho').selectOption('both');await page.locator('#pdf-files').setInputFiles(file(name,buffer,'application/pdf'));await expect(page.locator('#pdf-status')).toHaveText(name);await expect(page.locator('#pdf-count')).toHaveText('/ '+count);await page.getByRole('button',{name:'Vincular PDF à placa',exact:true}).click();};
+ const select=async(ref,value)=>{await page.locator('#search').fill(ref+'.1');await page.locator('#results button').first().click();await page.getByRole('tab',{name:'Medições',exact:true}).click();await page.locator('#value').fill(value);await page.locator('#save').click();await expect(page.locator('#history')).toContainText(value+' V');};
+ const navigate=async(n)=>{await page.locator('#pdf-page').fill(String(n));await page.locator('#pdf-page').press('Enter');await expect(page.locator('#pdf-page')).toHaveValue(String(n));};
+ await openBoard('alpha.bdv',syntheticBoard);await select('R1','3.3');await openSchematic('alpha.pdf',multipagePdf(2),2);await navigate(2);
+ await openBoard('beta.bdv',boardB);await select('R2','5');await openSchematic('beta.pdf',multipagePdf(3),3);await navigate(3);
+ await page.locator('#pdf-query').fill('VCC');await page.locator('#pdf-find').click();
+ const switchBoard=async(name)=>{await page.locator('#board-tabs').getByRole('button',{name,exact:true}).click();await expect(page.locator('#filename')).toHaveText(name);};
+ await switchBoard('alpha.bdv');await expect(page.locator('#pdf-status')).toHaveText('alpha.pdf');await expect(page.locator('#pdf-page')).toHaveValue('2');await expect(page.locator('#history')).toContainText('3.3 V');await expect(page.locator('#history')).not.toContainText('5 V');
+ await switchBoard('beta.bdv');await expect(page.locator('#pdf-status')).toHaveText('beta.pdf');await expect(page.locator('#pdf-page')).toHaveValue('3');await expect(page.locator('#history')).toContainText('5 V');await expect(page.locator('#history')).not.toContainText('3.3 V');
+ await expect(page.locator('#pdf-tabs .pdf-tab')).toHaveCount(2);
+ await page.waitForTimeout(600);await page.reload();
+ await expect(page.locator('#filename')).toHaveText('beta.bdv');await expect(page.locator('#pdf-status')).toHaveText('beta.pdf');await expect(page.locator('#pdf-page')).toHaveValue('3');await expect(page.locator('#pdf-tabs .pdf-tab')).toHaveCount(2);
+ await switchBoard('alpha.bdv');await expect(page.locator('#pdf-status')).toHaveText('alpha.pdf');await expect(page.locator('#pdf-page')).toHaveValue('2');
+ await page.locator('#pdf-close').click();await expect(page.locator('#pdf-tabs .pdf-tab')).toHaveCount(1);await expect(page.locator('#filename')).toHaveText('alpha.bdv');await expect(page.locator('#board-tabs span')).toHaveCount(2);
+ expect(pageErrors).toEqual([]);
 });

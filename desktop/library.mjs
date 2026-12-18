@@ -30,7 +30,7 @@ function classify(entry) {
   const boardCode = filename.match(/\b(?:EDM[- ]?\d{3}|(?:HEG|HAC|HDH)[- ]?CPU[- ]?\d{2}|LA[- ]?[A-Z0-9]{4,8}|820[- ]?\d{4,6}[A-Z]?|NM[- ]?[A-Z]\d{3,4}|DA0[A-Z0-9]{5,12})\b/i)?.[0];
   const revision = filename.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = filename.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
-  return { ...entry, equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
+  return { ...entry, consolidatedSources:undefined,equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
 }
 
 async function enrichIdentity(entry,cache){
@@ -44,7 +44,7 @@ async function enrichIdentity(entry,cache){
     const document=matchesDocument(metadata,entry);
     if(document){
       const {layout,family,category,boardCode,revision,manufacturer,model,observations}=metadata.identity;
-      const confirmed={...entry,layout,family,category,boardCode,revision:layout===2?document.revision||'':revision,manufacturer,model,observations,identityStatus:'confirmed'};
+      const confirmed={...entry,consolidatedSources:layout===2?document.sources||[]:undefined,layout,family,category,boardCode,revision:layout===2?document.revision||'':revision,manufacturer,model,observations,identityStatus:'confirmed'};
       return {...confirmed,equipmentKey:catalogEquipmentKey(confirmed,dirname(entry.path))};
     }
   }catch{}
@@ -82,6 +82,23 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const folderRows = db.prepare('SELECT * FROM documents WHERE path >= ? AND path < ?');
   const inFolder=folder=>folderRows.all(folder+sep,folder+String.fromCharCode(sep.charCodeAt(0)+1)).filter(row=>dirname(row.path)===folder);
 
+  // Local provenance projection. Original paths are never changed, and an exact
+  // source path/hash/kind is required before suppressing redundant review entries.
+  db.exec(`CREATE TABLE IF NOT EXISTS consolidated_sources(
+    target TEXT REFERENCES documents(id) ON DELETE CASCADE, source_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(target,source_path));
+    CREATE INDEX IF NOT EXISTS consolidated_source_lookup ON consolidated_sources(source_path,sha256,kind);
+    CREATE INDEX IF NOT EXISTS documents_source_kind ON documents(json_extract(data,'$.source'),json_extract(data,'$.kind'));
+    CREATE INDEX IF NOT EXISTS documents_equipment_key ON documents(json_extract(data,'$.equipmentKey'));
+    CREATE TRIGGER IF NOT EXISTS consolidated_insert AFTER INSERT ON documents BEGIN
+      INSERT OR IGNORE INTO consolidated_sources SELECT new.id,j.value,json_extract(new.data,'$.sha256'),json_extract(new.data,'$.kind')
+        FROM json_each(new.data,'$.consolidatedSources') j WHERE j.type='text';
+    END;
+    CREATE TRIGGER IF NOT EXISTS consolidated_update AFTER UPDATE OF data ON documents BEGIN
+      DELETE FROM consolidated_sources WHERE target=new.id;
+      INSERT OR IGNORE INTO consolidated_sources SELECT new.id,j.value,json_extract(new.data,'$.sha256'),json_extract(new.data,'$.kind')
+        FROM json_each(new.data,'$.consolidatedSources') j WHERE j.type='text';
+    END;`);
   const get = db.prepare('SELECT * FROM documents WHERE id = ?');
   const upsert = db.prepare('INSERT INTO documents VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, indexed=excluded.indexed');
   const remove = db.prepare('DELETE FROM documents WHERE id = ?');
@@ -175,10 +192,10 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         if(!info.isFile()||await hashFile(path)!==item.sha256)throw Error('Arquivo alterado');
         const prior=lookup.get(path),id=prior?.id??randomUUID();
         const entry=await enrichIdentity(classify({path,source:source.id,name:path.split(/[\\/]/).pop(),kind:item.kind,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,dev:info.dev,ino:info.ino,sha256:item.sha256,change:prior?'unchanged':'added'}));
-        let indexed=0,records=[];
-        try{if(info.size>maxDocumentBytes)throw Error('Indexação de conteúdo limitada a 100 MB; abertura do PDF até 256 MB');records=await indexDocument(entry,{parseBoard,loadPdf});indexed=1;}catch(e){entry.indexError=e.message;warnings.push(entry.name+': '+e.message);}
+        let indexed=prior?.indexed&&JSON.parse(prior.data).sha256===item.sha256?1:0,records=[];
+        try{if(!indexed){if(info.size>maxDocumentBytes)throw Error('Indexação de conteúdo limitada a 100 MB; abertura do PDF até 256 MB');records=await indexDocument(entry,{parseBoard,loadPdf});indexed=1;}}catch(e){entry.indexError=e.message;warnings.push(entry.name+': '+e.message);}
         db.exec('BEGIN IMMEDIATE');
-        try{upsert.run(id,path,JSON.stringify(entry),indexed);clearContent.run(id);for(const rec of records)insertContent.run(id,rec.kind,rec.page??null,rec.text);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
+        try{upsert.run(id,path,JSON.stringify(entry),indexed);if(records.length||!indexed||!prior?.indexed||JSON.parse(prior.data).sha256!==item.sha256){clearContent.run(id);for(const rec of records)insertContent.run(id,rec.kind,rec.page??null,rec.text);}db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       }catch(e){warnings.push(item.destination+': '+e.message);}
     }
     for(const row of inFolder(plan.folder)){
@@ -195,6 +212,23 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   // and PDF text. It is a derived index only, and can be rebuilt from content.
   let fastSearch;
   const activeFilter="json_extract(d.data, '$.source') IN (SELECT value FROM json_each(?)) AND json_extract(d.data, '$.kind') IN ('schematic','boardview')";
+  // The ids are bound once as ?1 for these queries. Never suppress an unavailable
+  // original or a layout-2 document, and never use a hash without exact provenance.
+  const consolidated=`(coalesce(json_extract(d.data,'$.layout'),0)<>2 AND json_extract(d.data,'$.change')<>'unavailable' AND EXISTS (
+    SELECT 1 FROM consolidated_sources c JOIN documents target ON target.id=c.target
+    WHERE c.source_path=d.path AND c.sha256=json_extract(d.data,'$.sha256') AND c.kind=json_extract(d.data,'$.kind')
+      AND target.path<>d.path AND json_extract(target.data,'$.identityStatus')='confirmed'
+      AND (coalesce(json_extract(d.data,'$.identityStatus'),'')<>'confirmed' OR (lower(json_extract(d.data,'$.manufacturer'))=lower(json_extract(target.data,'$.manufacturer')) AND replace(replace(replace(lower(json_extract(d.data,'$.boardCode')),'-',''),'_',''),' ','')=replace(replace(replace(lower(json_extract(target.data,'$.boardCode')),'-',''),'_',''),' ','') AND (coalesce(json_extract(d.data,'$.revision'),'')='' OR coalesce(json_extract(target.data,'$.revision'),'')='' OR lower(json_extract(d.data,'$.revision'))=lower(json_extract(target.data,'$.revision')))))
+      AND json_extract(target.data,'$.layout')=2 AND json_extract(target.data,'$.change')<>'unavailable'
+      AND json_extract(target.data,'$.source') IN (SELECT value FROM json_each(?1))
+  ))`;
+  const virtualResolved=`EXISTS(SELECT 1 FROM virtual_documents v WHERE v.path=d.path
+    AND json_extract(v.data,'$.source')=json_extract(d.data,'$.source')
+    AND json_extract(v.data,'$.sha256')=json_extract(d.data,'$.sha256')
+    AND json_extract(v.data,'$.kind')=json_extract(d.data,'$.kind')
+    AND json_extract(v.data,'$.layout')=2
+    AND json_extract(d.data,'$.change')<>'unavailable'
+    AND coalesce(json_extract(d.data,'$.identityStatus'),'')<>'confirmed')`;
   const metadataSearch=db.prepare(`
     SELECT d.id,d.data,NULL AS page,NULL AS match,NULL AS kind FROM documents d
     WHERE ${activeFilter} AND instr(lower(json_extract(d.data,'$.name') || ' ' || d.path || ' ' ||
@@ -253,8 +287,10 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   async function replaceLinks(next){await saveLinks(linksPath,next);links=next;projectLinks();}
   function ensureLinks(){if(linkError)throw Error(linkError);}
   const groupKey=`coalesce(json_extract(d.data,'$.equipmentKey'),json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1)))`;
-  const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed'`;
-  const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),''))`;
+  const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed' AND NOT ${consolidated}`;
+  const normalCode=alias=>`replace(replace(replace(lower(coalesce(json_extract(${alias}.data,'$.boardCode'),'')),'-',''),'_',''),' ','')`;
+  db.exec(`CREATE INDEX IF NOT EXISTS documents_normal_code ON documents(${normalCode('d').replace('d.data','data')}); CREATE INDEX IF NOT EXISTS virtual_path ON virtual_documents(path);`);
+  const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),'') || ' ' || d.path)`;
   const matchGroup=`(?='' OR instr(${searchText},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
   const groupPage=db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
   const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key)`);
@@ -350,7 +386,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
         if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
-        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash)folders.add(dirname(current.path));}catch{}
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const metadata=await readEquipmentMetadata(dirname(current.path));if(matchesDocument(metadata,current))folders.add(dirname(current.path));}catch{}
       }
       let selected=null,serialized=null;
       for(const folder of folders){
@@ -374,7 +410,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
         if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
-        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash){folders.add(dirname(current.path));if(equipment.identity.layout===2)organized.add(dirname(current.path));}}catch{}
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const metadata=await readEquipmentMetadata(dirname(current.path));if(matchesDocument(metadata,current)){folders.add(dirname(current.path));if(metadata.identity.layout===2)organized.add(dirname(current.path));}}catch{}
       }
       const candidates=organized.size?organized:folders;if(candidates.size!==1)return false;
       const folder=[...candidates][0],target=join(folder,'Registros_UPStation',hash);
@@ -554,7 +590,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const q=query.trim().toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
       // Legacy physical manifests remain valid, but can be explicitly consolidated.
       // Reports only; never changes confirmations or associates by filename.
-      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>2 OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable') AND "+matchGroup;
+      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>2 OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable') AND NOT "+consolidated+" AND (d.indexed=0 OR NOT "+virtualResolved+") AND "+matchGroup;
       const args=[ids,q,q,normal,normal];
       const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(...args).n;
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(...args,offset);
@@ -565,7 +601,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const normalized=normalizeBoardQuery(code);
       if(!normalized)return {total:0,rows:[]};
       const ids=JSON.stringify(listSources().map(root=>root.id));
-      const filter=activeFilter+" AND replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ','')=? AND json_extract(d.data,'$.change')<>'unavailable'";
+      const filter=activeFilter+" AND replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ','')=? AND json_extract(d.data,'$.change')<>'unavailable' AND NOT "+consolidated;
       const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(ids,normalized).n;
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 50 OFFSET ?").all(ids,normalized,offset);
       return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};

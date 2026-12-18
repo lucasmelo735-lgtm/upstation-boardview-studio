@@ -118,3 +118,20 @@ body[data-pdf-window] header .brand small{display:none}
  main.pdf-open:not(.board-panels-hidden){grid-template-rows:minmax(0,var(--reader-board,50fr)) 7px minmax(0,var(--reader-pdf,50fr)) minmax(min(195px,40%),28%)}
  main.pdf-open>.right .inspector-header{max-height:54px;padding:4px 8px}
 }
+
+/* Low-height laptop displays: keep the reader itself visible. Every action
+   remains reachable by horizontal scrolling or the existing tools menu. */
+@media(min-width:651px) and (max-width:1100px) and (max-height:690px){
+ main.pdf-open:not(.board-panels-hidden){grid-template-rows:minmax(0,1fr) minmax(118px,30%)}
+}
+@media(max-width:1100px) and (max-height:690px){
+ #pdf-panel .pdf-tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:3px;padding:2px 4px}
+ #pdf-panel .pdf-tools>*{flex-shrink:0;white-space:nowrap}
+ #pdf-panel #pdf-query{flex:0 0 144px}
+ #pdf-panel .pdf-extra-tools-body{position:fixed;max-height:calc(100dvh - 12px);overflow:auto;z-index:100}
+ #pdf-panel #pdf-status,#pdf-panel #pdf-association{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #pdf-panel #pdf-results:not(:empty){max-height:60px;flex-shrink:0}
+}
+@media(max-width:1100px) and (max-height:690px){
+ #pdf-panel #pdf-close{position:sticky;right:0;z-index:2;background:#353a37}
+}

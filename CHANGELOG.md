@@ -37,3 +37,10 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - Corrigido painel pequeno com PDF/boardview: botão de compactado não força outra linha, inspector possui área de rolagem utilizável e abas em fila única no dock. Run 50297921927: 63/63 lógica, 21/21 interface aprovados.
 - Cancelamento e pausa de indexação, checkpoint persistente dos SHA-256, retomada de documentos concluídos, proteção contra reconciliação parcial e troca de pasta durante operações. 64 testes locais aprovados, um teste de decoder não executado no ambiente local; CI pendente.
 - Quinto lote validado: 65 testes de lógica e 22 de interface passaram no Windows (run 50298371353). Sem build/publicação.
+
+### v0.5.7 — estabilização final (em desenvolvimento)
+- Consolidar origens já confirmadas por procedência e SHA-256, sem ocultar duplicatas não selecionadas nem apagar arquivos.
+- Índices SQLite e busca exata/prefixo/substring de placa paginada; validações de hash em streaming.
+- PDF ativo sob demanda, liberação dos demais transportes, cache de sessões limitado/prioritário e correção de corrida do PDF.js durante troca de abas; isolamento de contextos e documentos compartilhados.
+- Menos espaço vertical para controles em tela baixa; navegação/fechamento preservados; testes de múltiplas sessões e validação real EDM-010.
+- Nenhum empacotamento ou publicação neste lote.

@@ -82,3 +82,23 @@ main>.right{display:flex;flex-direction:column;overflow:hidden;min-height:0}
 header>.archive-open{flex:0 0 auto;width:auto;margin:0;white-space:nowrap}
 
 .measurement-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0 8px;flex-wrap:wrap}.measurement-toolbar select{max-width:100%;width:auto;min-width:110px}
+
+/* Stabilization: documents never consume multiple rows of the drawing area. */
+.brand img.logo{width:32px;height:32px}
+#board-tabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:thin;gap:4px}
+#board-tabs>span>button:first-child{max-width:min(230px,40vw);overflow:hidden;text-overflow:ellipsis}
+#pdf-cache-notice{color:#edcc87;padding:1px 6px;font-size:11px}
+@media(max-width:1100px) and (max-height:690px){
+ body>header{gap:4px;padding:3px 7px;min-height:36px}
+ body>header .brand small{display:none}
+ body>header .brand strong{font-size:13px}
+ body>header>button,body>header>.file,body>header>select{font-size:11px;min-height:25px;padding:3px 6px}
+ .toolbar{gap:3px;padding:3px 5px}
+ .toolbar button,.board-tools-menu summary{padding:3px 5px;font-size:11px}
+ .toolbar .row{gap:3px;flex-wrap:wrap}
+ .board-search input{padding:3px 5px;font-size:12px}
+ #board-tabs button{padding:3px 6px}
+}
+@media(max-width:1100px) and (max-height:690px){
+ body>header #filename{flex:1 1 75px;max-width:15vw}
+}

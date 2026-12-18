@@ -47,3 +47,30 @@ export function buildSpatialIndex(items,bounds,getBounds=pointBounds){
  }
  return {query};
 }
+
+// Search only extracted identifiers and explicit aliases. Keep a reusable
+// normalized index, rank exact matches first, and allocate at most a page of rows.
+export function buildBoardSearch(board,aliases={}){
+ const rows=[],exact=new Map();
+ const lower=v=>String(v??'').toLowerCase();
+ const add=(kind,item,name,alias='')=>{
+  const raw=lower(name),other=lower(alias),row={kind,item,name,alias,raw,other,hay:raw+' '+other};
+  rows.push(row);
+  for(const key of new Set([raw,other].filter(Boolean))){let values=exact.get(key);if(!values)exact.set(key,values=[]);values.push(row);}
+ };
+ for(const [id,name] of board.nets)add('net',id,name,aliases.nets?.[name]);
+ for(const part of board.parts)add('component',part,part.ref,aliases.components?.[part.ref]);
+ const pins=[];
+ let pinReady=false;
+ function preparePins(){if(pinReady)return;pinReady=true;for(const pin of board.pins){const key=lower(pin.ref+'.'+pin.pin),row={kind:'pad',item:pin,name:key,alias:'',raw:key,other:'',hay:key};pins.push(row);let values=exact.get(key);if(!values)exact.set(key,values=[]);values.push(row);}}
+ function exactMatches(term){const q=lower(term).trim();if(q.includes('.'))preparePins();return exact.get(q)||[];}
+ function search(term,offset=0,limit=100){
+  const q=lower(term).trim();if(!q)return {total:0,rows:[]};
+  if(q.includes('.'))preparePins();
+  const groups=[[],[],[]],counts=[0,0,0],budget=offset+limit;
+  const visit=row=>{const rank=row.raw===q||row.other===q?0:row.raw.startsWith(q)||row.other.startsWith(q)?1:row.hay.includes(q)?2:-1;if(rank<0)return;counts[rank]++;if(groups[rank].length<budget)groups[rank].push(row);};
+  for(const r of rows)visit(r);if(q.includes('.'))for(const r of pins)visit(r);
+  return {total:counts.reduce((a,b)=>a+b,0),rows:groups.flat().slice(offset,offset+limit)};
+ }
+ return {search,exactMatches};
+}

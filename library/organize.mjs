@@ -1,5 +1,5 @@
 import {join,resolve,relative,isAbsolute} from 'node:path';
-import {plateIdentity,plateFields} from './plate-identity.mjs';
+import {plateIdentity,plateFields,compatibleRevisions} from './plate-identity.mjs';
 import {documentKind} from './catalog.mjs';
 function segment(v){if(typeof v!=='string'||!v.trim()||/[<>:"/\\|?*\x00-\x1f]/.test(v)||/^\.{1,2}$/.test(v)||/[. ]$/.test(v)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(v))throw Error('Invalid folder segment');return v;}
 export function planOrganization(entries,root){const proposed=[],unclassified=[],destinations=new Set();for(const e of entries){if(e.identity?.status!=='confirmed'||!e.identity.evidence?.length){unclassified.push(e.path);continue;}try{const i=e.identity,folder=join(resolve(root),...['manufacturer','boardCode','revision'].map(k=>segment(i[k]))),destination=join(folder,segment(e.name));const rel=relative(resolve(root),destination);if(rel.startsWith('..')||isAbsolute(rel))throw Error('Outside library');const key=destination.toLowerCase();if(destinations.has(key))throw Error('Destination conflict');destinations.add(key);proposed.push({source:e.path,destination,sha256:e.sha256,action:'copy-only',requiresApproval:true});}catch(error){unclassified.push({path:e.path,error:error.message});}}return {proposed,unclassified};}
@@ -54,18 +54,19 @@ export function planBatchImport(entries, identity, root) {
     identity={...identity,manufacturer:identity.manufacturer?.trim()||'Fabricante não informado',revision:identity.revision?.trim()||'Revisão não informada',models,model:models.join('; ')};
     folder=join(resolve(root),...['category','manufacturer','boardCode','revision'].map(k=>segment(identity[k])));
   }
-  const seen=new Set(), names=new Set(), duplicates=[], proposed=[];
+  const seen=new Map(), names=new Set(), duplicates=[], proposed=[];
   for(const e of entries){
     if(!/^[a-f0-9]{64}$/.test(e.sha256)||!isAbsolute(e.path))throw Error('Origem inválida');
-    if(seen.has(e.sha256)){duplicates.push(e.path);continue;}
-    seen.add(e.sha256);
+
     const ext=e.name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase();
     if(!ext||!['schematic','boardview'].includes(e.kind)||documentKind(e.name)!==e.kind)throw Error('Formato inválido');
+    const prior=seen.get(e.kind+':'+e.sha256);
+    if(prior){if(identity.layout===2&&!compatibleRevisions(prior.revision,e.confirmedRevision||identity.revision))throw Error('Revisões divergentes dos arquivos idênticos');duplicates.push(e.path);prior.sources=[...new Set([...prior.sources,e.path])];continue;}
     const base=e.kind==='schematic'?'Esquema':'Boardview';
     let name=base+ext,n=2;
     while(names.has(name.toLowerCase()))name=base+'-'+n+++ext;
     names.add(name.toLowerCase());
-    proposed.push({source:e.path,destination:join(folder,name),sha256:e.sha256,kind:e.kind,...(identity.layout===2?{revision:e.confirmedRevision||identity.revision}:{}),action:'copy-only',requiresApproval:true});
+    const item={source:e.path,sources:[e.path],destination:join(folder,name),sha256:e.sha256,kind:e.kind,...(identity.layout===2?{revision:e.confirmedRevision||identity.revision}:{}),action:'copy-only',requiresApproval:true};proposed.push(item);seen.set(e.kind+':'+e.sha256,item);
   }
   return {folder,proposed,duplicates,identity};
 }

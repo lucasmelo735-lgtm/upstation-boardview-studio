@@ -12,3 +12,5 @@ Os avisos de terceiros permanecem com o código. Esta versão não inclui arquiv
 
 ## Optional desktop archive decoder (v0.5.7 development)
 7-Zip (https://www.7-zip.org/, https://github.com/ip7z/7zip/releases/tag/26.06): optional external application installed independently by the user, version 26.06 or newer. No executable, source or library from 7-Zip is bundled in Studio. Upstream licensing applies to the external installation. Test-only CI downloads the pinned official installer and verifies its upstream SHA-256.
+
+PDF.js 4.10.38 (Apache-2.0): preparação local em `scripts/vendor-pdf.mjs` aplica uma correção pontual ao leitor: captura documento e geração de extração para não acessar documento nulo nem publicar resultados obsoletos ao trocar de aba. A transformação verifica o código upstream fixado; atualização de versão exige revisar a correção. Licença original preservada junto aos ativos.

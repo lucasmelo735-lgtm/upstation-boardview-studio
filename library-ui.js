@@ -1,6 +1,6 @@
-import { openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash } from './app.js';
+import { openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash,hasBoardTab } from './app.js';
 import { readPreferences,savePreference,preferenceKeys,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
-import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose } from './pdf-reader.js';
+import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose,hasPdfTab } from './pdf-reader.js';
 
 const panel = document.createElement('section');
 panel.hidden = true;
@@ -39,16 +39,32 @@ function itemButton(label,fn){const b=document.createElement('button');b.type='b
 function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable'||prior.virtual&&!d.virtual&&d.change!=='unavailable')unique.set(d.sha256,d);}return [...unique.values()];}
 function preferredDocs(group){try{return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
 let openingPlate=false,activeWorkspace=null,pendingWorkspace=readActiveEquipment(localStorage);
+const closedContextKeys=new Set();
 function saveWorkspace(key,patch){try{return savePreference(localStorage,key,patch);}catch(error){status('Preferência não salva: '+error.message);}}
 function setActiveWorkspace(value){activeWorkspace=value;pendingWorkspace=null;try{writeActiveEquipment(localStorage,value);}catch{}closeEquipmentButton.hidden=!value;}
 const closeEquipmentButton=itemButton('Fechar equipamento',async()=>{
  const context=activeWorkspace;if(!context||openingPlate)return;
  captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());openingPlate=true;closeEquipmentButton.disabled=true;
- try{setActiveWorkspace(null);if(context.pdf)await closePdfByHash(context.pdf);if(context.board)await closeBoardByHash(context.board);finishEquipmentClose();}
+ try{const shared=sharedDocuments(context);closedContextKeys.add(context.key);setActiveWorkspace(null);if(context.pdf&&!shared.pdf)await closePdfByHash(context.pdf);if(context.board&&!shared.board)await closeBoardByHash(context.board);finishEquipmentClose();}
  catch(e){status(e.message);}finally{openingPlate=false;closeEquipmentButton.disabled=false;}
 });
 closeEquipmentButton.hidden=true;closeEquipmentButton.title='Fechar os documentos deste equipamento; preservar registros e outras abas';toggle.after(closeEquipmentButton);
 function matchingContext(context,state){return context&&state.board===context.contextBoard&&(!context.pdf||state.pdf===context.pdf);}
+function rememberedContext(state){
+ const candidates=[];
+ for(const [key,pref] of readPreferences(localStorage)){
+  if(closedContextKeys.has(key))continue;
+  const board=pref.board||null,pdf=pref.pdf||null;
+  if(!board||state.board!==board||pdf&&state.pdf!==pdf||!hasBoardTab(board)||pdf&&!hasPdfTab(pdf))continue;
+  if(!verifiedWorkspaceLayout(pref.layout,board,pdf))continue;
+  candidates.push({key,board,pdf,contextBoard:board});
+ }
+ return candidates.length===1?candidates[0]:null;
+}
+function sharedDocuments(context){
+ const other=[...readPreferences(localStorage)].filter(([key,pref])=>key!==context.key&&pref.board&&pref.pdf&&hasBoardTab(pref.board)&&hasPdfTab(pref.pdf));
+ return {board:other.some(([,p])=>p.board===context.board&&p.pdf!==context.pdf),pdf:other.some(([,p])=>p.pdf===context.pdf&&p.board!==context.board)};
+}
 function saveCurrentLayout(state){
  if(!activeWorkspace||!matchingContext(activeWorkspace,state))return;
  const {board,pdf,key}=activeWorkspace,layout=verifiedWorkspaceLayout({...state,board,pdf},board,pdf);
@@ -58,8 +74,11 @@ window.addEventListener('upstation-equipment-layout',e=>{
  if(openingPlate)return;const state=e.detail;
  // Reattach a previously confirmed equipment only after both exact documents
  // have been recovered. Never use name or a matching code as evidence.
- if(!activeWorkspace&&matchingContext(pendingWorkspace,state))setActiveWorkspace(pendingWorkspace);
- if(activeWorkspace&&!matchingContext(activeWorkspace,state)){setActiveWorkspace(null);return;}
+ if(activeWorkspace&&!matchingContext(activeWorkspace,state))setActiveWorkspace(null);
+ if(!activeWorkspace){
+  const context=matchingContext(pendingWorkspace,state)?pendingWorkspace:rememberedContext(state);
+  if(context){const layout=verifiedWorkspaceLayout(readPreferences(localStorage).get(context.key)?.layout,context.board,context.pdf);setActiveWorkspace(context);if(layout){restoreEquipmentLayout(layout);return;}}
+ }
  saveCurrentLayout(state);
 });
 window.addEventListener('upstation-pdf-workspace',e=>{
@@ -155,7 +174,7 @@ async function openPlate(group,boardDoc,pdfDoc){
   const context={key:group.key,contextBoard:activeBoardHash(),board:hash||null,pdf:pdfOpened?pdfDoc.sha256:null};
   const layout=verifiedWorkspaceLayout(pref.layout,context.board,context.pdf);
   if(layout)restoreEquipmentLayout(layout);
-  setActiveWorkspace(context);
+  closedContextKeys.delete(group.key);setActiveWorkspace(context);
   saveWorkspace(group.key,{board:context.board,pdf:context.pdf,opened:Date.now(),pdfState:pref.pdf===context.pdf?pref.pdfState:null,layout:verifiedWorkspaceLayout({...captureEquipmentLayout(),board:context.board,pdf:context.pdf},context.board,context.pdf)});
   panel.hidden=true;
  }

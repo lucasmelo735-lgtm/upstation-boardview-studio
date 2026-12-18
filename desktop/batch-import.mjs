@@ -5,6 +5,7 @@ import {identityHints,proposeAssociation} from './import-identity.mjs';
 import {planBatchImport,copyPlannedFile} from '../library/organize.mjs';
 import {indexDocument} from '../library/index-content.mjs';
 import {parseBoard} from '../formats.js';
+import {hashFile} from '../library/duplicates.mjs';
 import {compatibleRevisions} from '../library/plate-identity.mjs';
 import {readEquipmentMetadata,writeCompatibleModels,sameEquipmentIdentity} from '../library/workspace.mjs';
 const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
@@ -13,11 +14,11 @@ export async function inspectBatch(paths,loadPdf){
  const entries=[];
  for(const input of paths){
   const path=await realpath(input),name=basename(path),ext=extname(name).toLowerCase(),info=await stat(path);
-  if(!info.isFile()||info.size>100*1024*1024||!(ext==='.pdf'||extensions.has(ext)))throw Error('Arquivo inválido: '+name);
-  const kind=ext==='.pdf'?'schematic':'boardview',sha256=createHash('sha256').update(await readFile(path)).digest('hex');
+  if(!info.isFile()||info.size>(ext==='.pdf'?256:100)*1024*1024||!(ext==='.pdf'||extensions.has(ext)))throw Error('Arquivo inválido: '+name);
+  const kind=ext==='.pdf'?'schematic':'boardview',sha256=await hashFile(path);
   const entry={path,name,kind,sha256};
   let text='',warning='';
-  try{const records=await indexDocument(entry,{parseBoard,loadPdf});text=records.filter(x=>x.kind==='pdf-text').map(x=>x.text).join(' ').slice(0,2000000);}
+  try{if(info.size>100*1024*1024)throw Error('Conteúdo não indexado: PDF acima de 100 MiB');const records=await indexDocument(entry,{parseBoard,loadPdf});text=records.filter(x=>x.kind==='pdf-text').map(x=>x.text).join(' ').slice(0,2000000);}
   catch(e){warning=e.message;}
   entries.push({...entry,hints:identityHints({name,text}),warning});
  }
@@ -43,13 +44,15 @@ export async function executeBatch(plan,root){
  if(priorModels.size>50||[...priorModels].some(v=>v.length>500))throw Error('Modelos inválidos');
  const copied=[];
  try{
-  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,...(plan.identity.layout===2?{revision:x.revision??plan.identity.revision}: {})}));
+  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,sources:x.sources||[x.source],...(plan.identity.layout===2?{revision:x.revision??plan.identity.revision}: {})}));
   let added=0;
+  // Revalidate every explicitly selected source, including repeated identical copies.
+  for(const d of docs)for(const source of d.sources)if(relative(source,await realpath(source))!==''||await hashFile(source)!==d.sha256)throw Error('Origem alterada durante a organização');
   for(const d of docs){
    const prior=priorDocs.get(d.name.toLowerCase());
    if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind||plan.identity.layout===2&&!compatibleRevisions(prior.revision,d.revision)))throw Error('Documento existente incompatível; revise a identificação');
    if(!prior){priorDocs.set(d.name.toLowerCase(),d);added++;}
-   else if(plan.identity.layout===2&&!prior.revision&&d.revision){priorDocs.set(d.name.toLowerCase(),{...prior,revision:d.revision});added++;}
+   else if(plan.identity.layout===2){const sources=[...new Set([...(prior.sources||[]),prior.source,...d.sources].filter(Boolean))];if(sources.some(v=>!(prior.sources||[prior.source]).includes(v))||!prior.revision&&d.revision){priorDocs.set(d.name.toLowerCase(),{...prior,sources,revision:prior.revision||d.revision});added++;}}
   }
   for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
   const newMetadata=plan.identity.layout===2&&prior&&((plan.identity.observations&&!metadata.identity.observationList?.includes(plan.identity.observations))||(plan.identity.category&&!metadata.identity.categories?.includes(plan.identity.category)));

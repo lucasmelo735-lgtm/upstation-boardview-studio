@@ -28,7 +28,7 @@ export async function reconcileDuplicates(plan,candidates,root,sources=[]){
  }catch(e){if(e.code!=='ENOENT')throw e;}
  for(const item of plan.proposed){
   const duplicate=existing.get(item.kind+':'+item.sha256);
-  if(duplicate){duplicates.push({source:item.source,existing:duplicate,sha256:item.sha256,kind:item.kind,...(item.revision!==undefined?{revision:item.revision}:{})});continue;}
+  if(duplicate){duplicates.push({source:item.source,sources:item.sources||[item.source],existing:duplicate,sha256:item.sha256,kind:item.kind,...(item.revision!==undefined?{revision:item.revision}:{})});continue;}
   const ext=extname(item.destination),base=basename(item.destination,ext);let destination=item.destination,n=2;
   while(occupied.has(destination.toLowerCase()))destination=join(dirname(item.destination),base+'-'+n+++ext);
   occupied.add(destination.toLowerCase());proposed.push({...item,destination});

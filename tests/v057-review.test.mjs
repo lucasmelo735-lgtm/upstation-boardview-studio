@@ -29,3 +29,32 @@ test('guided review searches legacy and loose board candidates without implicit 
  assert.equal(plan.folder,join(root,'Sony','PlayStation','EDM-010'));
  assert.deepEqual(await readFile(board),syntheticBoard);assert.deepEqual(await readFile(pdf),bytes);
 });
+
+test('only explicitly consolidated exact source copies leave review and legacy group, and reappear after changes',async t=>{
+ const base=await realpath(await mkdtemp(join(tmpdir(),'upstation-resolved-'))),root=join(base,'materials'),legacy=join(root,'legacy');
+ await mkdir(legacy,{recursive:true});
+ const a=join(legacy,'EDM010.bdv'),other=join(root,'EDM010-unconfirmed.bdv'),pdf=join(root,'EDM010.pdf');
+ const bytes=syntheticPdf(),hash=createHash('sha256').update(syntheticBoard).digest('hex');
+ await writeFile(a,syntheticBoard);await writeFile(other,syntheticBoard);await writeFile(pdf,bytes);
+ await writeFile(join(legacy,'Identificacao.json'),JSON.stringify({status:'confirmed',category:'Consoles',manufacturer:'Sony',boardCode:'EDM-010',revision:'A',evidence:['fixture'],documents:[{name:'EDM010.bdv',kind:'boardview',sha256:hash}]}));
+ const opts={getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>{throw Error('fixture no index');}};
+ let api=openLibrary(join(base,'index.sqlite'),opts);
+ t.after(async()=>{api.close();await rm(base,{recursive:true,force:true});});
+ await api.scan();
+ const identity={layout:2,status:'confirmed',manufacturer:'Sony',family:'PlayStation',boardCode:'EDM-010',revision:'A',evidence:['fixture']};
+ const selected=api.search('').filter(r=>r.path===a||r.path===pdf).map(({id,sha256})=>({id,sha256}));
+ const batch=await api.inspectCatalogBatch(selected);const plan=await api.planBatch(batch.entries,identity,root);await api.copyBatch(batch.entries,identity,root,plan);
+ assert.equal(api.searchPlates('EDM010').total,1);
+ assert.ok(!api.reviewQueue(0,'EDM010').rows.some(r=>r.path===a||r.path===pdf));
+ assert.ok(api.reviewQueue(0,'EDM010').rows.some(r=>r.path===other));
+ assert.ok(!api.reviewCandidates('EDM010').rows.some(r=>r.path===a||r.path===pdf));
+ // A later explicit consolidation of an identical source records its provenance even without a second physical copy.
+ const b2=await api.inspectCatalogBatch(api.search('').filter(r=>r.path===other).map(({id,sha256})=>({id,sha256})));
+ const plan2=await api.planBatch(b2.entries,identity,root);assert.equal(plan2.proposed.length,0);await api.copyBatch(b2.entries,identity,root,plan2);
+ assert.ok(!api.reviewQueue(0,'EDM010').rows.some(r=>r.path===other));
+ api.close();api=openLibrary(join(base,'index.sqlite'),opts);await api.scan();
+ assert.equal(api.searchPlates('EDM010').total,1);assert.ok(!api.reviewQueue(0,'EDM010').rows.some(r=>r.path===a||r.path===other||r.path===pdf));
+ await rm(join(plan.folder,'Boardview.bdv'));await api.scan();
+ assert.ok(api.reviewQueue(0,'EDM010').rows.some(r=>r.path===a||r.path===other));
+ assert.deepEqual(await readFile(a),syntheticBoard);assert.deepEqual(await readFile(other),syntheticBoard);assert.deepEqual(await readFile(pdf),bytes);
+});

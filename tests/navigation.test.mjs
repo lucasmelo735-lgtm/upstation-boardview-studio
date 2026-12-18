@@ -25,3 +25,16 @@ test('spatial index returns crossing segments, long and outside objects and no d
  assert.deepEqual(new Set(ans),new Set(lines.slice(0,2)));assert.equal(ans.length,2);
  assert.ok(idx.query({minX:-6,maxX:-1,minY:39,maxY:41}).includes(lines[3]));
 });
+
+test('board search prioritizes exact references, retains ambiguous aliases and paginates',async()=>{
+ const {buildBoardSearch}=await import('../navigation.js');
+ const board={nets:new Map([[1,'VCC'],[2,'VCC_AUX']]),parts:Array.from({length:220},(_,i)=>({ref:'R'+(i+1)})),pins:[{ref:'R12',pin:1},{ref:'R12',pin:2}]};
+ const index=buildBoardSearch(board,{components:{R2:'VCC',R12:'Power'}});
+ assert.equal(index.exactMatches('VCC').length,2);
+ assert.equal(index.search('r12').rows[0].item.ref,'R12');
+ assert.equal(index.search(' power ').rows[0].item.ref,'R12');
+ assert.equal(index.exactMatches('R12.1')[0].item.pin,1);
+ const first=index.search('r',0,100),next=index.search('r',100,100);
+ assert.equal(first.total,220);assert.equal(first.rows.length,100);assert.equal(next.rows.length,100);
+ assert.equal(new Set([...first.rows,...next.rows].map(r=>r.item.ref)).size,200);
+});

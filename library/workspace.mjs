@@ -1,6 +1,6 @@
 import {readFile,readdir,realpath,lstat,writeFile,rename,unlink} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
-import {dirname,join,relative,basename} from 'node:path';
+import {dirname,join,relative,basename,isAbsolute} from 'node:path';
 import {documentKind} from './catalog.mjs';
 import {plateIdentity,samePlate,compatibleRevisions} from './plate-identity.mjs';
 const manifestName=/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i;
@@ -48,7 +48,10 @@ export async function readEquipmentMetadata(folder){
    const key=d.name.toLowerCase(),prior=docs.get(key);
    if(identity.layout===2&&(d.revision!=null&&(typeof d.revision!=='string'||d.revision.length>500)))throw Error('Revisão de documento inválida');
    if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind||identity.layout===2&&!compatibleRevisions(prior.revision,d.revision)))throw Error('Documentos conflitantes');
-   docs.set(key,identity.layout===2?{...d,revision:prior?.revision||d.revision||''}:d);
+   // The same confirmed destination can record several explicitly selected sources.
+   // Only exact absolute paths are useful as provenance; do not resolve or read them here.
+   const sources=[...new Set([...(prior?.sources||[]),prior?.source,...(Array.isArray(d.sources)?d.sources:[]),d.source].filter(v=>typeof v==='string'&&v.length<=4096&&isAbsolute(v)))];
+   docs.set(key,identity.layout===2?{...d,revision:prior?.revision||d.revision||'',sources}:d);
   }
  }
  const modelFile='Modelos_Compativeis.json';
