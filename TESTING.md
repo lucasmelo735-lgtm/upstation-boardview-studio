@@ -1,5 +1,10 @@
 # Validação
 
+## v0.5.9 — validação do primeiro lote (desenvolvimento)
+- CI Windows [50372327442](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50372327442), commit `03b8eff027c6cf851b77a85287f60a7ca8dee903`: 87/87 lógica e 28/28 interface (115/115), nenhum omitido, sem empacotamento/publicação. Reforços posteriores no commit `87daf52101fc4b3621e43ee5a6c551572f0d7c32`: bloqueio de SHA compartilhado entre identidades incompatíveis, sugestão de código único no texto nativo mesmo com nome genérico de PDF, conflito de modelos PlayStation completos e consulta cruzada limitada. CI [50372662795](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50372662795): lógica aprovada; interface em execução no momento do registro.
+- Ensaio sintético local Node/SQLite com 300 boardviews, 300 PDFs com carregador simulado e 300 ZIP: varredura inicial 448 ms, incremental 108 ms (600 hashes reutilizados), 300 propostas; página de 20 grupos mediana 15,9 ms, máximo 25,4 ms; página do inventário de compactados 0,4 ms; RSS final 91 MiB. Não mede renderização real de PDF nem representa um acervo de 10 TB.
+- Local: 86/87 lógica (somente decoder oficial 7-Zip omitido, disponível no CI), zero falhas; preparação PDF e sintaxe aprovadas. Aguardar validação final e ensaios reais antes de qualquer pedido de empacotamento.
+
 ## Resultado vigente — v0.5.8 publicada
 - Build [50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744): 114/114 testes, sem omitidos, auditoria sem alto/crítico.
 - Publicação [50353647893](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50353647893): digest do artefato original e checksums internos conferidos antes da promoção, sem recompilação.
