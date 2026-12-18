@@ -419,7 +419,14 @@ action('archives').onclick=()=>{
     const item=document.createElement('details'),summary=document.createElement('summary'),contents=document.createElement('div');summary.textContent=row.name+' · '+(row.size/1048576).toFixed(1)+' MiB'+(row.available?'':' · Indisponível');item.append(summary,line(row.path));const inspect=itemButton('Listar material técnico',async()=>{
      inspect.disabled=true;contents.replaceChildren(line('Lendo o diretório do compactado…'));
      try{const data=await api.inspectCatalogArchive(row.id);contents.replaceChildren(line(data.entries.length+' documento(s) · '+data.skipped+' outra(s) entrada(s) ignorada(s)'));
-      for(const entry of data.entries)contents.append(line(entry.path+' · '+(entry.size/1048576).toFixed(2)+' MiB'+(entry.disabled?' · '+entry.disabled:'')));
+      const selected=new Map(),selectionNotice=line('Nenhum documento selecionado'),checks=[];
+      const updateSelection=()=>{const size=[...selected.values()].reduce((n,e)=>n+e.size,0);selectionNotice.textContent=selected.size+' selecionado(s) · '+(size/1048576).toFixed(2)+' MiB'+(selected.size>100||size>256*1048576?' · Limite excedido':'');};
+      for(const entry of data.entries){
+       const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.disabled=!!entry.disabled;
+       check.addEventListener('change',()=>{if(check.checked)selected.set(entry.id,entry);else selected.delete(entry.id);updateSelection();});
+       label.append(check,document.createTextNode(' '+entry.path+' · '+(entry.size/1048576).toFixed(2)+' MiB'+(entry.disabled?' · '+entry.disabled:'')));const item=document.createElement('div');item.append(label);contents.append(item);checks.push({check,entry});
+      }
+      contents.append(selectionNotice,itemButton('Limpar seleção',()=>{for(const {check} of checks)check.checked=false;selected.clear();updateSelection();}));
      }catch(e){contents.replaceChildren(line(friendlyError(e.message)));}finally{inspect.disabled=false;}
     });inspect.disabled=!row.available;item.append(inspect,contents);list.append(item);
    }
