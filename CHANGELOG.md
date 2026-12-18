@@ -107,3 +107,6 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 
 ### v0.5.8 — correção da confirmação do catálogo
 - Quarto lote: Windows 78/78 lógica, 25/26 UI; única falha na automação do diálogo nativo. Confirmação interna acessível, cancelamento padrão e teste de ambos os caminhos. Sem build/publicação.
+
+### v0.5.9 — reforço da primeira etapa
+- Pista de código extraída de PDF com nome genérico e bloqueio de hashes idênticos sob códigos diferentes no catálogo; nenhuma confirmação automática.

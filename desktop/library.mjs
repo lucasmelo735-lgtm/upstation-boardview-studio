@@ -114,6 +114,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const clearContent = db.prepare('DELETE FROM content WHERE document = ?');
   const insertContent = db.prepare('INSERT INTO content VALUES (?, ?, ?, ?)');
 
+  const earlyPdfText=db.prepare("SELECT substr(text,1,32768) AS text FROM content WHERE document=? AND kind='pdf-text' AND page BETWEEN 1 AND 6 ORDER BY page LIMIT 6");
+  const pdfSample=id=>earlyPdfText.all(id).map(r=>r.text).join(' ');
   async function addSources(paths, type) {
     if (!['personal', 'course', 'incoming'].includes(type)) throw Error('Tipo de fonte inválido');
     const normalized = await Promise.all(paths.map(path => realpath(path)));
@@ -162,6 +164,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
           entry.indexError = error.message;
           counts.indexErrors++;
         }
+      }
+      if(indexed&&entry.kind==='schematic'&&entry.identityStatus!=='confirmed'&&!entry.boardCode){
+        const sample=records?records.filter(r=>r.kind==='pdf-text'&&r.page<=6).map(r=>r.text.slice(0,32768)).join(' '):pdfSample(id);
+        const codes=identityHints({text:sample}).codes;
+        if(codes.length===1)entry.boardCode=codes[0].code; // unconfirmed search hint only
       }
       await scanCheckpoint(signal);
       if (file.change !== 'unchanged') counts[file.change]++;
@@ -313,7 +320,6 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   // hashes alone never authorize a cross-folder workspace.
   const groupKey=`json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1))`;
   const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed' AND NOT ${consolidated}`;
-  db.exec("CREATE INDEX IF NOT EXISTS documents_normal_code ON documents(replace(replace(replace(lower(coalesce(json_extract(data,'$.boardCode'),'')),'-',''),'_',''),' ',''))");
   const normalCode=alias=>`replace(replace(replace(lower(coalesce(json_extract(${alias}.data,'$.boardCode'),'')),'-',''),'_',''),' ','')`;
   db.exec(`CREATE INDEX IF NOT EXISTS documents_normal_code ON documents(${normalCode('d').replace('d.data','data')}); CREATE INDEX IF NOT EXISTS virtual_path ON virtual_documents(path);`);
   const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),'') || ' ' || d.path)`;
@@ -759,17 +765,21 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const code=normalCode('d');
       const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'')<>'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>3) AND json_extract(d.data,'$.change')<>'unavailable' AND NOT "+consolidated+" AND "+matchGroup;
       const args=[ids,q,q,normal,normal];
-      const total=db.prepare("SELECT count(DISTINCT "+code+") AS n FROM documents d WHERE "+filter+" AND "+code+"<>''").get(...args).n;
-      const unknown=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter+" AND "+code+"=''").get(...args).n;
-      const groups=db.prepare("SELECT DISTINCT "+code+" AS code FROM documents d WHERE "+filter+" AND "+code+"<>'' ORDER BY code LIMIT 20 OFFSET ?").all(...args,offset);
+      const eligibleCode="length("+code+") BETWEEN 1 AND 100";
+      const total=db.prepare("SELECT count(DISTINCT "+code+") AS n FROM documents d WHERE "+filter+" AND "+eligibleCode).get(...args).n;
+      const unknown=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter+" AND NOT ("+eligibleCode+")").get(...args).n;
+      const groups=db.prepare("SELECT DISTINCT "+code+" AS code FROM documents d WHERE "+filter+" AND "+eligibleCode+" ORDER BY code LIMIT 20 OFFSET ?").all(...args,offset);
       return {total,unknown,groups:groups.map(({code})=>this.bulkProposal(code))};
     },
     bulkProposal(code){
-      if(typeof code!=='string'||!/^[a-z0-9]{1,100}$/i.test(code))throw Error('Código inválido');
+      if(typeof code!=='string'||!code.trim()||code.length>100)throw Error('Código inválido');
       const {rows,total}=this.reviewCandidates(code);
-      const text=db.prepare("SELECT substr(text,1,32768) AS text FROM content WHERE document=? AND kind='pdf-text' AND page BETWEEN 1 AND 6 ORDER BY page LIMIT 6");
       const refs=db.prepare("SELECT text FROM content WHERE document=? AND kind='component' LIMIT 2000");
-      return bulkReviewProposal(code,rows,{total,textFor:id=>text.all(id).map(r=>r.text).join(' '),refsFor:id=>refs.all(id).map(r=>r.text)});
+      const ids=JSON.stringify(listSources().map(s=>s.id));
+      const conflictByHash=db.prepare(`SELECT 1 FROM documents d WHERE ${activeFilter}
+       AND json_extract(d.data,'$.change')<>'unavailable' AND json_extract(d.data,'$.sha256')=? AND json_extract(d.data,'$.kind')=?
+       AND ${normalCode('d')}<>'' AND ${normalCode('d')}<>? LIMIT 1`);
+      return bulkReviewProposal(code,rows,{total,textFor:pdfSample,refsFor:id=>refs.all(id).map(r=>r.text),hasConflictingHash:(row,key)=>!!conflictByHash.get(ids,row.sha256,row.kind,key.toLowerCase())});
     },
     async prepareBulk(selections,root){
       if(this.isBusy())throw Error('Aguarde a operação da biblioteca em andamento');

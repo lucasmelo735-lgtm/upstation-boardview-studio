@@ -7,7 +7,7 @@ const knownCode=code=>{
  if(/^(HEG|HAC|HDH)CPU\d{2}$/.test(code))return {category:'Videogame',manufacturer:'Nintendo',family:'Switch',boardCode:code.slice(0,3)+'-CPU-'+code.slice(-2)};
  return null; // other families need explicit identification, not guesswork
 };
-export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',refsFor=()=>[]}={}){
+export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',refsFor=()=>[],hasConflictingHash=()=>false}={}){
  const key=normalized(code),docs=rows.map(({id,sha256,name,path,kind,size,revision,identityStatus,indexed})=>({id,sha256,name,path,kind,size,revision,identityStatus,indexed}));
  const result={code:key,documents:docs,total,status:'review',reasons:[],identity:null,requiresConfirmation:true,matchingReferences:[]};
  const note=v=>result.reasons.push(v);
@@ -20,6 +20,7 @@ export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',r
  for(const row of rows){
   if(!hashes[row.kind]){conflict=true;continue;}
   hashes[row.kind].add(row.sha256);
+  if(hasConflictingHash(row,key)){conflict=true;note('Mesmo SHA-256 associado a outro código no catálogo; revisão obrigatória.');}
   if(row.identityStatus==='confirmed'){incomplete=true;note('Já existe documento identificado; revisar consolidação manual.');}
   if(!row.indexed||row.change==='unavailable'||row.indexError)incomplete=true;
   const text=row.kind==='schematic'?textFor(row.id):'';
@@ -46,7 +47,7 @@ export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',r
  if(identity&&hashes.boardview.size===1&&hashes.schematic.size===1&&!incomplete&&pdfEvidence){
   result.status='candidate';
   result.identity=plateIdentity({...identity,layout:3,revision:[...revisionSet][0]||''});
-  note('Código concordante no nome/pasta e no texto do PDF; confirme visualmente a identidade. Não prova equivalência.');
+  note('Código concordante entre os documentos e localizado no texto do PDF; confirme visualmente a identidade. Não prova equivalência.');
  }
  return result;
 }

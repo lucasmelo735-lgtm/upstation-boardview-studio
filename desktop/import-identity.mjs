@@ -13,7 +13,7 @@ export function identityHints({name='',text='' }={}) {
   const codes=new Map(), revisions=new Set(), manufacturers=new Set(), models=new Set();
   for(const [source,value] of sources){
     for(const m of value.matchAll(/\b(Dell|Lenovo|HP|Asus|Acer|Samsung|Apple|Nintendo|Sony|Microsoft|Avell)\b/gi))manufacturers.add(m[1].toUpperCase());
-    for(const m of value.matchAll(/\b(?:Switch(?:[ -](?:OLED|Lite))?|PS[2345](?:[ -](?:SLIM|FAT|PRO))?|Xbox[ -](?:360|One|Series)(?:[ -][SX])?|(?:NP|XPS|Inspiron|Latitude|ThinkPad|IdeaPad)[ -]?[A-Z0-9-]{3,15})\b/gi)){if(source==='document'&&/^Switch\b/i.test(m[0])&&!/\bNintendo\s+Switch\b/i.test(value))continue;models.add(m[0].toUpperCase());}
+    for(const m of value.matchAll(/\b(?:Switch(?:[ -](?:OLED|Lite))?|(?:PS|PlayStation[ -]?)[2345](?:[ -](?:SLIM|FAT|PRO))?|Xbox[ -](?:360|One|Series)(?:[ -][SX])?|(?:NP|XPS|Inspiron|Latitude|ThinkPad|IdeaPad)[ -]?[A-Z0-9-]{3,15})\b/gi)){if(source==='document'&&/^Switch\b/i.test(m[0])&&!/\bNintendo\s+Switch\b/i.test(value))continue;models.add(m[0].toUpperCase());}
     for(const pattern of patterns) for(const match of value.matchAll(pattern)){
       const code=match[0].toUpperCase().replace(/[-_ ]/g,'');
       if(!codes.has(code))codes.set(code,new Set());

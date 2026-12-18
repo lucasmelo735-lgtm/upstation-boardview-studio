@@ -25,6 +25,8 @@ test('mass proposals require native text evidence, a unique pair, parsed files, 
  assert.equal(bulkReviewProposal('EDM010',rows,{textFor:()=> 'EDM010 EDM020'}).status,'conflict');
  assert.equal(bulkReviewProposal('EDM010',rows,{textFor:()=> 'EDM010 Xbox One'}).status,'conflict');
  assert.equal(bulkReviewProposal('EDM010',rows,{textFor:()=> 'EDM010 PS4'}).status,'conflict');
+ assert.equal(bulkReviewProposal('EDM010',rows,{textFor:()=> 'EDM010 PlayStation 4'}).status,'conflict');
+ assert.equal(bulkReviewProposal('EDM010',rows,{textFor,hasConflictingHash:()=>true}).status,'conflict');
  assert.equal(bulkReviewProposal('EDM010',[{...rows[0],revision:'A'},{...rows[1],revision:'B'}],{textFor}).status,'conflict');
 });
 test('generic schematic switch is not a console model; incompatible automatic suggestions withheld',()=>{
@@ -38,8 +40,8 @@ test('generic schematic switch is not a console model; incompatible automatic su
 });
 test('catalog proposals paginate, plan without changes, reject stale selections and copy only approved exact hashes',async t=>{
  const base=await realpath(await mkdtemp(join(tmpdir(),'upstation-bulk-'))),root=join(base,'materials');
- await mkdir(join(root,'EDM-010'),{recursive:true});await writeFile(join(root,'EDM-010','Boardview.bdv'),syntheticBoard);await writeFile(join(root,'EDM-010.pdf'),syntheticPdf());
- await writeFile(join(root,'unknown.pdf'),syntheticPdf());
+ await mkdir(join(root,'EDM-010'),{recursive:true});await writeFile(join(root,'EDM-010','Boardview.bdv'),syntheticBoard);await writeFile(join(root,'manual.pdf'),syntheticPdf());
+ await writeFile(join(root,'unknown.bdv'),Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2')));
  const loadPdf=async()=>({numPages:1,getPage:async()=>({getTextContent:async()=>({items:[{str:textFor()}]}),cleanup(){}}),async destroy(){}});
  const api=openLibrary(join(base,'index.sqlite'),{getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf});
  t.after(async()=>{api.close();await rm(base,{recursive:true,force:true});});
@@ -48,8 +50,11 @@ test('catalog proposals paginate, plan without changes, reject stale selections 
  assert.equal(api.bulkProposals(0,'EDM010').total,1);
  const select={code:candidate.code,documents:candidate.documents.map(({id,sha256})=>({id,sha256}))};
  await assert.rejects(api.prepareBulk([{...select,documents:select.documents.slice(0,1)}],root),/Proposta alterada/);
+ await writeFile(join(root,'EDM020.bdv'),syntheticBoard);await api.scan();
+ assert.equal(api.bulkProposal('EDM010').status,'conflict');await assert.rejects(api.prepareBulk([select],root),/revisão individual/);
+ await rm(join(root,'EDM020.bdv'));await api.scan();assert.equal(api.bulkProposal('EDM010').status,'candidate');
  const prepared=await api.prepareBulk([select],root);assert.equal(prepared.length,1);
- assert.deepEqual((await readdir(root)).sort(),['EDM-010','EDM-010.pdf','unknown.pdf'].sort());
+ assert.deepEqual((await readdir(root)).sort(),['EDM-010','manual.pdf','unknown.bdv'].sort());
  const {entries,identity,plan}=prepared[0];
  await mkdir(plan.folder,{recursive:true});await writeFile(join(plan.folder,'Identificacao.json'),JSON.stringify({...identity,boardCode:'EDM-020',documents:[]}));
  await assert.rejects(api.prepareBulk([select],root),/Conflito na pasta de destino.*EDM-020.*EDM-010/);
@@ -57,7 +62,7 @@ test('catalog proposals paginate, plan without changes, reject stale selections 
  await api.copyBatch(entries,identity,root,plan);assert.equal(api.searchPlates('EDM010').total,1);
  assert.equal(api.bulkProposals().total,0);assert.equal(api.bulkProposals().unknown,1);
  assert.deepEqual(await readFile(join(root,'EDM-010','Boardview.bdv')),syntheticBoard);
- assert.deepEqual(await readFile(join(root,'EDM-010.pdf')),syntheticPdf());
+ assert.deepEqual(await readFile(join(root,'manual.pdf')),syntheticPdf());
 });
 
 test('archive inventory is separate, paginated, hash-verified on inspection and leaves originals untouched',async t=>{
