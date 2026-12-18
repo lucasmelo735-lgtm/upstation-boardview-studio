@@ -27,12 +27,24 @@ function notebookIdentity(key,rows,textFor){
  }
  return candidates.length&&candidates.every(v=>JSON.stringify(v)===JSON.stringify(candidates[0]))?candidates[0]:null;
 }
+function xboxIdentity(key,rows,textFor){
+ if(!/^X\d{9}$/.test(key))return null;
+ const models=new Set();
+ for(const row of rows.filter(r=>r.kind==='schematic')){
+  const h=identityHints({text:textFor(row.id)});
+  if(!h.codes.some(c=>c.code===key&&c.evidence.includes('document')))continue;
+  for(const model of h.models.filter(m=>/^XBOX (?:ONE(?: [SX])?|SERIES [SX])$/.test(m)))models.add(model);
+ }
+ if(models.size!==1)return null;
+ const model=[...models][0];
+ return {category:'Videogame',manufacturer:'Microsoft',family:model.startsWith('XBOX ONE')?'Xbox One':'Xbox Series',boardCode:key.slice(0,-3)+'-'+key.slice(-3),model};
+}
 export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',refsFor=()=>[],hasConflictingHash=()=>false}={}){
  const key=normalized(code),docs=rows.map(({id,sha256,name,path,kind,size,revision,identityStatus,indexed})=>({id,sha256,name,path,kind,size,revision,identityStatus,indexed}));
  const result={code:key,documents:docs,total,status:'review',reasons:[],identity:null,requiresConfirmation:true,matchingReferences:[]};
  const note=v=>result.reasons.push(v);
  if(total>rows.length||rows.length>50){note('Mais de 50 documentos; revisar variantes separadamente.');return result;}
- const identity=knownCode(key)||notebookIdentity(key,rows,textFor);
+ const identity=knownCode(key)||notebookIdentity(key,rows,textFor)||xboxIdentity(key,rows,textFor);
  if(!identity)note('Fabricante ou família necessita identificação manual.');
  const hashes={boardview:new Set(),schematic:new Set()},revisionSet=new Set();
  let pdfEvidence=false,conflict=false,incomplete=false;
@@ -49,6 +61,7 @@ export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',r
   // Paths and names are only hints; contradictory data must not be merged.
   if([...hints.codes,...pathHints.codes].some(c=>c.code!==key))conflict=true;
   if(identity?.manufacturer==='Sony'&&[...hints.models,...pathHints.models].some(m=>{const v=/^(?:PS|PlayStation\s*)([2345])(?:\b|$)/i.exec(m);return v&&identity.family!=='PlayStation '+v[1];}))conflict=true;
+  if(identity?.model&&identity.manufacturer==='Microsoft'&&[...hints.models,...pathHints.models].some(m=>/^XBOX (?:360|ONE|SERIES)/.test(m)&&m!==identity.model))conflict=true;
   if(identity?.family==='Xbox 360'&&[...hints.models,...pathHints.models].some(m=>/^Xbox\s+(?:One|Series)/i.test(m)))conflict=true;
   if(identity&&[...hints.manufacturers,...pathHints.manufacturers,...hints.models.map(consoleModelManufacturer),...pathHints.models.map(consoleModelManufacturer)].filter(Boolean).some(m=>m.toLowerCase()!==identity.manufacturer.toLowerCase()))conflict=true;
   for(const rev of [row.revision,...hints.revisions,...pathHints.revisions])if(rev)revisionSet.add(rev.toUpperCase());
