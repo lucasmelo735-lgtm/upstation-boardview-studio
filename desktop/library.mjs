@@ -10,11 +10,12 @@ import { indexDocument } from '../library/index-content.mjs';
 import { reconcileDuplicates,hashFile } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
-import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels,readTechnicalRecords } from '../library/workspace.mjs';
+import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
-import { loadLinks,saveLinks,confirmedIdentity,uuid } from '../library/virtual-equipment.mjs';
+import { loadLinks,saveLinks,uuid } from '../library/virtual-equipment.mjs';
 import { planTechnicalCopies } from '../library/organize-records.mjs';
-import { samePlate,compatibleRevisions } from '../library/plate-identity.mjs';
+import { samePlate,isPhysicalLayout,compatibleRevisions } from '../library/plate-identity.mjs';
+import { loadExclusions,saveExclusions,isExcluded } from '../library/catalog-exclusions.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -44,7 +45,7 @@ async function enrichIdentity(entry,cache){
     const document=matchesDocument(metadata,entry);
     if(document){
       const {layout,family,category,boardCode,revision,manufacturer,model,observations}=metadata.identity;
-      const confirmed={...entry,consolidatedSources:layout===2?document.sources||[]:undefined,layout,family,category,boardCode,revision:layout===2?document.revision||'':revision,manufacturer,model,observations,identityStatus:'confirmed'};
+      const confirmed={...entry,consolidatedSources:isPhysicalLayout(layout)?document.sources||[]:undefined,layout,family,category,boardCode,revision:isPhysicalLayout(layout)?document.revision||'':revision,manufacturer,model,observations,identityStatus:'confirmed'};
       return {...confirmed,equipmentKey:catalogEquipmentKey(confirmed,dirname(entry.path))};
     }
   }catch{}
@@ -211,24 +212,30 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   // FTS5 trigram gives literal substring searches for references such as +3VALW
   // and PDF text. It is a derived index only, and can be rebuilt from content.
   let fastSearch;
-  const activeFilter="json_extract(d.data, '$.source') IN (SELECT value FROM json_each(?)) AND json_extract(d.data, '$.kind') IN ('schematic','boardview')";
+  const exclusionsPath=join(dirname(database),'catalog-exclusions.json');
+  let exclusions;
+  try{exclusions=loadExclusions(exclusionsPath);}catch(error){db.close();throw error;}
+  db.exec('CREATE TABLE IF NOT EXISTS catalogue_exclusions(id TEXT PRIMARY KEY,scope TEXT NOT NULL,path TEXT NOT NULL,sha256 TEXT); CREATE INDEX IF NOT EXISTS catalogue_exclusions_lookup ON catalogue_exclusions(path,scope,sha256)');
+  const exclusionInsert=db.prepare('INSERT INTO catalogue_exclusions VALUES(?,?,?,?)');
+  function projectExclusions(){
+    db.exec('BEGIN IMMEDIATE');
+    try{db.exec('DELETE FROM catalogue_exclusions');for(const r of exclusions)exclusionInsert.run(r.id,r.scope,r.path,r.sha256);db.exec('COMMIT');}
+    catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  projectExclusions();
+  async function replaceExclusions(next){await saveExclusions(exclusionsPath,next);exclusions=next;projectExclusions();}
+  const visible=`NOT EXISTS(SELECT 1 FROM catalogue_exclusions e WHERE (e.scope='document' AND e.path=d.path AND e.sha256=json_extract(d.data,'$.sha256')) OR (e.scope='folder' AND e.path IN (substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1),substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))))))`;
+  const activeFilter="json_extract(d.data, '$.source') IN (SELECT value FROM json_each(?)) AND json_extract(d.data, '$.kind') IN ('schematic','boardview') AND "+visible;
   // The ids are bound once as ?1 for these queries. Never suppress an unavailable
-  // original or a layout-2 document, and never use a hash without exact provenance.
-  const consolidated=`(coalesce(json_extract(d.data,'$.layout'),0)<>2 AND json_extract(d.data,'$.change')<>'unavailable' AND EXISTS (
+  // original or a layout-3 document, and never use a hash without exact provenance.
+  const consolidated=`(coalesce(json_extract(d.data,'$.layout'),0)<3 AND json_extract(d.data,'$.change')<>'unavailable' AND EXISTS (
     SELECT 1 FROM consolidated_sources c JOIN documents target ON target.id=c.target
     WHERE c.source_path=d.path AND c.sha256=json_extract(d.data,'$.sha256') AND c.kind=json_extract(d.data,'$.kind')
       AND target.path<>d.path AND json_extract(target.data,'$.identityStatus')='confirmed'
       AND (coalesce(json_extract(d.data,'$.identityStatus'),'')<>'confirmed' OR (lower(json_extract(d.data,'$.manufacturer'))=lower(json_extract(target.data,'$.manufacturer')) AND replace(replace(replace(lower(json_extract(d.data,'$.boardCode')),'-',''),'_',''),' ','')=replace(replace(replace(lower(json_extract(target.data,'$.boardCode')),'-',''),'_',''),' ','') AND (coalesce(json_extract(d.data,'$.revision'),'')='' OR coalesce(json_extract(target.data,'$.revision'),'')='' OR lower(json_extract(d.data,'$.revision'))=lower(json_extract(target.data,'$.revision')))))
-      AND json_extract(target.data,'$.layout')=2 AND json_extract(target.data,'$.change')<>'unavailable'
+      AND json_extract(target.data,'$.layout') IN (2,3) AND coalesce(json_extract(d.data,'$.layout'),0)<json_extract(target.data,'$.layout') AND json_extract(target.data,'$.change')<>'unavailable'
       AND json_extract(target.data,'$.source') IN (SELECT value FROM json_each(?1))
   ))`;
-  const virtualResolved=`EXISTS(SELECT 1 FROM virtual_documents v WHERE v.path=d.path
-    AND json_extract(v.data,'$.source')=json_extract(d.data,'$.source')
-    AND json_extract(v.data,'$.sha256')=json_extract(d.data,'$.sha256')
-    AND json_extract(v.data,'$.kind')=json_extract(d.data,'$.kind')
-    AND json_extract(v.data,'$.layout')=2
-    AND json_extract(d.data,'$.change')<>'unavailable'
-    AND coalesce(json_extract(d.data,'$.identityStatus'),'')<>'confirmed')`;
   const metadataSearch=db.prepare(`
     SELECT d.id,d.data,NULL AS page,NULL AS match,NULL AS kind FROM documents d
     WHERE ${activeFilter} AND instr(lower(json_extract(d.data,'$.name') || ' ' || d.path || ' ' ||
@@ -277,7 +284,6 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       AND json_extract(d.data,'$.sha256')=json_extract(v.data,'$.sha256')
       AND json_extract(d.data,'$.kind')=json_extract(v.data,'$.kind');`);
   const putLink=db.prepare('INSERT INTO virtual_documents VALUES(?,?,?)');
-  const physicalByPath=db.prepare('SELECT * FROM documents WHERE path=?');
   function projectLinks(){
     db.exec('BEGIN IMMEDIATE');
     try{db.exec('DELETE FROM virtual_documents');for(const row of links)putLink.run(row.id,row.path,JSON.stringify(row));db.exec('COMMIT');}
@@ -286,19 +292,28 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   projectLinks();
   async function replaceLinks(next){await saveLinks(linksPath,next);links=next;projectLinks();}
   function ensureLinks(){if(linkError)throw Error(linkError);}
-  const groupKey=`coalesce(json_extract(d.data,'$.equipmentKey'),json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1)))`;
+  // Group by exact physical folder, including legacy manifests. Identity and
+  // hashes alone never authorize a cross-folder workspace.
+  const groupKey=`json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1))`;
   const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed' AND NOT ${consolidated}`;
   const normalCode=alias=>`replace(replace(replace(lower(coalesce(json_extract(${alias}.data,'$.boardCode'),'')),'-',''),'_',''),' ','')`;
   db.exec(`CREATE INDEX IF NOT EXISTS documents_normal_code ON documents(${normalCode('d').replace('d.data','data')}); CREATE INDEX IF NOT EXISTS virtual_path ON virtual_documents(path);`);
   const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),'') || ' ' || d.path)`;
-  const matchGroup=`(?='' OR instr(${searchText},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
-  const groupPage=db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
-  const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key)`);
-  const groupDocs=db.prepare(`SELECT d.id,d.data FROM equipment_documents d WHERE ${eligible} AND ${groupKey}=? ORDER BY d.path`);
+  const aliases=`CASE lower(coalesce(json_extract(d.data,'$.family'),'')) WHEN 'playstation 5' THEN ' ps5 ' WHEN 'playstation 4' THEN ' ps4 ' WHEN 'playstation 3' THEN ' ps3 ' WHEN 'playstation 2' THEN ' ps2 ' ELSE '' END`;
+  const matchGroup=`(?='' OR instr(${searchText} || ${aliases},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
+  const groupPage=db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
+  const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key)`);
+  const groupDocs=db.prepare(`SELECT d.id,d.data FROM documents d WHERE ${eligible} AND ${groupKey}=? ORDER BY d.path`);
+  const eligibleByHash=db.prepare(`SELECT d.id,d.data FROM documents d WHERE ${eligible} AND json_extract(d.data,'$.sha256')=? AND json_extract(d.data,'$.change')<>'unavailable'`);
+  const legacyFolders=db.prepare(`SELECT DISTINCT ${groupKey} AS key FROM documents d WHERE ${eligible} AND json_extract(d.data,'$.equipmentKey')=? LIMIT 2`);
+  function resolveLegacyKey(ids,key){
+    const matches=legacyFolders.all(ids,key);return matches.length===1?matches[0].key:null;
+  }
   async function catalogEntry(id) {
     const row = get.get(id);
     if (!row) throw Error('Documento fora do catálogo');
     const entry = JSON.parse(row.data);
+    if(isExcluded(exclusions,entry.path,entry.sha256))throw Error('Documento removido do catálogo');
     if (entry.change === 'unavailable') throw Error('Documento indisponível para leitura');
     const source = listSources().find(root => root.id === entry.source);
     const canonical = await realpath(row.path);
@@ -332,33 +347,27 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   monitor.unref();
   return {
     listSources, addSources, readDocument,
-    async linkEquipment(selection,input){
-      ensureLinks();
+    listExclusions(){return exclusions.filter(r=>listSources().some(root=>contains(root.path,r.path)||root.path===r.path));},
+    async excludeCatalog(id,sha256,scope){
       if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
-      if(!Array.isArray(selection)||!selection.length||selection.length>100||selection.some(r=>typeof r?.id!=='string'||!uuid.test(r.id)||typeof r.sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.sha256)))throw Error('Seleção inválida');
-      const identity=confirmedIdentity(input);
-      const linksBefore=links.length;
-      mutationTask=(async()=>{
-        const next=[...links];
-        for(const {id,sha256} of selection){
-          const entry=await catalogEntry(id);
-          if(entry.sha256!==sha256)throw Error('Seleção alterada; selecione o documento novamente');
-          const info=await stat(entry.path),limit=entry.kind==='schematic'?maxPdfReadBytes:maxDocumentBytes;
-          if(!documentKinds.has(entry.kind)||!info.isFile()||info.size>limit||await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado ou acima do limite: '+entry.name);
-          const metadata=await readEquipmentMetadata(dirname(entry.path));
-          if(matchesDocument(metadata,entry)){
-            const existing=catalogEquipmentKey({...metadata.identity,identityStatus:'confirmed'},dirname(entry.path));
-            if(existing!==identity.equipmentKey)throw Error('Documento já possui identidade confirmada diferente: '+entry.name);
-            continue; // already associated by its authoritative physical manifest
-          }
-          if(entry.kind==='boardview'&&next.some(r=>r.kind==='boardview'&&r.sha256===entry.sha256&&r.source===entry.source&&r.equipmentKey!==identity.equipmentKey))throw Error('Boardview já associado a outra identidade. Remova o vínculo incorreto primeiro.');
-          if(next.some(r=>r.source===entry.source&&r.path===entry.path&&r.sha256===entry.sha256&&r.equipmentKey===identity.equipmentKey))continue;
-          next.push({id:randomUUID(),source:entry.source,path:entry.path,name:entry.name,kind:entry.kind,sha256:entry.sha256,...identity,virtual:true});
-        }
-        await replaceLinks(next);
-        return {added:next.length-linksBefore};
-      })();
-      try{return await mutationTask;}finally{mutationTask=null;}
+      if(!uuid.test(id)||!/^[a-f0-9]{64}$/.test(sha256)||!['document','folder'].includes(scope))throw Error('Seleção inválida');
+      const entry=await catalogEntry(id);
+      if(entry.sha256!==sha256||await hashFile(entry.path)!==sha256)throw Error('Documento alterado; atualize o catálogo');
+      if(scope==='folder'&&!matchesDocument(await readEquipmentMetadata(dirname(entry.path)),entry))throw Error('Pasta de placa não confirmada');
+      const record={id:randomUUID(),scope,path:scope==='folder'?dirname(entry.path):entry.path,sha256:scope==='document'?sha256:null};
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      mutationTask=replaceExclusions([...exclusions,record]);
+      try{await mutationTask;return true;}finally{mutationTask=null;}
+    },
+    async restoreCatalog(id){
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      if(!this.listExclusions().some(r=>r.id===id))throw Error('Exclusão fora da biblioteca ativa');
+      mutationTask=replaceExclusions(exclusions.filter(r=>r.id!==id));
+      try{await mutationTask;return true;}finally{mutationTask=null;}
+    },
+    async linkEquipment(){
+      ensureLinks();
+      throw Error('Vínculos virtuais desativados. Organize os documentos na mesma pasta.');
     },
     async unlinkEquipment(id){
       ensureLinks();
@@ -368,17 +377,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       try{await mutationTask;return true;}finally{mutationTask=null;}
     },
     async readEquipment(id,selectedOnly=false){
-      const link=links.find(r=>r.id===id);
-      if(!link)return readEquipment(await catalogEntry(id),{selectedOnly:selectedOnly===true});
-      const physical=physicalByPath.get(link.path);
-      if(!physical)throw Error('Documento indisponível; atualize o catálogo');
-      const entry=await catalogEntry(physical.id);
-      if(entry.source!==link.source||entry.kind!==link.kind||entry.sha256!==link.sha256)throw Error('Documento alterado; confirme a associação novamente');
-      const metadata=await readEquipmentMetadata(dirname(entry.path));
-      if(matchesDocument(metadata,entry)&&catalogEquipmentKey({...metadata.identity,identityStatus:'confirmed'},dirname(entry.path))!==link.equipmentKey)throw Error('Identidade confirmada divergente');
-      const doc={...await readDocument(physical.id,null),sha256:link.sha256,revision:link.revision||''};
-      const warnings=[],records=link.kind==='boardview'?await readTechnicalRecords(dirname(entry.path),link.sha256,warnings):[];
-      return {identity:link,board:link.kind==='boardview'?doc:null,pdf:link.kind==='schematic'?doc:null,records,warnings};
+      return readEquipment(await catalogEntry(id),{selectedOnly:selectedOnly===true,allowDocument:(path,sha)=>!isExcluded(exclusions,path,sha)});
     },
     async readMirroredRecord(hash,type){
       if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
@@ -406,13 +405,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     async mirrorRecord(hash,type,value){
       if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
       if(typeof value!=='string'||value.length>16*1024*1024||JSON.parse(value).board?.sha256!==hash)throw Error('Conteúdo inválido');
-      const roots=listSources(),folders=new Set(),organized=new Set();
+      const roots=listSources(),folders=new Set(),organized=new Set(),canonicalFolders=new Set();
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
         if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
-        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const metadata=await readEquipmentMetadata(dirname(current.path));if(matchesDocument(metadata,current)){folders.add(dirname(current.path));if(metadata.identity.layout===2)organized.add(dirname(current.path));}}catch{}
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const metadata=await readEquipmentMetadata(dirname(current.path));if(matchesDocument(metadata,current)){folders.add(dirname(current.path));if(isPhysicalLayout(metadata.identity.layout))organized.add(dirname(current.path));if(metadata.identity.layout===3)canonicalFolders.add(dirname(current.path));}}catch{}
       }
-      const candidates=organized.size?organized:folders;if(candidates.size!==1)return false;
+      const candidates=canonicalFolders.size?canonicalFolders:organized.size?organized:folders;if(candidates.size!==1)return false;
       const folder=[...candidates][0],target=join(folder,'Registros_UPStation',hash);
       for(const dir of [folder,join(folder,'Registros_UPStation'),target]){
         if(dir!==folder)await mkdir(dir).catch(e=>{if(e.code!=='EEXIST')throw e;});
@@ -430,9 +429,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         const entry=await catalogEntry(id);
         if(!listSources().some(root=>root.id===entry.source&&root.type==='personal'))throw Error('Documento fora da biblioteca ativa');
         if(await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado');
-        const equipment=await readEquipment(entry);
-        if(!equipment)throw Error('Confirme a identificação da placa primeiro');
         const folder=dirname(entry.path),metadata=await readEquipmentMetadata(folder);
+        if(!matchesDocument(metadata,entry))throw Error('Confirme a identificação da placa primeiro');
         const merged=await writeCompatibleModels(folder,metadata,models);
         for(const row of inFolder(folder)){
           const data=JSON.parse(row.data);
@@ -447,13 +445,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     async readEquipmentByHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
       const roots=listSources(),matches=[];
-      for(const row of byHash.all(hash)){
+      for(const row of eligibleByHash.all(JSON.stringify(roots.map(r=>r.id)),hash)){
         const entry=JSON.parse(row.data);
         if(!roots.some(root=>root.id===entry.source))continue;
         try{
           const current=await catalogEntry(row.id);
           if(await hashFile(current.path)!==hash)continue;
-          const equipment=await readEquipment(current);
+          const equipment=await readEquipment(current,{allowDocument:(path,sha)=>!isExcluded(exclusions,path,sha)});
           if(equipment)matches.push(equipment);
         }catch(error){console.warn('Registro técnico:',error.message);}
       }
@@ -492,7 +490,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         if(!documentKinds.has(entry.kind)||entry.sha256!==sha256||await hashFile(entry.path)!==sha256)throw Error('Documento alterado; atualize o catálogo');
         const metadata=await readEquipmentMetadata(dirname(entry.path));
         const doc=matchesDocument(metadata,entry);
-        entries.push({...entry,confirmed:doc?metadata.identity:null,confirmedRevision:doc?(metadata.identity.layout===2?doc.revision:metadata.identity.revision):''});
+        entries.push({...entry,confirmed:doc?metadata.identity:null,confirmedRevision:doc?(isPhysicalLayout(metadata.identity.layout)?doc.revision:metadata.identity.revision):''});
       }
       const result=await inspectBatch(entries.map(e=>e.path),loadPdf);
       for(const entry of result.entries){
@@ -500,10 +498,16 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         if(entry.sha256!==selected.sha256)throw Error('Documento alterado durante a análise');
         if(selected.confirmed){entry.confirmed=selected.confirmed;entry.confirmedRevision=selected.confirmedRevision;}
       }
-      const confirmed=entries.find(e=>e.confirmed?.layout===2)?.confirmed||entries.find(e=>e.confirmed)?.confirmed;
-      if(confirmed){
-        for(const k of ['manufacturer','family','boardCode','model','category'])if(confirmed[k])result[k]=confirmed[k];
+      const confirmed=entries.find(e=>e.confirmed?.layout===3)?.confirmed||entries.find(e=>e.confirmed)?.confirmed;
+      const priorLinks=entries.flatMap(e=>links.filter(l=>l.path===e.path&&l.sha256===e.sha256&&l.kind===e.kind&&l.source===e.source));
+      if(!confirmed&&priorLinks.length&&new Set(priorLinks.map(l=>l.equipmentKey)).size===1){
+        for(const k of ['manufacturer','family','boardCode','model','category','revision'])if(priorLinks[0][k])result[k]=priorLinks[0][k];
+        result.warning=[result.warning,'Sugestão de vínculo antigo: confirme a identidade e a pasta física.'].filter(Boolean).join(' ');
       }
+      if(confirmed){
+        for(const k of ['manufacturer','family','boardCode','model','category','observations'])if(confirmed[k])result[k]=confirmed[k];
+      }
+      const revisions=[...new Set(entries.map(e=>e.confirmedRevision).filter(Boolean))];if(revisions.length===1)result.revision=revisions[0];
       return result;
     },
     async inspectCatalogDocument(id){
@@ -511,6 +515,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       if(!documentKinds.has(entry.kind)||await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado ou inválido');
       return this.inspectCatalogBatch([{id,sha256:entry.sha256}]);
     },
+    isCatalogExcluded:(path,hash)=>isExcluded(exclusions,path,hash),
     async hasActiveHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))return false;
       const roots=listSources();
@@ -527,15 +532,21 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const known=value=>typeof value==='string'&&value.trim()&&!/^(?:desconhecid[oa]|não informad[oa]|sem fabricante|fabricante não informado|unknown|unspecified)$/i.test(value.trim());
       for(const entry of entries){
         const prior=entry.confirmed;
-        if(prior?.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
-        if(prior&&prior.layout!==2&&plan.identity.layout===2){
+        if(prior?.layout===3&&!samePlate(prior,plan.identity)||prior?.layout===2&&plan.identity.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
+        if(prior?.layout===2&&plan.identity.layout===3){
+          // A legacy family may be refined (PlayStation -> PlayStation 5),
+          // but never silently changed to an unrelated family.
+          const old=prior.family.toLowerCase(),next=plan.identity.family.toLowerCase();
+          if(next!==old&&!next.startsWith(old+' '))throw Error('Família legada confirmada divergente: '+entry.name);
+        }
+        if(prior&&prior.layout!==3&&isPhysicalLayout(plan.identity.layout)){
           if(known(prior.manufacturer)&&prior.manufacturer.trim().toLowerCase()!==plan.identity.manufacturer.toLowerCase()||known(prior.boardCode)&&normalizeBoardQuery(prior.boardCode)!==normalizeBoardQuery(plan.identity.boardCode))throw Error('Identificação legada confirmada divergente: '+entry.name);
         }
       }
       for(const entry of entries)if(entry.confirmedRevision&&!compatibleRevisions(entry.confirmedRevision,plan.identity.revision))throw Error('Revisão confirmada divergente: '+entry.name);
       if(listSources().some(source => source.type !== 'personal' && (source.path===root || contains(source.path,root) || contains(root,source.path))))throw Error('Destino sobrepõe uma fonte protegida');
       const candidates = [...new Set(entries.map(e=>e.sha256))].flatMap(hash=>byHash.all(hash).map(row=>JSON.parse(row.data)));
-      return {...await reconcileDuplicates(plan,candidates,root,listSources()),...(plan.identity.layout===2?await planTechnicalCopies(entries,plan.folder):{}),root};
+      return {...await reconcileDuplicates(plan,candidates,root,listSources()),...(isPhysicalLayout(plan.identity.layout)?await planTechnicalCopies(entries,plan.folder):{}),root};
     },
     async copyBatch(entries, identity, root, approved) {
       if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
@@ -590,7 +601,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const q=query.trim().toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
       // Legacy physical manifests remain valid, but can be explicitly consolidated.
       // Reports only; never changes confirmations or associates by filename.
-      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>2 OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable') AND NOT "+consolidated+" AND (d.indexed=0 OR NOT "+virtualResolved+") AND "+matchGroup;
+      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>3 OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable') AND NOT "+consolidated+" AND "+matchGroup;
       const args=[ids,q,q,normal,normal];
       const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(...args).n;
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(...args,offset);
@@ -609,12 +620,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     searchPlates(query,offset=0,keys=null) {
       const q=query.trim().slice(0,240).toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
       if(keys!==null&&(!Array.isArray(keys)||keys.length>2000||keys.some(k=>typeof k!=='string'||k.length>2500)))throw Error('Filtro inválido');
-      const filter=keys===null?null:JSON.stringify(keys);
+      const filter=keys===null?null:JSON.stringify([...new Set(keys.map(k=>{try{if(JSON.parse(k)[0]==='folder')return k;}catch{}return resolveLegacyKey(ids,k)||k;}))]);
       const args=[ids,q,q,normal,normal,filter,filter],total=groupCount.get(...args).n;
       const groups=groupPage.all(...args,filter,30,offset).map(({key})=>{
         const documents=groupDocs.all(ids,key).map(row=>({...JSON.parse(row.data),id:row.id}));
         const first=documents[0],models=[...new Set(documents.flatMap(d=>(d.model||'').split(';').map(v=>v.trim()).filter(Boolean)))];
-        return {key,layout:first.layout,category:first.category,family:first.family,manufacturer:first.manufacturer,boardCode:first.boardCode,revision:first.layout===2?'':first.revision,revisions:[...new Set(documents.map(d=>d.revision).filter(Boolean))],models,documents};
+        const oldKey=first.equipmentKey,legacyKey=oldKey&&oldKey!==key&&resolveLegacyKey(ids,oldKey)===key?oldKey:null;
+        return {key,legacyKey,folder:dirname(first.path),layout:first.layout,category:first.category,family:first.family,manufacturer:first.manufacturer,boardCode:first.boardCode,revision:isPhysicalLayout(first.layout)?'':first.revision,revisions:[...new Set(documents.map(d=>d.revision).filter(Boolean))],models,documents};
       });
       return {total,groups,linkError};
     },

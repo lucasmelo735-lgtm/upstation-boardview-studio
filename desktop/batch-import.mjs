@@ -6,7 +6,7 @@ import {planBatchImport,copyPlannedFile} from '../library/organize.mjs';
 import {indexDocument} from '../library/index-content.mjs';
 import {parseBoard} from '../formats.js';
 import {hashFile} from '../library/duplicates.mjs';
-import {compatibleRevisions} from '../library/plate-identity.mjs';
+import {isPhysicalLayout,compatibleRevisions} from '../library/plate-identity.mjs';
 import {readEquipmentMetadata,writeCompatibleModels,sameEquipmentIdentity} from '../library/workspace.mjs';
 const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
 export async function inspectBatch(paths,loadPdf){
@@ -44,18 +44,18 @@ export async function executeBatch(plan,root){
  if(priorModels.size>50||[...priorModels].some(v=>v.length>500))throw Error('Modelos inválidos');
  const copied=[];
  try{
-  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,sources:x.sources||[x.source],...(plan.identity.layout===2?{revision:x.revision??plan.identity.revision}: {})}));
+  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,sources:x.sources||[x.source],...(isPhysicalLayout(plan.identity.layout)?{revision:x.revision??plan.identity.revision}: {})}));
   let added=0;
   // Revalidate every explicitly selected source, including repeated identical copies.
   for(const d of docs)for(const source of d.sources)if(relative(source,await realpath(source))!==''||await hashFile(source)!==d.sha256)throw Error('Origem alterada durante a organização');
   for(const d of docs){
    const prior=priorDocs.get(d.name.toLowerCase());
-   if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind||plan.identity.layout===2&&!compatibleRevisions(prior.revision,d.revision)))throw Error('Documento existente incompatível; revise a identificação');
+   if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind||isPhysicalLayout(plan.identity.layout)&&!compatibleRevisions(prior.revision,d.revision)))throw Error('Documento existente incompatível; revise a identificação');
    if(!prior){priorDocs.set(d.name.toLowerCase(),d);added++;}
-   else if(plan.identity.layout===2){const sources=[...new Set([...(prior.sources||[]),prior.source,...d.sources].filter(Boolean))];if(sources.some(v=>!(prior.sources||[prior.source]).includes(v))||!prior.revision&&d.revision){priorDocs.set(d.name.toLowerCase(),{...prior,sources,revision:prior.revision||d.revision});added++;}}
+   else if(isPhysicalLayout(plan.identity.layout)){const sources=[...new Set([...(prior.sources||[]),prior.source,...d.sources].filter(Boolean))];if(sources.some(v=>!(prior.sources||[prior.source]).includes(v))||!prior.revision&&d.revision){priorDocs.set(d.name.toLowerCase(),{...prior,sources,revision:prior.revision||d.revision});added++;}}
   }
   for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
-  const newMetadata=plan.identity.layout===2&&prior&&((plan.identity.observations&&!metadata.identity.observationList?.includes(plan.identity.observations))||(plan.identity.category&&!metadata.identity.categories?.includes(plan.identity.category)));
+  const newMetadata=isPhysicalLayout(plan.identity.layout)&&prior&&((plan.identity.observations&&!metadata.identity.observationList?.includes(plan.identity.observations))||(plan.identity.category&&!metadata.identity.categories?.includes(plan.identity.category)));
   if(added||newMetadata||prior&&!metadata.overridden&&priorModels.size>previousCount){
    const record={...prior,...plan.identity,evidence:[...new Set([...(prior?.evidence??[]),...plan.identity.evidence])],models:[...priorModels],model:[...priorModels].join('; '),documents:[...priorDocs.values()]};
    if(prior){

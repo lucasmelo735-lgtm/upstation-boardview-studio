@@ -58,3 +58,24 @@ test('only explicitly consolidated exact source copies leave review and legacy g
  assert.ok(api.reviewQueue(0,'EDM010').rows.some(r=>r.path===a||r.path===other));
  assert.deepEqual(await readFile(a),syntheticBoard);assert.deepEqual(await readFile(other),syntheticBoard);assert.deepEqual(await readFile(pdf),bytes);
 });
+
+test('layout 2 migrates to layout 3 by exact selected provenance, without resurrecting old documents',async t=>{
+ const base=await realpath(await mkdtemp(join(tmpdir(),'upstation-migrate3-'))),root=join(base,'materials'),legacy=join(root,'Sony','PlayStation','EDM-010');
+ await mkdir(legacy,{recursive:true});
+ const board=join(legacy,'Boardview.bdv'),pdf=join(legacy,'Esquema.pdf'),bytes=syntheticPdf(),hash=createHash('sha256').update(syntheticBoard).digest('hex'),pdfHash=createHash('sha256').update(bytes).digest('hex');
+ await writeFile(board,syntheticBoard);await writeFile(pdf,bytes);
+ const old={layout:2,status:'confirmed',manufacturer:'Sony',family:'PlayStation',boardCode:'EDM-010',category:'Consoles',model:'PS5 FAT',evidence:['fixture'],documents:[{name:'Boardview.bdv',kind:'boardview',sha256:hash,revision:'A'},{name:'Esquema.pdf',kind:'schematic',sha256:pdfHash,revision:'A'}]};
+ await writeFile(join(legacy,'Identificacao.json'),JSON.stringify(old));
+ const api=openLibrary(join(base,'catalog.sqlite'),{getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>{throw Error('fixture');}});
+ t.after(async()=>{api.close();await rm(base,{recursive:true,force:true});});
+ await api.scan();const first=api.searchPlates('EDM010').groups[0];assert.ok(first.legacyKey);assert.equal(api.searchPlates('',0,[first.legacyKey]).total,1);
+ const selected=first.documents.map(({id,sha256})=>({id,sha256})),batch=await api.inspectCatalogBatch(selected);
+ const identity={layout:3,status:'confirmed',category:'Videogame',manufacturer:'Sony',family:'PlayStation 5',boardCode:'EDM-010',model:'PS5 FAT',revision:'A',evidence:['fixture']};
+ await assert.rejects(api.planBatch(batch.entries,{...identity,family:'Xbox 360'},root),/Família legada/);
+ const plan=await api.planBatch(batch.entries,identity,root);await api.copyBatch(batch.entries,identity,root,plan);
+ assert.equal(api.searchPlates('EDM010').total,1);
+ assert.ok(!api.reviewQueue().rows.some(r=>r.path===board||r.path===pdf));
+ const opened=await api.readEquipmentByHash(hash);assert.equal(opened.identity.layout,3);assert.ok(opened.pdf);
+ assert.deepEqual(await readFile(board),syntheticBoard);assert.deepEqual(await readFile(pdf),bytes);
+ assert.equal(await readFile(join(legacy,'Identificacao.json'),'utf8'),JSON.stringify(old));
+});

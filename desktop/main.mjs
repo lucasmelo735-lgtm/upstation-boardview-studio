@@ -209,6 +209,9 @@ else app.whenReady().then(() => {
   handle('reviewQueue',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('reviewQueue',offset,query);});
   handle('reviewCandidates',(code,offset=0)=>{if(typeof code!=='string'||code.length>100||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('reviewCandidates',code,offset);});
   handle('searchPlates',(query,offset,keys=null)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys);});
+  handle('listExclusions',()=>libraryCall('listExclusions'));
+  handle('excludeCatalog',(id,sha256,scope)=>{if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id)||typeof sha256!=='string'||! /^[a-f0-9]{64}$/.test(sha256)||!['document','folder'].includes(scope))throw Error('Seleção inválida');return libraryCall('excludeCatalog',id,sha256,scope);});
+  handle('restoreCatalog',id=>{if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id))throw Error('Exclusão inválida');return libraryCall('restoreCatalog',id);});
   handle('linkEquipment',(ids,identity)=>libraryCall('linkEquipment',ids,identity));
   handle('unlinkEquipment',id=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Vínculo inválido');return libraryCall('unlinkEquipment',id);});
   handle('search', query => {
@@ -315,9 +318,9 @@ else app.whenReady().then(() => {
     const entries=batch.entries,originalRoot=batch.activePath;
     try{
     const keys=['manufacturer','family','boardCode','category','model','revision','observations'];
-    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=(k==='model'?25000:500))||!['manufacturer','family','boardCode'].every(k=>fields?.[k]?.trim()))throw Error('Informe fabricante, família e código da placa');
+    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=(k==='model'?25000:500))||!['category','manufacturer','family','boardCode'].every(k=>fields?.[k]?.trim()))throw Error('Informe categoria, fabricante, família/modelo e código da placa');
     const identity=Object.fromEntries(keys.map(k=>[k,(fields[k]||'').trim()]));
-    identity.layout=2;
+    identity.layout=3;
     identity.models=[...new Set(identity.model.split(/[;\n]/).map(v=>v.trim()).filter(Boolean))];
     identity.model=identity.models.join('; ');
     identity.evidence=['Identificação confirmada manualmente pelo técnico'];identity.status='confirmed';

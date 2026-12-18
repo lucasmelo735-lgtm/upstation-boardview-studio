@@ -41,3 +41,8 @@
 .legacy-candidates p{overflow-wrap:anywhere;margin:3px 0;color:var(--muted)}
 .legacy-review-dialog>.library-pagination{margin:8px 0}
 #library-panel [data-review-list]>div{padding:8px 0;border-bottom:1px solid var(--line)}
+
+#library-panel .catalog-removed-list{max-height:52vh;overflow:auto}
+#library-panel .catalog-removed-list>div{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+#library-panel .catalog-removed-list p{flex:1;overflow-wrap:anywhere;margin:0}
+#library-panel .equipment-card details button{margin:3px 4px 3px 0}

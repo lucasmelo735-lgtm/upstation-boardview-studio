@@ -8,13 +8,13 @@ import {planBatchImport} from '../library/organize.mjs';
 import {readEquipment,readEquipmentMetadata,writeCompatibleModels} from '../library/workspace.mjs';
 import {openLibrary} from '../desktop/library.mjs';
 import {syntheticBoard,syntheticPdf} from './fixtures.mjs';
-const id={layout:2,status:'confirmed',manufacturer:'SONY',family:'playstation',boardCode:'edm010',evidence:['fixture']};
+const id={layout:3,status:'confirmed',category:'Videogame',manufacturer:'SONY',family:'playstation 5',boardCode:'edm010',evidence:['fixture']};
 const digest=v=>createHash('sha256').update(v).digest('hex');
-test('three required folder fields; optional metadata never creates subfolders',()=>{
+test('four required folder fields; optional metadata never creates subfolders',()=>{
  const root=tmpdir(),p=planBatchImport([],id,root);
- assert.equal(p.folder,join(root,'Sony','PlayStation','EDM-010'));
+ assert.equal(p.folder,join(root,'Videogame','Sony','PlayStation 5','EDM-010'));
  assert.equal(planBatchImport([],{...id,category:'Consoles',revision:'2',model:'PS5',observations:'teste / texto'},root).folder,p.folder);
- for(const k of ['manufacturer','family','boardCode'])for(const value of ['', '..','CON','../unsafe','unknown'])assert.throws(()=>planBatchImport([],{...id,[k]:value},root));
+ for(const k of ['category','manufacturer','family','boardCode'])for(const value of ['', '..','CON','../unsafe','unknown'])assert.throws(()=>planBatchImport([],{...id,[k]:value},root));
 });
 test('consolidate selected documents and technical records into one physical folder, retain revision variants and legacy originals',async t=>{
  const base=await realpath(await mkdtemp(join(tmpdir(),'upstation-physical-'))),root=join(base,'library'),profile=join(base,'profile');
@@ -47,7 +47,7 @@ test('consolidate selected documents and technical records into one physical fol
  const current=group.documents.find(d=>d.kind==='boardview');
  const opened=await api.readEquipment(current.id);
  assert.equal(opened.board.revision,'A');assert.equal(opened.pdf,null);assert.equal(opened.records.length,1);
- const meta=await readEquipmentMetadata(boardPlan.folder);assert.equal(meta.identity.family,'PlayStation');
+ const meta=await readEquipmentMetadata(boardPlan.folder);assert.equal(meta.identity.family,'PlayStation 5');
  assert.equal(meta.docs.get('boardview.bdv').revision,'A');assert.equal(meta.docs.get('esquema.pdf').revision,'B');
  assert.equal(await readFile(join(boardPlan.folder,'Sequencia_Start.json'),'utf8'),record);
  const before=await readFile(join(boardPlan.folder,'Identificacao.json'),'utf8');

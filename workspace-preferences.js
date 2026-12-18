@@ -65,3 +65,13 @@ export function validWorkspacePreferences(rows){
   return true;
  });
 }
+
+// Migrate a pre-v0.5.8 key only if the catalogue resolved exactly one folder and
+// saved documents still match. Ambiguous history is retained untouched.
+export function migrateWorkspacePreference(storage,legacyKey,key,documents){
+ if(!legacyKey||legacyKey===key)return false;
+ const map=readPreferences(storage),prior=map.get(legacyKey);
+ if(!prior||['board','pdf'].some(k=>prior[k]&&!documents.some(d=>d.kind===(k==='board'?'boardview':'schematic')&&d.sha256===prior[k]&&d.change!=='unavailable')))return false;
+ map.set(key,{...prior,...map.get(key)});map.delete(legacyKey);
+ storage.setItem(storageKey,JSON.stringify([...map]));return true;
+}

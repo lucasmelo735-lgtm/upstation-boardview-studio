@@ -35,3 +35,14 @@ test('workspace layout and active context are bound to exact document hashes',()
  assert.equal(validWorkspacePreferences([['equipment',{board,pdf,layout:{...layout,pdf:board}}]]),false);
  assert.equal(validWorkspacePreferences([['equipment',{}],['equipment',{}]]),false);
 });
+
+test('legacy workspace preferences migrate only for the explicitly resolved folder and exact hashes',async()=>{
+ const {migrateWorkspacePreference}=await import('../workspace-preferences.js');
+ const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},hash='a'.repeat(64);
+ savePreference(storage,'legacy',{favorite:true,opened:9,board:hash});
+ assert.equal(migrateWorkspacePreference(storage,'legacy','folder',[]),false);
+ assert.ok(readPreferences(storage).has('legacy'));
+ assert.equal(migrateWorkspacePreference(storage,'legacy','folder',[{kind:'boardview',sha256:hash}]),true);
+ assert.equal(readPreferences(storage).get('folder').favorite,true);
+ assert.deepEqual(preferenceKeys(storage,'favorites'),['folder']);
+});

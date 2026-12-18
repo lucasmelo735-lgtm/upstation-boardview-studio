@@ -113,3 +113,6 @@ Estado público permanece v0.5.7. Objetivo: menos controles, mais área útil e 
 
 ### v0.5.8 — progresso
 Primeiro lote aprovado no [CI Windows 50339553878](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50339553878). Segundo lote implementa interface compacta/mode limpo, pesquisa sob demanda, lista por página nativa, pulso de realce e retorno à posição anterior dentro do PDF (histórico em memória por aba). Aguardar testes integrados e revisão visual com documentos reais. Depois seguir biblioteca layout 3, gerenciamento e inspector, sem alterar publicação.
+
+### Terceiro lote (v0.5.8)
+Segundo lote aprovado no CI 50343997300. Implementados layout 3 com presets editáveis, pesquisa hierárquica por texto/aliases, agrupamento físico, migração assistida por cópia dos documentos confirmados e registros JSON adjacentes, desativação da associação virtual ativa sem apagar o histórico, procedência e exclusões persistentes/restauráveis de documento ou pasta de equipamento (sem exclusão física). Testes locais de lógica aprovados, Windows UI pendente. Continuar navegação por árvore, painel de detalhes/abrir pasta, gerenciamento de identificação e espelhos, inspector/tabela de pads e avaliação de desempenho e casos reais. Sem build e publicação.
