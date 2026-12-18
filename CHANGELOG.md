@@ -12,3 +12,8 @@ Casos de reparo/OS, medições antes/depois, laudo, ZIP com CRC, arrastar docume
 ## v0.5.5
 Leitor PDF offline, biblioteca opcional, identidade confirmada, abas, comparação, registros técnicos, cores, navegação e recuperação. Run 50050513616.
 Histórico detalhado: README.md e commits Git. Este resumo não substitui o histórico original.
+
+## v0.5.7 — desenvolvimento, segundo lote
+- Associação virtual confirmada de arquivos em pastas distintas, preservando originais; persistência independente do índice e verificação de SHA-256.
+- Busca por placas favoritas/recentes, restauração de leitura PDF por identidade e hash, cache limitado dos manifestos durante indexação.
+- 57 testes locais aprovados; teste integrado desktop adicionado. Vínculos/preferências ainda não fazem parte do backup técnico portátil. Nenhuma compilação/publicação.

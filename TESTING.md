@@ -14,3 +14,7 @@
 - Chromium local: início do navegador falhou antes dos testes (wrapper aponta para binário ausente). Testes de interface atualizados para fluxo de abas, biblioteca agrupada e fechamento/ocultação PDF. Executar workflow de testes no Windows; revisar resultados antes de release/compilação.
 
 - Validação no GitHub concluída com sucesso: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50211561813 (commit 11bf3f86defaa24be66d5ba6f4ab68d8f0fdd03d), etapas npm ci, preparação PDF, sintaxe, npm test e npm run test:ui aprovadas. Sem teste de pacote empacotado ou inspeção visual manual; compilação ignorada.
+
+## Segundo lote v0.5.7
+- Local: 57/57 testes aprovados; casos de vínculo entre pastas, duplicação idempotente, hash alterado, biblioteca desativada, remoção sem tocar originais, preservação de JSON técnico e sidecar corrompido, reconstrução do índice, favoritos/recents e estado PDF estritamente vinculado ao hash.
+- Suite Playwright: caso desktop adicional de confirmação de vínculo, favoritos/recentes e leitura de PDF retomada após fechar/reabrir e reiniciar. Validação do workflow de testes ainda pendente; sem pacote empacotado.

@@ -16,7 +16,7 @@ let library;
 let nextCall = 0;
 const pending = new Map();
 const bundled = new Set(['index.html', 'app.js', 'navigation.js', 'visualization.js', 'footprints.js', 'formats.js', 'parser.js', 'des.js', 'worker.js', 'ui-dialog.js',
-  'pdf-reader.js', 'pdf-window.html', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
+  'pdf-reader.js', 'workspace-preferences.js', 'pdf-window.html', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
 const mime = { '.png': 'image/png', '.svg':'image/svg+xml', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
 const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -200,7 +200,9 @@ else app.whenReady().then(() => {
   handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
   handle('scan', force => libraryCall('scan',force===true));
   handle('reviewQueue',offset=>{if(!Number.isSafeInteger(offset)||offset<0)throw Error('Página inválida');return libraryCall('reviewQueue',offset);});
-  handle('searchPlates',(query,offset)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset);});
+  handle('searchPlates',(query,offset,keys=null)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys);});
+  handle('linkEquipment',(ids,identity)=>libraryCall('linkEquipment',ids,identity));
+  handle('unlinkEquipment',id=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Vínculo inválido');return libraryCall('unlinkEquipment',id);});
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
     return libraryCall('search', query);

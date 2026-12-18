@@ -1,3 +1,4 @@
+import { verifiedPdfState } from './workspace-preferences.js';
 import { askText } from './ui-dialog.js';
 const standalone=document.body.dataset.pdfWindow==='true';
 if(standalone)window.opener=null;
@@ -95,7 +96,20 @@ async function reader(){
  })();
  try{return await readerReady;}catch(error){readerReady=null;throw error;}
 }
-function snapshot(){if(active&&viewReady&&viewer?.pdfDocument===active.doc){active.page=viewer.currentPageNumber;active.scale=viewer.currentScale;active.rotation=viewer.pagesRotation;active.scroll={top:$('pdf-scroll').scrollTop,left:$('pdf-scroll').scrollLeft};}}
+function snapshot(){
+ if(active&&viewReady&&viewer?.pdfDocument===active.doc&&!root.hidden){
+  active.page=viewer.currentPageNumber;active.scale=viewer.currentScale;active.rotation=viewer.pagesRotation;active.scroll={top:$('pdf-scroll').scrollTop,left:$('pdf-scroll').scrollLeft};
+  if(!standalone&&!restoringPdfs)window.dispatchEvent(new CustomEvent('upstation-pdf-workspace',{detail:{board:activeBoardHash(),state:verifiedPdfState(active,active.hash)}}));
+ }
+}
+export async function restoreEquipmentPdf(state,hash){
+ const saved=verifiedPdfState(state,hash);
+ if(!active||active.hash!==hash||!saved)return false;
+ Object.assign(active,saved,{page:Math.min(saved.page,active.doc.numPages)});
+ await render();savePdfState();return true;
+}
+export function captureEquipmentPdf(){snapshot();}
+window.addEventListener('pagehide',()=>snapshot());
 function switchTab(t){snapshot();active=t;tabbar();void render();savePdfState();}
 let closingPdf=false;
 async function closePdfTabs(targets){

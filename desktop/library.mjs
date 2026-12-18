@@ -10,8 +10,9 @@ import { indexDocument } from '../library/index-content.mjs';
 import { reconcileDuplicates,hashFile } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
-import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels } from '../library/workspace.mjs';
+import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels,readTechnicalRecords } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
+import { loadLinks,saveLinks,confirmedIdentity,uuid } from '../library/virtual-equipment.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -29,10 +30,14 @@ function classify(entry) {
   return { ...entry, equipmentKey:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
 }
 
-async function enrichIdentity(entry){
+async function enrichIdentity(entry,cache){
   if(!documentKinds.has(entry.kind))return entry;
   try{
-    const metadata=await readEquipmentMetadata(dirname(entry.path));
+    const folder=dirname(entry.path);
+    let metadata;
+    // One manifest read per folder during a scan; errors are still handled as unconfirmed.
+    if(cache){if(!cache.has(folder)){if(cache.size>=512)cache.delete(cache.keys().next().value);cache.set(folder,readEquipmentMetadata(folder).catch(()=>null));}metadata=await cache.get(folder);}
+    else metadata=await readEquipmentMetadata(folder);
     if(matchesDocument(metadata,entry)){
       const {category,boardCode,revision,manufacturer,model}=metadata.identity;
       const confirmed={...entry,category,boardCode,revision,manufacturer,model,identityStatus:'confirmed'};
@@ -94,10 +99,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     scanProgress={phase:'indexing',processed:0,total:report.files.length};
     // Commit each completed document independently so an interrupted scan can reuse it.
+    const metadataCache=new Map();
     for (const file of report.files) {
       await scanCheckpoint();
       if(!documentKinds.has(file.kind))continue;
-      const entry = await enrichIdentity(classify(file));
+      const entry = await enrichIdentity(classify(file),metadataCache);
       delete entry.indexError;
       const prior = old.get(file.path);
       const id = prior?.id ?? randomUUID();
@@ -209,13 +215,38 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     fastSearch=db.prepare(`SELECT ${contentFields} FROM content_fts JOIN content c ON c.rowid=content_fts.rowid JOIN documents d ON d.id=c.document
       WHERE ${activeFilter} AND json_extract(d.data,'$.change') <> 'unavailable' AND content_fts MATCH ? AND instr(lower(c.text),?)>0 LIMIT ?`);
   }catch(error){console.warn('FTS5 indisponível; busca literal preservada:',error.message);}
+  // The JSON is authoritative; SQLite contains only a derived search projection.
+  const linksPath=join(dirname(database),'equipment-links.json');
+  let links=[],linkError=null;
+  try{links=loadLinks(linksPath);}catch(e){linkError='Vínculos preservados, mas indisponíveis: '+e.message;}
+  db.exec(`CREATE TABLE IF NOT EXISTS virtual_documents(id TEXT PRIMARY KEY,path TEXT NOT NULL,data TEXT NOT NULL);
+    CREATE VIEW IF NOT EXISTS equipment_documents AS
+    SELECT id,path,data FROM documents
+    UNION ALL SELECT v.id,v.path,json_set(v.data,'$.change',CASE
+      WHEN d.id IS NULL OR json_extract(d.data,'$.change')='unavailable'
+        OR (json_extract(d.data,'$.identityStatus')='confirmed' AND json_extract(d.data,'$.equipmentKey') IS NOT json_extract(v.data,'$.equipmentKey'))
+      THEN 'unavailable' ELSE 'unchanged' END)
+    FROM virtual_documents v LEFT JOIN documents d ON d.path=v.path
+      AND json_extract(d.data,'$.source')=json_extract(v.data,'$.source')
+      AND json_extract(d.data,'$.sha256')=json_extract(v.data,'$.sha256')
+      AND json_extract(d.data,'$.kind')=json_extract(v.data,'$.kind');`);
+  const putLink=db.prepare('INSERT INTO virtual_documents VALUES(?,?,?)');
+  const physicalByPath=db.prepare('SELECT * FROM documents WHERE path=?');
+  function projectLinks(){
+    db.exec('BEGIN IMMEDIATE');
+    try{db.exec('DELETE FROM virtual_documents');for(const row of links)putLink.run(row.id,row.path,JSON.stringify(row));db.exec('COMMIT');}
+    catch(e){db.exec('ROLLBACK');throw e;}
+  }
+  projectLinks();
+  async function replaceLinks(next){await saveLinks(linksPath,next);links=next;projectLinks();}
+  function ensureLinks(){if(linkError)throw Error(linkError);}
   const groupKey=`coalesce(json_extract(d.data,'$.equipmentKey'),json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1)))`;
   const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed'`;
   const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),''))`;
   const matchGroup=`(?='' OR instr(${searchText},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
-  const groupPage=db.prepare(`SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM documents d WHERE ${eligible} AND ${matchGroup} GROUP BY key ORDER BY code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
-  const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM documents d WHERE ${eligible} AND ${matchGroup} GROUP BY key)`);
-  const groupDocs=db.prepare(`SELECT d.id,d.data FROM documents d WHERE ${eligible} AND ${groupKey}=? ORDER BY d.path`);
+  const groupPage=db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
+  const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key)`);
+  const groupDocs=db.prepare(`SELECT d.id,d.data FROM equipment_documents d WHERE ${eligible} AND ${groupKey}=? ORDER BY d.path`);
   async function catalogEntry(id) {
     const row = get.get(id);
     if (!row) throw Error('Documento fora do catálogo');
@@ -244,7 +275,54 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   monitor.unref();
   return {
     listSources, addSources, readDocument,
-    async readEquipment(id,selectedOnly=false){return readEquipment(await catalogEntry(id),{selectedOnly:selectedOnly===true});},
+    async linkEquipment(selection,input){
+      ensureLinks();
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      if(!Array.isArray(selection)||!selection.length||selection.length>100||selection.some(r=>typeof r?.id!=='string'||!uuid.test(r.id)||typeof r.sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.sha256)))throw Error('Seleção inválida');
+      const identity=confirmedIdentity(input);
+      const linksBefore=links.length;
+      mutationTask=(async()=>{
+        const next=[...links];
+        for(const {id,sha256} of selection){
+          const entry=await catalogEntry(id);
+          if(entry.sha256!==sha256)throw Error('Seleção alterada; selecione o documento novamente');
+          const info=await stat(entry.path),limit=entry.kind==='schematic'?maxPdfReadBytes:maxDocumentBytes;
+          if(!documentKinds.has(entry.kind)||!info.isFile()||info.size>limit||await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado ou acima do limite: '+entry.name);
+          const metadata=await readEquipmentMetadata(dirname(entry.path));
+          if(matchesDocument(metadata,entry)){
+            const existing=catalogEquipmentKey({...metadata.identity,identityStatus:'confirmed'},dirname(entry.path));
+            if(existing!==identity.equipmentKey)throw Error('Documento já possui identidade confirmada diferente: '+entry.name);
+            continue; // already associated by its authoritative physical manifest
+          }
+          if(entry.kind==='boardview'&&next.some(r=>r.kind==='boardview'&&r.sha256===entry.sha256&&r.source===entry.source&&r.equipmentKey!==identity.equipmentKey))throw Error('Boardview já associado a outra identidade. Remova o vínculo incorreto primeiro.');
+          if(next.some(r=>r.source===entry.source&&r.path===entry.path&&r.sha256===entry.sha256&&r.equipmentKey===identity.equipmentKey))continue;
+          next.push({id:randomUUID(),source:entry.source,path:entry.path,name:entry.name,kind:entry.kind,sha256:entry.sha256,...identity,virtual:true});
+        }
+        await replaceLinks(next);
+        return {added:next.length-linksBefore};
+      })();
+      try{return await mutationTask;}finally{mutationTask=null;}
+    },
+    async unlinkEquipment(id){
+      ensureLinks();
+      if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
+      if(!links.some(r=>r.id===id&&listSources().some(source=>source.id===r.source)))throw Error('Vínculo não encontrado na biblioteca ativa');
+      mutationTask=replaceLinks(links.filter(r=>r.id!==id));
+      try{await mutationTask;return true;}finally{mutationTask=null;}
+    },
+    async readEquipment(id,selectedOnly=false){
+      const link=links.find(r=>r.id===id);
+      if(!link)return readEquipment(await catalogEntry(id),{selectedOnly:selectedOnly===true});
+      const physical=physicalByPath.get(link.path);
+      if(!physical)throw Error('Documento indisponível; atualize o catálogo');
+      const entry=await catalogEntry(physical.id);
+      if(entry.source!==link.source||entry.kind!==link.kind||entry.sha256!==link.sha256)throw Error('Documento alterado; confirme a associação novamente');
+      const metadata=await readEquipmentMetadata(dirname(entry.path));
+      if(matchesDocument(metadata,entry)&&catalogEquipmentKey({...metadata.identity,identityStatus:'confirmed'},dirname(entry.path))!==link.equipmentKey)throw Error('Identidade confirmada divergente');
+      const doc={...await readDocument(physical.id,null),sha256:link.sha256};
+      const warnings=[],records=link.kind==='boardview'?await readTechnicalRecords(dirname(entry.path),link.sha256,warnings):[];
+      return {identity:link,board:link.kind==='boardview'?doc:null,pdf:link.kind==='schematic'?doc:null,records,warnings};
+    },
     async readMirroredRecord(hash,type){
       if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
       const roots=listSources(),folders=new Set();
@@ -420,15 +498,17 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(ids,offset);
       return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
     },
-    searchPlates(query,offset=0) {
+    searchPlates(query,offset=0,keys=null) {
       const q=query.trim().slice(0,240).toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
-      const args=[ids,q,q,normal,normal],total=groupCount.get(...args).n;
-      const groups=groupPage.all(...args,30,offset).map(({key})=>{
+      if(keys!==null&&(!Array.isArray(keys)||keys.length>2000||keys.some(k=>typeof k!=='string'||k.length>2500)))throw Error('Filtro inválido');
+      const filter=keys===null?null:JSON.stringify(keys);
+      const args=[ids,q,q,normal,normal,filter,filter],total=groupCount.get(...args).n;
+      const groups=groupPage.all(...args,filter,30,offset).map(({key})=>{
         const documents=groupDocs.all(ids,key).map(row=>({...JSON.parse(row.data),id:row.id}));
         const first=documents[0],models=[...new Set(documents.flatMap(d=>(d.model||'').split(';').map(v=>v.trim()).filter(Boolean)))];
         return {key,category:first.category,manufacturer:first.manufacturer,boardCode:first.boardCode,revision:first.revision,models,documents};
       });
-      return {total,groups};
+      return {total,groups,linkError};
     },
     search(query) {
       const q = query.trim().slice(0, 240).toLowerCase();

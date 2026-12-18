@@ -573,3 +573,57 @@ test('v0.5.7 inspector keeps selection while switching tabs and closes PDF separ
  await expect(page.getByLabel('Área de trabalho')).toHaveValue('board');
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
 });
+
+test('desktop explicit links across folders, favorites, recents and PDF position recovery',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
+ const profile=testInfo.outputPath('profile'),source=testInfo.outputPath('materials');
+ const boards=join(source,'pcb'),pdfs=join(source,'docs');
+ await mkdir(boards,{recursive:true});await mkdir(pdfs,{recursive:true});
+ await writeFile(join(boards,'fixture.bdv'),syntheticBoard);await writeFile(join(pdfs,'manual.pdf'),multipagePdf(2));
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const launch=()=>electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
+ let app=await launch();
+ try{
+  let page=await app.firstWindow();
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},source);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
+  await expect(page.locator('[data-role=library-location]')).toContainText('materials');
+  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();
+  await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
+  await page.getByLabel('Tipo de pesquisa').selectOption('files');
+  await page.getByLabel('Selecionar fixture.bdv para vincular').check();
+  await page.getByLabel('Selecionar manual.pdf para vincular').check();
+  await page.getByRole('button',{name:'Vincular selecionados (2)'}).click();
+  const dialog=page.locator('#library-panel dialog[open]');
+  for(const [label,value] of [['Categoria','Consoles'],['Fabricante','Fixture'],['Código da placa','EDM-010'],['Revisão confirmada','1'],['Modelos compatíveis (opcional)','Sintético'],['Evidência da identidade','Identificação sintética confirmada']])await dialog.getByLabel(label,{exact:true}).fill(value);
+  await dialog.getByRole('button',{name:'Confirmar vínculo'}).click();
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await expect(page.locator('.equipment-card')).toContainText('EDM-010');
+  await page.getByRole('button',{name:'Adicionar aos favoritos'}).click();
+  await page.getByLabel('Tipo de pesquisa').selectOption('favorites');
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+  await expect(page.locator('#filename')).toHaveText('fixture.bdv');
+  await expect(page.locator('#pdf-status')).toHaveText('manual.pdf');
+  await expect(page.locator('#pdf-count')).toHaveText('/ 2');
+  await expect.poll(()=>page.locator('#pdf-pages .page canvas').first().evaluate(canvas=>canvas.width)).toBeGreaterThan(100);
+  await page.locator('#pdf-page').fill('2');await page.locator('#pdf-page').press('Enter');
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('upstation-equipment-workspaces-v1')||'[]')[0]?.[1]?.pdfState?.page)).toBe(2);
+  await page.locator('#pdf-close').click();
+  await expect(page.locator('#pdf-status')).toHaveText('Nenhum PDF aberto');
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByLabel('Tipo de pesquisa').selectOption('recent');
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+  await expect(page.locator('#pdf-page')).toHaveValue('2');
+  await app.close();app=null;app=await launch();page=await app.firstWindow();
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByLabel('Tipo de pesquisa').selectOption('favorites');
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+  await expect(page.locator('#pdf-page')).toHaveValue('2');
+ }finally{await app?.close();}
+});

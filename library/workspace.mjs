@@ -81,16 +81,22 @@ export async function readEquipment(entry,{selectedOnly=false}={}){
   if(digest(bytes)!==d.sha256)throw Error('Documento alterado: '+d.name);
   return {name:d.name,kind:d.kind,bytes:Uint8Array.from(bytes),sha256:d.sha256};
  }
- const records=[];
- if(board)for(const name of names.filter(n=>technicalName.test(n))){
-  try{
-   const data=JSON.parse(await localBytes(join(folder,name),2*1024*1024));
-   if(data.board?.sha256!==board.sha256)throw Error('Vínculo SHA-256 diferente');
-   records.push({name,data});
-  }catch(e){warnings.push(name+': '+e.message);}
- }
+ const records=board?await readTechnicalRecords(folder,board.sha256,warnings,names):[];
  let boardDoc,pdfDoc;
  try{boardDoc=await verified(board);}catch(e){if(entry.kind==='boardview')throw e;warnings.push(e.message);}
  try{pdfDoc=await verified(pdf);}catch(e){if(entry.kind==='schematic')throw e;warnings.push(e.message);}
  return {identity,board:boardDoc||null,pdf:pdfDoc||null,records:boardDoc?records:[],warnings};
+}
+
+export async function readTechnicalRecords(folder,hash,warnings=[],names){
+ const records=[];
+ if(relative(folder,await realpath(folder))!=='')throw Error('Pasta redirecionada');
+ for(const name of (names??await readdir(folder)).filter(n=>technicalName.test(n))){
+  try{
+   const data=JSON.parse(await localBytes(join(folder,name),2*1024*1024));
+   if(data.board?.sha256!==hash)throw Error('Vínculo SHA-256 diferente');
+   records.push({name,data});
+  }catch(e){warnings.push(name+': '+e.message);}
+ }
+ return records;
 }
