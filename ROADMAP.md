@@ -97,3 +97,6 @@ Implementados reconhecimento exato da procedência consolidada, índices e busca
 ### Candidata de distribuição v0.5.7
 Proprietário autorizou compilar com a marca 01 (monograma UP). Executar workflow de build [build-v057] e validar pacote Windows portátil + ZIP web; registrar checksums e resultados antes de qualquer publicação. Preservar versão pública até autorização específica.
 - Compilação v0.5.7 aprovada no run 50308881869: 71 lógica, 23 UI, 5 com desktop empacotado. Artefato validado no Actions; próxima etapa é uso manual em bancada e autorização separada de publicação Windows/web. Main/Pages preservados.
+
+### v0.5.7 — distribuição concluída
+Publicação explicitamente autorizada pelo proprietário e concluída em 18/12/2026: [release](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.7), [web](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/), Pages a partir de pages-v0.5.7; main anterior preservado. Encerrada a etapa de empacotamento/publicação desta versão. Priorizar feedback de bancada, teste manual do portátil, desempenho em acervos reais grandes e correções de regressão antes de novas funcionalidades. Pendências explicitamente fora do escopo entregue: overlay fotográfico, RAR/7Z no navegador, indexação de compactados e ensaio de 10 TB. Novas compilações/publicações exigem autorização separada.

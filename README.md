@@ -2,11 +2,19 @@
 
 Aplicativo de bancada para boardviews, esquemas PDF e pesquisa no acervo local. Esta documentação é da branch de desenvolvimento `develop-v0.5`; a versão estável permanece separada.
 
+## Versão pública v0.5.7 — 18/12/2026
+
+- [Abrir versão web](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/)
+- [Windows x64 portátil](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.7/UPStation-BoardView-Studio-0.5.7-Windows-x64-Portatil.exe)
+- [ZIP web](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.7/UPStation-Web-v0.5.7.zip)
+- [Release e notas](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.7)
+- [SHA256SUMS.txt](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/download/v0.5.7/SHA256SUMS.txt)
+
+A versão web foi substituída no mesmo endereço, a partir da branch estática `pages-v0.5.7`. A branch main anterior foi preservada para eventual rollback. O pacote foi aprovado em 71 testes de lógica, 23 de interface e 5 do desktop empacotado, sem omitidos.
+
 ## Windows
 
-Na execução concluída da branch `develop-v0.4`, baixe o artefato portátil na seção **Artifacts**, extraia o ZIP e abra o executável. O GitHub pode solicitar login para baixar artefatos. A compilação de desenvolvimento é distribuída sem assinatura de código.
-
-- [Execuções da compilação Windows](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/workflows/windows-v04.yml?query=branch%3Adevelop-v0.4)
+Baixe o executável portátil da release pública. A distribuição não possui assinatura de código. O teste automatizado do aplicativo empacotado não substitui o teste manual do executável portátil em bancada.
 
 O aplicativo usa Electron, Chromium e PDF.js incluído no pacote. O executável portátil dispensa instalação e guarda o perfil de trabalho na máquina Windows em `%APPDATA%/upstation-boardview-studio`. O perfil contém configurações, biblioteca, sessões e anotações. Medições, aliases e roteiros também ficam em arquivos JSON separados em `records/<SHA-256>`. Preserve essa pasta ao migrar ou limpar o perfil e exporte sessões importantes em JSON antes disso.
 

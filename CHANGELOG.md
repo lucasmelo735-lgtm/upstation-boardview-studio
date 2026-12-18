@@ -1,5 +1,11 @@
 # Histórico resumido
 
+## v0.5.7 — publicada em 18/12/2026
+- Nova identidade minimalista UP, inspector com seis abas, cobre por camada, fechamento e sincronização opcional do PDF, navegação por NETs distintas sem inferência elétrica.
+- Biblioteca por identidade de placa, organização fabricante/família/código em cópia, revisão guiada, pesquisa indexada, retomada de indexação, sessões e medições refinadas; originais e registros JSON preservados.
+- ZIP web/desktop e RAR4/RAR5/7Z desktop via 7-Zip oficial instalado; recuperação e memória aprimoradas. Ver detalhes e limitações nos lotes abaixo.
+- [Release](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/releases/tag/v0.5.7) e [web](https://lucasmelo735-lgtm.github.io/upstation-boardview-studio/) publicadas a partir dos pacotes já validados; 99 testes aprovados no build. Branch main anterior preservada. Sem overlay fotográfico, RAR/7Z web ou teste de 10 TB nesta versão.
+
 ## v0.5.7 — sexto lote (18/12/2026, desenvolvimento)
 - Fila de revisão pesquisável com candidatos por código, prévia, seleção manual e proteção de identidades legadas.
 - Layout e fechamento do equipamento por hashes; restauração de aba, etapa de diagnóstico e estado do PDF, backup de preferências.
