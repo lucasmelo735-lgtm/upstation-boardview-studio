@@ -21,7 +21,7 @@ import { inspectZip,publicZipEntries,extractZipEntries } from '../archive-zip.js
 import { archiveLimit,nativeArchiveLimit,validateArchiveSelection,archiveOutputLimit } from '../archive-utils.js';
 import { createArchiveService } from './archives.mjs';
 import { bulkReviewProposal } from '../library/bulk-review.mjs';
-import { identityHints } from './import-identity.mjs';
+import { identityHints,summarizeIdentityHints } from './import-identity.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -756,12 +756,12 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
        const archiveSha256=createHash('sha256').update(bytes).digest('hex');
        if(selection!==null&&(!selection||selection.archiveSha256!==archiveSha256||!Array.isArray(selection.ids)))throw Error('Seleção desatualizada; revise novamente o compactado');
        if(zip){const result=inspectZip(bytes);
-        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const extracted=await extractZipEntries(result,selection.ids);return {archiveSha256,documents:extracted.map((d,i)=>({...d,entryPath:docs[i].path,sha256:createHash('sha256').update(d.bytes).digest('hex')}))};}
+        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const extracted=await extractZipEntries(result,selection.ids);const documents=extracted.map((d,i)=>({name:d.name,entryPath:docs[i].path,size:d.bytes.length,sha256:createHash('sha256').update(d.bytes).digest('hex'),hints:identityHints({name:docs[i].path})}));return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
         return {archiveSha256,entries:publicZipEntries(result.entries),skipped:result.skipped};}
        try{const result=await archiveService.inspect(bytes,entry.name);
         if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit),documents=[];
-         for(const doc of docs){const d=await archiveService.read(result.id,doc.id);documents.push({...d,entryPath:doc.path,sha256:createHash('sha256').update(d.bytes).digest('hex')});}
-         return {archiveSha256,documents};}
+         for(const doc of docs){const d=await archiveService.read(result.id,doc.id);documents.push({name:d.name,entryPath:doc.path,size:d.bytes.length,sha256:createHash('sha256').update(d.bytes).digest('hex'),hints:identityHints({name:doc.path})});}
+         return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
         return {archiveSha256,entries:result.entries,skipped:result.skipped};}
        finally{await archiveService.close(null);}
       })();
