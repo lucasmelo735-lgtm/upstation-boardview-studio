@@ -1,0 +1,44 @@
+name: Publish validated v0.5.6 web
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-validated-v056.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-v056
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50159357731
+          name: UPStation-BoardView-Studio-v0.5.6-validated
+          path: ${{ runner.temp }}/validated
+      - name: Verify and publish only validated web files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/validated"
+          grep '  UPStation-Web-v0.5.6.zip$' SHA256SUMS.txt | sha256sum -c -
+          mkdir "$RUNNER_TEMP/web"
+          unzip -q UPStation-Web-v0.5.6.zip -d "$RUNNER_TEMP/web"
+          test "$(cat "$RUNNER_TEMP/web/build.txt")" = ccbaf8dfc582969bfc45419f57e92f3de0bc0929
+          test -f "$RUNNER_TEMP/web/index.html"
+          cd "$GITHUB_WORKSPACE"
+          git rm -r v05
+          mkdir -p v05
+          cp -a "$RUNNER_TEMP/web/." v05/
+          printf '%s\n' '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>UPStation v0.5.6</title><h1>UPStation BoardView Studio v0.5.6</h1><a href="./index.html">Abrir versão web</a><p><a href="https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50159357731">Baixar artefatos validados</a></p></html>' > v05/download.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add v05
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish validated v0.5.6 web artifact (owner authorized)"
+            git push origin HEAD:main
+          fi
