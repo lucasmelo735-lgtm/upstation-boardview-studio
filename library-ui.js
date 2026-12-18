@@ -437,10 +437,14 @@ action('archives').onclick=()=>{
         if(!closed){
          verification.replaceChildren(line(result.documents.length+' documento(s) verificado(s). Nenhum arquivo copiado para o acervo.'));
          const hints=result.identityHints||{},suggestion=[hints.manufacturer,hints.model,hints.boardCode,hints.revision?'Rev. '+hints.revision:''].filter(Boolean).join(' / ');
-         verification.append(line('Identificação preliminar (nomes e caminhos): '+(suggestion||'Revisão manual necessária')));
+         verification.append(line('Identificação preliminar (nomes, caminhos e texto nativo disponível): '+(suggestion||'Revisão manual necessária')));
          if(hints.warning)verification.append(line(hints.warning));
          const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Integridade e procedência';details.append(summary,line('SHA-256 do compactado: '+result.archiveSha256));
-         for(const doc of result.documents)details.append(line(doc.entryPath+' · SHA-256: '+doc.sha256));
+         for(const doc of result.documents){
+          details.append(line(doc.entryPath+' · SHA-256: '+doc.sha256));
+          for(const code of doc.hints?.codes||[])details.append(line(code.code+' · '+code.evidence.map(e=>e==='document'?'Texto do esquema':'Nome ou caminho').join(' + ')));
+          if(doc.warning)details.append(line(doc.warning));
+         }
          verification.append(details);
         }
        }catch(e){verification.textContent=friendlyError(e.message);}
