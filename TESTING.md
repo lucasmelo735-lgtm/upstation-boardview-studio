@@ -121,3 +121,7 @@ Marcador [build-v058]: repetir auditoria, 7-Zip oficial, 82 testes de lógica, 2
 - Nenhum build ou publicação executados neste ciclo.
 
 Reforço: teste de PDF com nome genérico e código único no texto, boardview byte a byte idêntico com outro código bloqueia ambos para aprovação em massa, conflito PlayStation 4/EDM e retorno após retirar a cópia conflitante. 86/87 testes locais, zero falhas.
+
+## v0.5.9 — consolidação de entradas de compactados
+- npm run prepare:pdf, sintaxe de módulos alterados e npm test com Node 24.24.0: 93 testes, 92 passaram, um omitido por 7-Zip oficial ausente, zero falhas. Quatro testes novos: ZIP armazenado/deflate, prévia sem alteração, cópia somente de seleção sem BIOS/traversal, bytes originais e destino, associação única EDM-010, entrada corrompida, contêiner modificado, manifesto incompatível, procedência inválida, reaproveitamento sem cópia após reinício, complemento imutável, reimportação idempotente, conflito de SHA e preservação de procedência durante reorganização.
+- Playwright --list confirmou 29 cenários, incluindo novo teste Electron de cancelar antes de copiar e repetir com aprovação, verificação de bytes, resultado único e manifesto. Execução local de Chromium/Electron não disponível; CI Windows e teste manual com acervo real pendentes. RAR/7Z utilizam decoder existente, mas o novo fluxo foi testado localmente com ZIP. Sem build/publicação.

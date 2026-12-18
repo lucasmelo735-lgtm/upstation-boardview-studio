@@ -433,7 +433,8 @@ action('archives').onclick=()=>{
        for(const {check} of checks)check.disabled=true;
        verification.textContent='Extraindo e verificando integridade…';
        try{
-        const result=await api.inspectCatalogArchive(row.id,{archiveSha256:data.archiveSha256,ids});
+        const selection={archiveSha256:data.archiveSha256,ids};
+        const result=ids.length<=50&&api.inspectArchiveBatch?await api.inspectArchiveBatch(row.id,selection):await api.inspectCatalogArchive(row.id,selection);
         if(!closed){
          verification.replaceChildren(line(result.documents.length+' documento(s) verificado(s). Nenhum arquivo copiado para o acervo.'));
          const hints=result.identityHints||{},suggestion=[hints.manufacturer,hints.model,hints.boardCode,hints.revision?'Rev. '+hints.revision:''].filter(Boolean).join(' / ');
@@ -446,6 +447,16 @@ action('archives').onclick=()=>{
           if(doc.warning)details.append(line(doc.warning));
          }
          verification.append(details);
+         if(result.batchId){
+          const organize=itemButton('Organizar documentos verificados',()=>{
+           if(busy)return;
+           // Existing identity form includes the destination review and a second
+           // explicit confirmation; nothing has been copied at this point.
+           d.close();void importBatch(result);
+          });
+          verification.append(line('Selecione esta opção somente se todos os documentos pertencem à mesma placa.'),organize);
+         }else if(ids.length>50)verification.append(line('Para organizar, selecione até 50 documentos de uma mesma placa.'));
+
         }
        }catch(e){verification.textContent=friendlyError(e.message);}
        finally{busy=false;verify.disabled=inspect.disabled=close.disabled=query.disabled=clear.disabled=false;for(const {check,entry} of checks)check.disabled=!!entry.disabled;}
@@ -458,7 +469,7 @@ action('archives').onclick=()=>{
    const prev=itemButton('Anterior',()=>{offset-=50;void render();}),next=itemButton('Próxima',()=>{offset+=50;void render();});prev.disabled=offset===0;next.disabled=offset+50>=result.total;pager.append(prev,next);
   }catch(e){notice.textContent=friendlyError(e.message);}finally{busy=false;query.disabled=close.disabled=false;}
  }
- query.addEventListener('change',()=>{offset=0;void render();});d.append(title,line('Inventário sem extrair nem vincular automaticamente. Confira as entradas; para abrir use Abrir compactado.'),query,notice,list,pager,close);
+ query.addEventListener('change',()=>{offset=0;void render();});d.append(title,line('Inventário sem copiar nem vincular automaticamente. Verifique as entradas e organize apenas documentos da mesma placa.'),query,notice,list,pager,close);
  panel.append(d);d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>{closed=true;d.remove();},{once:true});d.showModal();void render();
 };
 // Proposals are a bounded view of the indexed catalog, never an automatic link.

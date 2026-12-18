@@ -1079,3 +1079,63 @@ test('desktop mass review checks native title evidence, requires approval and in
   expect(await readFile(join(root,'EDM010.bdv'))).toEqual(syntheticBoard);expect(await readFile(join(root,'EDM010.pdf'))).toEqual(pdf);
  }finally{await app.close();}
 });
+
+test('desktop imports verified archive entries into one confirmed plate, not the entire archive',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
+ test.setTimeout(90000);
+ const profile=testInfo.outputPath('profile'),root=testInfo.outputPath('materials');
+ await mkdir(root,{recursive:true});
+ const pdf=syntheticPdf('EDM-010 Sony PlayStation 5 R1');
+ const bytes=zipFixture([{name:'EDM-010/board.bdv',bytes:syntheticBoard},{name:'EDM-010/manual.pdf',bytes:pdf},{name:'unused/other.pdf',bytes:syntheticPdf('OTHER')}]);
+ await writeFile(join(root,'material.zip'),bytes);
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
+ try{
+  const page=await app.firstWindow();
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});dialog.showMessageBox=async()=>({response:1});},root);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
+  await expect(page.locator('[data-role=library-location]')).toContainText('materials');
+  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();
+  await expect(page.locator('[data-role=changes]')).toContainText('0 novos');
+  const {readFile,readdir}=await import('node:fs/promises');
+  const dest=join(root,'Videogame','Sony','PlayStation 5','EDM-010');
+  async function review(){
+   await page.getByRole('button',{name:'Compactados',exact:true}).click();
+   const archive=page.locator('.legacy-review-dialog[open]');
+   await expect(archive).toContainText('material.zip');
+   await archive.locator('summary').click();
+   await archive.getByRole('button',{name:'Listar material técnico'}).click();
+   await archive.getByLabel(/EDM-010\/board.bdv/).check();
+   await archive.getByLabel(/EDM-010\/manual.pdf/).check();
+   await expect(archive.getByLabel(/unused\/other.pdf/)).not.toBeChecked();
+   await archive.getByRole('button',{name:'Verificar documentos selecionados'}).click();
+   await expect(archive).toContainText('2 documento(s) verificado(s)');
+   expect(await readdir(root)).toEqual(['material.zip']);
+   await archive.getByRole('button',{name:'Organizar documentos verificados'}).click();
+   const form=page.locator('dialog[open] form.plate-identity-form');
+   await expect(form.getByText('Identificar placa')).toBeVisible();
+   await form.locator('[name=category]').fill('Videogame');
+   await form.locator('[name=manufacturer]').fill('Sony');
+   await form.locator('[name=family]').fill('PlayStation 5');
+   await form.locator('[name=boardCode]').fill('EDM-010');
+   return form;
+  }
+  let form=await review();await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:0});});
+  await form.getByRole('button',{name:'Revisar destino'}).click();await expect(form).not.toBeVisible();
+  expect(await readdir(root)).toEqual(['material.zip']);
+  form=await review();
+  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});
+  await form.getByRole('button',{name:'Revisar destino'}).click();await expect(form).not.toBeVisible();
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await expect(page.locator('.equipment-card')).toContainText('EDM-010');
+  expect(await readFile(join(dest,'Boardview.bdv'))).toEqual(syntheticBoard);
+  expect(await readFile(join(dest,'Esquema.pdf'))).toEqual(pdf);
+  expect(await readFile(join(root,'material.zip'))).toEqual(bytes);
+  const manifest=JSON.parse(await readFile(join(dest,'Identificacao.json'),'utf8'));
+  expect(manifest.documents.map(d=>d.archiveOrigins[0].entryPath).sort()).toEqual(['EDM-010/board.bdv','EDM-010/manual.pdf']);
+  expect(manifest.documents.every(d=>d.sources.length===0)).toBe(true);
+ }finally{await app.close();}
+});

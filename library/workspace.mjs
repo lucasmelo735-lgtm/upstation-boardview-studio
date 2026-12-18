@@ -1,6 +1,7 @@
 import {readFile,readdir,realpath,lstat,writeFile,rename,unlink} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {dirname,join,relative,basename,isAbsolute} from 'node:path';
+import {mergeArchiveOrigins} from './archive-provenance.mjs';
 import {documentKind} from './catalog.mjs';
 import {plateIdentity,samePlate,isPhysicalLayout,identityPathFields,compatibleRevisions} from './plate-identity.mjs';
 const manifestName=/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i;
@@ -51,7 +52,8 @@ export async function readEquipmentMetadata(folder){
    // The same confirmed destination can record several explicitly selected sources.
    // Only exact absolute paths are useful as provenance; do not resolve or read them here.
    const sources=[...new Set([...(prior?.sources||[]),prior?.source,...(Array.isArray(d.sources)?d.sources:[]),d.source].filter(v=>typeof v==='string'&&v.length<=4096&&isAbsolute(v)))];
-   docs.set(key,isPhysicalLayout(identity.layout)?{...d,revision:prior?.revision||d.revision||'',sources}:d);
+   const archiveOrigins=mergeArchiveOrigins(d.sha256,prior?.archiveOrigins,d.archiveOrigins);
+   docs.set(key,isPhysicalLayout(identity.layout)?{...d,revision:prior?.revision||d.revision||'',sources,...(archiveOrigins.length?{archiveOrigins}:{})}:d);
   }
  }
  const modelFile='Modelos_Compativeis.json';

@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   scan: force => ipcRenderer.invoke('library:scan',force===true),
   listCatalogArchives:(offset=0,query='')=>ipcRenderer.invoke('library:listCatalogArchives',offset,query),
   inspectCatalogArchive:(id,selection=null)=>ipcRenderer.invoke('library:inspectCatalogArchive',id,selection),
+  inspectArchiveBatch:(id,selection)=>ipcRenderer.invoke('library:inspectArchiveBatch',id,selection),
   bulkProposals:(offset=0,query='')=>ipcRenderer.invoke('library:bulkProposals',offset,query),
   bulkStatus:()=>ipcRenderer.invoke('library:bulkStatus'),
   cancelBulk:()=>ipcRenderer.invoke('library:cancelBulk'),

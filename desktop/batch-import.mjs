@@ -8,6 +8,7 @@ import {parseBoard} from '../formats.js';
 import {hashFile} from '../library/duplicates.mjs';
 import {isPhysicalLayout,compatibleRevisions} from '../library/plate-identity.mjs';
 import {readEquipmentMetadata,writeCompatibleModels,sameEquipmentIdentity} from '../library/workspace.mjs';
+import {mergeArchiveOrigins} from '../library/archive-provenance.mjs';
 import {writeMirrorReceipt} from '../library/mirror-migration.mjs';
 const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
 export async function inspectBatch(paths,loadPdf){
@@ -47,6 +48,9 @@ export async function executeBatch(plan,root){
  // Existing manifest must never be overwritten.
  const exists=async p=>{try{await stat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}};
  for(const item of [...plan.proposed,...(plan.technicalCopies||[])])if(await exists(item.destination))throw Error('Destino já existe: '+item.destination);
+ // A duplicate used to avoid copying must still be the exact destination
+ // file at the moment we record its identity/provenance.
+ for(const item of plan.existingDuplicates||[])if(relative(item.existing,await realpath(item.existing))!==''||dirname(item.existing)!==plan.folder||await hashFile(item.existing)!==item.sha256)throw Error('Duplicado no destino alterado; revise novamente');
  const metadata=await validateDestinationManifest(plan.folder,plan.identity);
  const prior=metadata?.primary,priorDocs=new Map(metadata?.docs),priorModels=new Set(metadata?.identity.models||[]);
  const collectModels=m=>{for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())priorModels.add(v.trim());};
@@ -54,26 +58,31 @@ export async function executeBatch(plan,root){
  if(priorModels.size>50||[...priorModels].some(v=>v.length>500))throw Error('Modelos inválidos');
  const copied=[];
  try{
-  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,sources:x.sources||[x.source],...(isPhysicalLayout(plan.identity.layout)?{revision:x.revision??plan.identity.revision}: {})}));
+  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,sources:x.sources||[x.source],...(x.archiveOrigins?{archiveOrigins:x.archiveOrigins}:{}),...(isPhysicalLayout(plan.identity.layout)?{revision:x.revision??plan.identity.revision}: {})}));
   let added=0;
   // Revalidate every explicitly selected source, including repeated identical copies.
   for(const d of docs)for(const source of d.sources)if(relative(source,await realpath(source))!==''||await hashFile(source)!==d.sha256)throw Error('Origem alterada durante a organização');
   for(const d of docs){
+   if(plan.archiveStaging){delete d.source;d.sources=[];}
    const prior=priorDocs.get(d.name.toLowerCase());
    if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind||isPhysicalLayout(plan.identity.layout)&&!compatibleRevisions(prior.revision,d.revision)))throw Error('Documento existente incompatível; revise a identificação');
    if(!prior){priorDocs.set(d.name.toLowerCase(),d);added++;}
-   else if(isPhysicalLayout(plan.identity.layout)){const sources=[...new Set([...(prior.sources||[]),prior.source,...d.sources].filter(Boolean))];if(sources.some(v=>!(prior.sources||[prior.source]).includes(v))||!prior.revision&&d.revision){priorDocs.set(d.name.toLowerCase(),{...prior,sources,revision:prior.revision||d.revision});added++;}}
+   else if(isPhysicalLayout(plan.identity.layout)){const sources=[...new Set([...(prior.sources||[]),prior.source,...d.sources].filter(Boolean))];const archiveOrigins=mergeArchiveOrigins(d.sha256,prior.archiveOrigins,d.archiveOrigins);if(sources.some(v=>!(prior.sources||[prior.source]).includes(v))||!prior.revision&&d.revision||archiveOrigins.length!==(prior.archiveOrigins||[]).length){priorDocs.set(d.name.toLowerCase(),{...prior,sources,revision:prior.revision||d.revision,...(archiveOrigins.length?{archiveOrigins}:{})});added++;}}
   }
-  for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
   const newMetadata=isPhysicalLayout(plan.identity.layout)&&prior&&((plan.identity.observations&&!metadata.identity.observationList?.includes(plan.identity.observations))||(plan.identity.category&&!metadata.identity.categories?.includes(plan.identity.category)));
+  let manifestWrite=null;
   if(added||newMetadata||prior&&!metadata.overridden&&priorModels.size>previousCount){
    const record={...prior,...plan.identity,evidence:[...new Set([...(prior?.evidence??[]),...plan.identity.evidence])],models:[...priorModels],model:[...priorModels].join('; '),documents:[...priorDocs.values()]};
+   const serialized=JSON.stringify(record,null,2);
+   if(Buffer.byteLength(serialized)>2*1024*1024)throw Error('Manifesto excederia 2 MiB; revise a quantidade de procedências');
    if(prior){
     // Preserve the original manifest; supplemental records are immutable.
     const suffix=createHash('sha256').update(JSON.stringify(record)).digest('hex').slice(0,16);
-    await writeFile(join(plan.folder,'Identificacao-complemento-'+suffix+'.json'),JSON.stringify(record,null,2),{flag:'wx'});
-   }else await writeFile(manifest,JSON.stringify(record,null,2),{flag:'wx'});
+    manifestWrite={path:join(plan.folder,'Identificacao-complemento-'+suffix+'.json'),serialized};
+   }else manifestWrite={path:manifest,serialized};
   }
+  for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
+  if(manifestWrite)await writeFile(manifestWrite.path,manifestWrite.serialized,{flag:'wx'});
   for(const item of plan.technicalCopies||[])await copyPlannedFile(item,canonical);
   await writeMirrorReceipt(plan.folder,plan.mirrorReceipts);
   if(metadata?.overridden&&priorModels.size>previousCount)await writeCompatibleModels(plan.folder,metadata,[...priorModels]);

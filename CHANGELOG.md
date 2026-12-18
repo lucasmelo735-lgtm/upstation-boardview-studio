@@ -110,3 +110,7 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 
 ### v0.5.9 — reforço da primeira etapa
 - Pista de código extraída de PDF com nome genérico e bloqueio de hashes idênticos sob códigos diferentes no catálogo; nenhuma confirmação automática.
+
+### v0.5.9 — consolidação de compactados
+- Ação Organizar documentos verificados reutiliza formulário de identificação e confirmação de destino. Seleção por placa, cópia somente das entradas escolhidas, hash/CRC, revalidação, índices atualizados e deduplicação.
+- Procedência de entrada e contêiner por documento em manifesto e suplementos, preservada na reorganização; temporários fora da biblioteca. Sem empacotamento ou publicação.
