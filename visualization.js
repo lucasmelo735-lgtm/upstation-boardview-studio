@@ -37,3 +37,29 @@ export function logicalConnections(pads,{net,selected,visible=()=>true,mode='net
  }
  return {links:targets.map(p=>({from:anchor,to:p})),count:members.length,omitted:0};
 }
+
+// Appearance controls are visual only. The selected NET remains fully opaque.
+export function traceOpacity(intensity,dim=false,attenuation=.24){
+ const unit=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):1;
+ return unit(intensity)*(dim?unit(attenuation):1);
+}
+export function visualTraceWidth(nativeWidth,zoom,highlight=false,thickness=.5){
+ const factor=.5+Math.max(0,Math.min(1,Number.isFinite(thickness)?thickness:.5));
+ const base=Math.max(highlight?1.7:.45,Math.min(40,Math.round((nativeWidth||0)*zoom*2)/2));
+ return highlight?base:Math.max(.35,Math.min(60,base*factor));
+}
+
+// Only real two-terminal memberships are used. The designator is merely a
+// candidate classification, never evidence of the electrical kind or continuity.
+export function relatedNetCandidates(parts,net){
+ if(!net)return [];
+ const out=[];
+ for(const p of parts){
+  if(!/^(?:PR|PL|PF|PJ|R|L|F|FB|JMP|JP)\d/i.test(p.ref||'')||p.pins?.length!==2)continue;
+  const [a,b]=p.pins;
+  if(!a.net||!b.net||a.net===b.net)continue;
+  const other=a.net===net?b:b.net===net?a:null;
+  if(other)out.push({ref:p.ref,net:other.net,pointId:other.id});
+ }
+ return out;
+}

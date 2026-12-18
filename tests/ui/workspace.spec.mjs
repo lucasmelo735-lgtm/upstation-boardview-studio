@@ -14,6 +14,7 @@ async function bench(page) {
   await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
   await page.locator('#search').fill('R1.1');
   await page.locator('#results button').first().click();
+  await page.locator('#tab-measurements').click();
   await page.locator('#value').fill('3.3');
   await page.locator('#save').click();
   await expect(page.locator('#history')).toContainText('3.3 V');
@@ -94,9 +95,12 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
     }, sources);
     await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+    await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Selecionar / alterar pasta da biblioteca' }).click();
     await expect(page.locator('#library-panel [data-role="sources"]')).toContainText('synthetic-materials');
+    if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
+    await page.getByLabel('Tipo de pesquisa').selectOption('files');
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('EDM-044-synthetic.bdv');
     await page.locator('#library-panel [data-role="results"] > div').filter({hasText:'EDM-044-synthetic.bdv'}).getByRole('button',{name:'Catalogar',exact:true}).click();
     const catalogDialog=page.locator('#library-panel dialog');
@@ -106,7 +110,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await catalogDialog.getByRole('button',{name:'Cancelar',exact:true}).click();
     await expect(catalogDialog).toHaveCount(0);
 
-    await page.locator('#library-panel input').fill('VCC');
+    await page.getByLabel('Pesquisar biblioteca').fill('VCC');
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('Pág. 1');
     await page.locator('#library-panel [data-role="results"] > div').filter({ hasText: 'Pág. 1' }).getByRole('button', { name: 'Abrir', exact: true }).click();
     await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
@@ -116,12 +120,17 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     }));
     await writeFile(join(sources,'Sequencia_Start.json'),JSON.stringify({version:1,kind:'start-sequence',title:'Start sintético',board:{sha256:hash},entries:[{instruction:'Conferir GND',net:'GND',status:'documented',evidence:['fixture']}]}));
     await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+    if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
     await expect(page.locator('#library-panel [data-role="changes"]')).toContainText('0 novos');
+    await page.getByLabel('Pesquisar biblioteca').fill('');
     await expect(page.getByRole('button',{name:'Abrir equipamento',exact:true}).first()).toBeVisible();
-    await page.locator('#library-panel input').fill('EDM-044-synthetic.bdv');
-    await page.locator('#library-panel [data-role="results"] > div').filter({hasText:'EDM-044-synthetic.bdv'}).getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+    await page.getByLabel('Tipo de pesquisa').selectOption('plates');
+    await page.getByLabel('Pesquisar biblioteca').fill('EDM044');
+    await expect(page.locator('#library-panel .equipment-card')).toHaveCount(1);
+    await page.locator('#library-panel .equipment-card').getByRole('button',{name:'Abrir equipamento',exact:true}).click();
     await expect(page.locator('#filename')).toHaveText('EDM-044-synthetic.bdv');
+    await page.locator('#tab-diagnostic').click();
     await expect(page.getByText('Start sintético',{exact:true})).toBeVisible();
     await bench(page);
     await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
@@ -130,10 +139,12 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await page.locator('#search').fill('R1.1');
     await page.locator('#results button').first().click();
     await expect.poll(()=>page.evaluate(async hash=>(await window.upstationLibrary.readRecord(hash,'measurements'))?.measurements?.length,hash)).toBe(1);
-    await page.locator('#value').fill('4.4');
+    await page.locator('#tab-measurements').click();
+  await page.locator('#value').fill('4.4');
     await page.locator('#save').click();
     await expect(page.locator('#history')).toContainText('4.4 V');
     await expect.poll(()=>page.evaluate(async hash=>(await window.upstationLibrary.readRecord(hash,'measurements'))?.measurements?.length,hash)).toBe(2);
+    await page.locator('#tab-diagnostic').click();
     await page.getByRole('button',{name:'Backup técnico',exact:true}).click();
     await page.getByRole('button',{name:'Consultar versões locais',exact:true}).click();
     const recovery=page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Backups locais da placa'})});
@@ -269,6 +280,7 @@ test('net visualization isolates selected pin, draws logical links and navigates
   await expect(page.locator('#logical-note')).toContainText('não trilha física');
   await expect(page.locator('#netpoints')).toContainText('3 pads');
   await expect(page.locator('#netpoints .point-other-face')).toContainText('JFAN1');
+  await page.locator('#tab-nets').click();
   await page.locator('#fit-net').click();
   const c=page.locator('#board'),readView=()=>page.evaluate(fp=>JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view,fp);
   await expect.poll(async()=>Boolean((await readView())?.pointId)).toBe(true);
@@ -336,7 +348,7 @@ test('component bodies are visible independently of pads and select components w
   await expect(page.locator('#selection')).toContainText('U6');
   await expect(page.locator('#selection')).toContainText('Corpo aproximado');
   await expect(page.locator('#save')).toBeDisabled();
-  await expect(page.locator('#netpoints')).toContainText('16 pads');
+  await expect(page.locator('#component-pads')).toContainText('16 pads');
   const pad=worldToScreen(geometry.pins[0],view);
   await page.mouse.click(box.x+pad.x,box.y+pad.y);
   await expect(page.locator('#selection')).toContainText('pino 1');
@@ -371,6 +383,7 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await expect(page.locator('#filename')).toHaveText('first.bdv');
  await page.locator('#import').setInputFiles(json('route.json',{board:{sha256:hash},requests:[{net:'GND',instruction:'Verificar GND',stage:'standby'}]}));
  await expect(page.locator('#requests')).toContainText('Verificar GND');
+ await page.locator('#tab-diagnostic').click();
  await page.getByRole('checkbox',{name:'Concluir Verificar GND'}).check();
  await page.locator('#file').setInputFiles(file('second.bdv',syntheticNetBoard));
  await expect(page.locator('#filename')).toHaveText('second.bdv');
@@ -399,6 +412,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.locator('#tab-notes').click();
  await page.getByRole('button',{name:'Anexos técnicos',exact:true}).click();
  const modal=page.locator('.technical-dialog');
  await modal.locator('input[type=file]').setInputFiles(file('observacao.txt',Buffer.from('captura de bancada sintética'),'text/plain'));
@@ -507,7 +521,8 @@ test('repair case OS and before/after measurements survive reload',async({page})
  await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.locator('#history summary').filter({hasText:'Casos de reparo'}).click();
+ await page.locator('#tab-repairs').click();
+ await page.locator('#repair-cases summary').filter({hasText:'Casos de reparo'}).click();
  await page.getByRole('button',{name:'Novo caso',exact:true}).click();
  await page.locator('dialog[open] input').fill('Sem imagem');
  await page.getByRole('button',{name:'Confirmar',exact:true}).click();
@@ -517,11 +532,13 @@ test('repair case OS and before/after measurements survive reload',async({page})
  await expect(picker.locator('option:checked')).toContainText('OS 00123');
  await page.locator('#search').fill('R1.1');
  await page.locator('#results button').first().click();
- await page.locator('#value').fill('1');
+ await page.locator('#tab-measurements').click();
+  await page.locator('#value').fill('1');
  await page.locator('#save').click();
  await expect(page.locator('#history')).toContainText('Antes do reparo');
- await page.getByLabel('Etapa da medição').selectOption('after');
- await page.locator('#value').fill('3.3');
+ await page.getByLabel('Fase do caso na medição').selectOption('after');
+ await page.locator('#tab-measurements').click();
+  await page.locator('#value').fill('3.3');
  await page.locator('#save').click();
  await expect(page.locator('#history')).toContainText('Antes: 1 V');
  await page.reload();
@@ -530,4 +547,29 @@ test('repair case OS and before/after measurements survive reload',async({page})
  await expect(page.getByLabel('Etapa da medição')).toHaveValue('after');
  await expect(page.locator('#history')).toContainText('Antes: 1 V');
  await expect(page.locator('#history')).toContainText('3.3 V');
+});
+
+test('v0.5.7 inspector keeps selection while switching tabs and closes PDF separately from hiding',async({page})=>{
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
+ await expect(page.locator('#selection')).toContainText('R1');
+ await expect(page.locator('#panel-pads')).toBeVisible();
+ await page.getByRole('tab',{name:'NETs',exact:true}).click();
+ await expect(page.locator('#selection')).toContainText('R1');
+ await expect(page.locator('#panel-pads')).toBeHidden();
+ await expect(page.locator('#panel-nets')).toBeVisible();
+ await page.getByLabel('Área de trabalho').selectOption('both');
+ await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf',syntheticPdf(),'application/pdf'));
+ await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
+ await page.locator('#pdf-hide').click();
+ await expect(page.locator('#pdf-panel')).toBeHidden();
+ await page.getByLabel('Área de trabalho').selectOption('both');
+ await expect(page.locator('#pdf-tabs')).toContainText('synthetic.pdf');
+ await page.locator('#pdf-close').click();
+ await expect(page.locator('#pdf-panel')).toBeHidden();
+ await expect(page.locator('#pdf-tabs')).not.toContainText('synthetic.pdf');
+ await expect(page.getByLabel('Área de trabalho')).toHaveValue('board');
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
 });

@@ -42,3 +42,35 @@ input,select,textarea,button,.file{background:#353a37;border-color:#515750}.prim
 @media(max-width:650px){.compare-grid{grid-template-columns:1fr}.compare-panel canvas{height:280px}}
 
 .technical-dialog{width:min(720px,94vw);max-width:94vw;max-height:90vh;overflow:auto}.technical-dialog p{white-space:normal}.technical-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}.attachment-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0}.attachment-row strong,.attachment-row small{width:100%;overflow-wrap:anywhere}.attachment-preview{max-width:85vw;max-height:72vh;object-fit:contain;display:block}.technical-dialog section{border-top:1px solid var(--line);padding:6px 0}#pdf-association{display:block;padding:3px 8px;color:var(--muted)}
+
+/* Compact inspector; persistent selection is separate from scrollable content. */
+main>.right{display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.inspector-header{padding:9px 10px 5px;border-bottom:1px solid var(--line)}
+.inspector-header #selection{margin:0;position:relative;display:grid;gap:2px;overflow-wrap:anywhere}
+.inspector-header #selection strong{font-size:14px;padding-right:52px}
+.inspector-header .quick-measure{position:absolute;right:0;top:0;font-size:11px;padding:3px 6px}
+.inspector-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:4px;border-bottom:1px solid var(--line);flex:none}
+.inspector-tabs button{padding:5px 2px;font-size:11px;border-color:transparent;background:transparent;overflow:hidden;text-overflow:ellipsis}
+.inspector-tabs button[aria-selected=true]{background:#41483d;color:var(--accent);border-color:#78876c}
+.inspector-body{flex:1;min-height:0;overflow:auto}
+.inspector-pane{padding:9px;border:0}
+.inspector-pane[hidden]{display:none!important}
+.inspector-pane #netpoints{max-height:none;overflow:visible}
+.inspector-pane details{margin:7px 0}
+.inspector-pane details>summary{cursor:pointer;color:var(--muted)}
+.inspector-pane .point{padding:5px}
+.inspector-pane .point-selected{border-color:var(--bv-selected,#ffe078)}
+.inspector-point-list{max-height:46vh;overflow:auto}
+#copper-options{margin-bottom:10px}
+#copper-options summary{cursor:pointer;font-weight:600;margin-bottom:6px}
+#copper-controls>label{margin:6px 0}
+#copper-controls input[type=range]{margin:0;padding:0}
+.layer-row{display:grid;grid-template-columns:minmax(0,1fr) 32px auto;align-items:center;gap:5px}
+.layer-row input[type=color]{width:32px;height:25px;padding:2px;margin:0}
+.layer-row button{padding:3px 5px;font-size:11px}
+.board-tools-menu{position:relative;flex:0 0 auto}
+.board-tools-menu summary{cursor:pointer;padding:5px 7px;white-space:nowrap;border:1px solid var(--line);border-radius:5px}
+.board-tools-body{position:absolute;z-index:8;right:0;top:100%;display:grid;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px;min-width:145px;box-shadow:0 6px 18px #0006}
+.board-tools-body input{max-width:none!important;margin:0}
+.result.keyboard-active{border-color:var(--accent);background:#41483d}
+@media(max-width:650px){.inspector-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}.inspector-tabs button{font-size:10px}.inspector-point-list{max-height:none}}

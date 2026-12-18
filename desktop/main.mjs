@@ -200,6 +200,7 @@ else app.whenReady().then(() => {
   handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
   handle('scan', force => libraryCall('scan',force===true));
   handle('reviewQueue',offset=>{if(!Number.isSafeInteger(offset)||offset<0)throw Error('Página inválida');return libraryCall('reviewQueue',offset);});
+  handle('searchPlates',(query,offset)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset);});
   handle('search', query => {
     if (typeof query !== 'string') throw Error('Consulta inválida');
     return libraryCall('search', query);
@@ -217,9 +218,9 @@ else app.whenReady().then(() => {
     if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
     return libraryCall('readEquipmentByHash',hash);
   });
-  handle('equipment', id=>{
+  handle('equipment', (id,selectedOnly=false)=>{
     if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');
-    return libraryCall('readEquipment',id);
+    return libraryCall('readEquipment',id,selectedOnly===true);
   });
   handle('organize', async (id, fields) => {
     const keys = ['manufacturer', 'model', 'boardCode', 'revision', 'evidence'];

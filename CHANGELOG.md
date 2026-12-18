@@ -1,6 +1,10 @@
 # Histórico resumido
-## v0.5.7 — planejada
-Biblioteca por equipamento, painel em abas, PDF compacto, sincronização, rastreamento de NETs relacionadas e otimização. Ainda não implementada.
+## v0.5.7 — desenvolvimento, primeiro lote
+- Painel de seleção fixo e seis abas, pesquisa por teclado, ferramentas de placa e PDF recolhidas.
+- Opacidade do cobre corrigida, cor e isolamento por camada, espessura visual; fechamento explícito de PDF e retorno à placa.
+- Consulta agrupada por identidade confirmada e revisão, escolha de alternativas e normalização de pesquisa; leitura verificada independente de boardview/esquema.
+- Sincronização opcional com PDF vinculado e navegação por candidatos de dois pads/NETs distintas, sem inferência elétrica.
+- 54 testes de lógica locais aprovados; UI/Windows ainda pendentes de validação. RAR/7Z, associação virtual durável e recuperação integral de equipamento seguem pendentes. Nenhuma nova compilação/publicação.
 ## Pós-v0.5.6
 f66947e: CSS compacto do PDF; pendente validação visual e compilação.
 ## v0.5.6

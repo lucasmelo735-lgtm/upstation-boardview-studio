@@ -64,20 +64,20 @@ export async function writeCompatibleModels(folder,metadata,models){
  catch(e){await unlink(tmp).catch(()=>{});throw e;}
  return next;
 }
-export async function readEquipment(entry){
+export async function readEquipment(entry,{selectedOnly=false}={}){
  if(!kinds.has(entry.kind))throw Error('Documento inválido');
  const folder=dirname(entry.path),metadata=await readEquipmentMetadata(folder);
  const selected=matchesDocument(metadata,entry);
  if(!selected)return null;
  const {identity,docs,names}=metadata,warnings=[];
  const boards=[...docs.values()].filter(d=>d.kind==='boardview'),pdfs=[...docs.values()].filter(d=>d.kind==='schematic');
- const board=entry.kind==='boardview'?selected:boards.length===1?boards[0]:null;
- const pdf=entry.kind==='schematic'?selected:pdfs.length===1?pdfs[0]:null;
- if(!board)warnings.push('Selecione o boardview exato; há zero ou múltiplas placas associadas.');
- if(!pdf)warnings.push('Selecione o esquema exato; há zero ou múltiplos PDFs associados.');
+ const board=entry.kind==='boardview'?selected:!selectedOnly&&boards.length===1?boards[0]:null;
+ const pdf=entry.kind==='schematic'?selected:!selectedOnly&&pdfs.length===1?pdfs[0]:null;
+ if(!board&&!selectedOnly)warnings.push('Selecione o boardview exato; há zero ou múltiplas placas associadas.');
+ if(!pdf&&!selectedOnly)warnings.push('Selecione o esquema exato; há zero ou múltiplos PDFs associados.');
  async function verified(d){
   if(!d)return null;
-  const bytes=await localBytes(join(folder,d.name),maxBytes);
+  const bytes=await localBytes(join(folder,d.name),d.kind==='schematic'?256*1024*1024:maxBytes);
   if(digest(bytes)!==d.sha256)throw Error('Documento alterado: '+d.name);
   return {name:d.name,kind:d.kind,bytes:Uint8Array.from(bytes),sha256:d.sha256};
  }
@@ -89,5 +89,8 @@ export async function readEquipment(entry){
    records.push({name,data});
   }catch(e){warnings.push(name+': '+e.message);}
  }
- return {identity,board:await verified(board),pdf:await verified(pdf),records,warnings};
+ let boardDoc,pdfDoc;
+ try{boardDoc=await verified(board);}catch(e){if(entry.kind==='boardview')throw e;warnings.push(e.message);}
+ try{pdfDoc=await verified(pdf);}catch(e){if(entry.kind==='schematic')throw e;warnings.push(e.message);}
+ return {identity,board:boardDoc||null,pdf:pdfDoc||null,records:boardDoc?records:[],warnings};
 }

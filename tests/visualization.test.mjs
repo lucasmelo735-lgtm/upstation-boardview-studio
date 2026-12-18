@@ -52,3 +52,25 @@ test('presentation palette is optional and preserves electrical selection roles'
  assert.equal(pointRole(rf5,{net:12}),'net');
  assert.notEqual(boardColors.net,colors.net);
 });
+
+test('copper controls reach full opacity without changing highlight role or native width',async()=>{
+ const {traceOpacity,visualTraceWidth}=await import('../visualization.js');
+ assert.equal(traceOpacity(1),1);
+ assert.equal(traceOpacity(1,true,.24),.24);
+ assert.equal(traceOpacity(1,true,1),1);
+ assert.equal(traceOpacity(0),0);
+ assert.equal(visualTraceWidth(2,3,false,.5),6);
+ assert.equal(visualTraceWidth(2,3,true,1),6);
+ assert.ok(visualTraceWidth(2,3,false,1)>6);
+});
+
+test('related nets navigate only actual distinct pad memberships; designators are candidates',async()=>{
+ const {relatedNetCandidates}=await import('../visualization.js');
+ const pin=(id,net)=>({id,net});
+ assert.deepEqual(relatedNetCandidates([
+  {ref:'R17',pins:[pin('p1',1),pin('p2',2)]},
+  {ref:'R18',pins:[pin('p3',1),pin('p4',1)]},
+  {ref:'C19',pins:[pin('p5',1),pin('p6',3)]},
+  {ref:'R20',pins:[pin('p7',1),pin('p8',0)]}
+ ],1),[{ref:'R17',net:2,pointId:'p2'}]);
+});

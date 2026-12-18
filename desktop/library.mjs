@@ -12,6 +12,7 @@ import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
 import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
+import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
 export const maxDocumentBytes = 100 * 1024 * 1024;
@@ -25,7 +26,7 @@ function classify(entry) {
   const boardCode = entry.name.match(/\b(?:EDM[-_ ]?\d{3}|HEG-CPU-\d{2}|HAC-CPU-\d{2}|LA-[A-Z0-9]{4,8}|820-\d{4,6})\b/i)?.[0];
   const revision = entry.name.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = entry.name.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
-  return { ...entry, manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
+  return { ...entry, equipmentKey:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
 }
 
 async function enrichIdentity(entry){
@@ -33,8 +34,9 @@ async function enrichIdentity(entry){
   try{
     const metadata=await readEquipmentMetadata(dirname(entry.path));
     if(matchesDocument(metadata,entry)){
-      const {boardCode,revision,manufacturer,model}=metadata.identity;
-      return {...entry,boardCode,revision,manufacturer,model,identityStatus:'confirmed'};
+      const {category,boardCode,revision,manufacturer,model}=metadata.identity;
+      const confirmed={...entry,category,boardCode,revision,manufacturer,model,identityStatus:'confirmed'};
+      return {...confirmed,equipmentKey:catalogEquipmentKey(confirmed,dirname(entry.path))};
     }
   }catch{}
   return entry;
@@ -207,6 +209,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     fastSearch=db.prepare(`SELECT ${contentFields} FROM content_fts JOIN content c ON c.rowid=content_fts.rowid JOIN documents d ON d.id=c.document
       WHERE ${activeFilter} AND json_extract(d.data,'$.change') <> 'unavailable' AND content_fts MATCH ? AND instr(lower(c.text),?)>0 LIMIT ?`);
   }catch(error){console.warn('FTS5 indisponível; busca literal preservada:',error.message);}
+  const groupKey=`coalesce(json_extract(d.data,'$.equipmentKey'),json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1)))`;
+  const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed'`;
+  const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),''))`;
+  const matchGroup=`(?='' OR instr(${searchText},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
+  const groupPage=db.prepare(`SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM documents d WHERE ${eligible} AND ${matchGroup} GROUP BY key ORDER BY code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
+  const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM documents d WHERE ${eligible} AND ${matchGroup} GROUP BY key)`);
+  const groupDocs=db.prepare(`SELECT d.id,d.data FROM documents d WHERE ${eligible} AND ${groupKey}=? ORDER BY d.path`);
   async function catalogEntry(id) {
     const row = get.get(id);
     if (!row) throw Error('Documento fora do catálogo');
@@ -235,7 +244,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   monitor.unref();
   return {
     listSources, addSources, readDocument,
-    async readEquipment(id){return readEquipment(await catalogEntry(id));},
+    async readEquipment(id,selectedOnly=false){return readEquipment(await catalogEntry(id),{selectedOnly:selectedOnly===true});},
     async readMirroredRecord(hash,type){
       if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
       const roots=listSources(),folders=new Set();
@@ -410,6 +419,16 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(ids).n;
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(ids,offset);
       return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
+    },
+    searchPlates(query,offset=0) {
+      const q=query.trim().slice(0,240).toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
+      const args=[ids,q,q,normal,normal],total=groupCount.get(...args).n;
+      const groups=groupPage.all(...args,30,offset).map(({key})=>{
+        const documents=groupDocs.all(ids,key).map(row=>({...JSON.parse(row.data),id:row.id}));
+        const first=documents[0],models=[...new Set(documents.flatMap(d=>(d.model||'').split(';').map(v=>v.trim()).filter(Boolean)))];
+        return {key,category:first.category,manufacturer:first.manufacturer,boardCode:first.boardCode,revision:first.revision,models,documents};
+      });
+      return {total,groups};
     },
     search(query) {
       const q = query.trim().slice(0, 240).toLowerCase();

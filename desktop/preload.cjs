@@ -24,11 +24,12 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   pauseScan:paused=>ipcRenderer.invoke('library:pauseScan',paused),
   scan: force => ipcRenderer.invoke('library:scan',force===true),
   reviewQueue:offset=>ipcRenderer.invoke('library:reviewQueue',offset),
+  searchPlates: (query,offset=0) => ipcRenderer.invoke('library:searchPlates',query,offset),
   search: query => ipcRenderer.invoke('library:search', query),
   organize: (id, fields) => ipcRenderer.invoke('library:organize', id, fields),
   addCompatibleModels: (id,models) => ipcRenderer.invoke('library:addCompatibleModels',id,models),
   openEquipmentByHash: hash => ipcRenderer.invoke('library:equipmentByHash',hash),
-  openEquipment: id => ipcRenderer.invoke('library:equipment',id),
+  openEquipment: (id,selectedOnly=false) => ipcRenderer.invoke('library:equipment',id,selectedOnly),
   openDocument: (id, page = null) => ipcRenderer.invoke('library:open', id, page),
 });
 

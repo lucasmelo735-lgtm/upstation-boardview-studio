@@ -7,10 +7,10 @@ panel.id = 'library-panel';
 panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action="close">Fechar</button></header>
 <p data-role="status" role="status"></p>
 <div><p data-role="library-location">Nenhuma pasta configurada</p>
-<button data-action="import">Importar material técnico</button><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
-<div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
+<div class="library-actions"><button data-action="import">Importar material técnico</button><details><summary>Gerenciar acervo</summary><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
+</details></div><div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><div class="library-search"><input data-role="query" placeholder="Pesquisar placa ou modelo (ex.: EDM010)" aria-label="Pesquisar biblioteca"><select data-role="scope" aria-label="Tipo de pesquisa"><option value="plates">Placas</option><option value="files">Arquivos e conteúdo</option></select></div></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
-<button data-action="review">Fila de revisão</button><div data-role="review" hidden></div><div data-role="results"></div>`;
+<button data-action="review">Fila de revisão</button><div data-role="review" hidden></div><div data-role="results"></div><div data-role="pagination" class="library-pagination"></div>`;
 document.body.append(panel);
 const toggle = document.createElement('button');
 toggle.textContent = 'Biblioteca';
@@ -18,7 +18,7 @@ document.querySelector('header').append(toggle);
 const get = role => panel.querySelector('[data-role="' + role + '"]');
 const action = role => panel.querySelector('[data-action="' + role + '"]');
 const api = window.upstationLibrary;
-let sequence = 0;
+let sequence = 0,plateOffset=0;
 const status = message => { get('status').textContent = message; };
 function line(text) {
   const p = document.createElement('p');
@@ -34,10 +34,69 @@ async function refresh() {
     await search();
   } catch (error) { status(error.message); }
 }
+function itemButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
+function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable')unique.set(d.sha256,d);}return [...unique.values()];}
+function preferredDocs(group){try{return JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}');}catch{return {};}}
+let openingPlate=false;
+async function openPlate(group,boardDoc,pdfDoc){
+ if(openingPlate)return;openingPlate=true;try{
+ const warnings=[];let hash=null,pdfOpened=false,identity=null;
+ if(boardDoc)try{
+  const workspace=await api.openEquipment(boardDoc.id,true);if(!workspace?.board||workspace.board.sha256!==boardDoc.sha256)throw Error('Identificação ou arquivo alterado');
+  const opened=await openFile(new File([workspace.board.bytes],workspace.board.name),'',true);
+  if(opened!==boardDoc.sha256)throw Error('Não foi possível abrir o boardview confirmado');
+  hash=opened;identity=workspace.identity;warnings.push(...importEquipmentRecords(hash,workspace.records).warnings);
+ }catch(e){warnings.push('Boardview: '+e.message);}
+ if(pdfDoc)try{
+  const workspace=await api.openEquipment(pdfDoc.id,true),doc=workspace?.pdf;
+  if(!doc||doc.sha256!==pdfDoc.sha256)throw Error('Identificação ou arquivo alterado');
+  if(identity&&['category','manufacturer','boardCode','revision'].some(k=>identity[k]!==workspace.identity[k]))throw Error('Identificação divergente do boardview');
+  await openPdf(new File([doc.bytes],doc.name),null,false,1.25,false);pdfOpened=true;
+ }catch(e){warnings.push('Esquema: '+e.message);}
+ if(hash||pdfOpened){
+  showEquipmentMode(hash&&pdfOpened?'both':hash?'board':'pdf',hash&&pdfOpened?hash:false);
+  if(boardDoc&&hash||pdfDoc&&pdfOpened){try{localStorage.setItem('upstation-equipment-preference:'+group.key,JSON.stringify({board:hash||null,pdf:pdfOpened?pdfDoc.sha256:null}));}catch{}}
+  panel.hidden=true;
+ }
+ if(!boardDoc)warnings.push('Boardview indisponível.');
+ if(!pdfDoc)warnings.push('Esquema indisponível.');
+ if(warnings.length){status(warnings.join(' · '));document.getElementById('status').textContent=warnings.join(' · ');}
+ }finally{openingPlate=false;}
+}
+function choosePlate(group,force=false){
+ const boards=distinctDocs(group.documents,'boardview').filter(d=>d.change!=='unavailable'),pdfs=distinctDocs(group.documents,'schematic').filter(d=>d.change!=='unavailable'),pref=preferredDocs(group);
+ const board=boards.find(d=>d.sha256===pref.board)||(boards.length===1?boards[0]:null),pdf=pdfs.find(d=>d.sha256===pref.pdf)||(pdfs.length===1?pdfs[0]:null);
+ if(!force&&(board||boards.length===0)&&(pdf||pdfs.length===0))return openPlate(group,board,pdf);
+ const d=document.createElement('dialog'),title=document.createElement('h2');title.textContent=group.boardCode+' · escolher documentos';d.append(title);
+ function picker(label,rows,selected){const l=document.createElement('label'),select=document.createElement('select');l.textContent=label;select.add(new Option(rows.length?'Não abrir':'Indisponível',''));for(const r of rows)select.add(new Option(r.name+' · '+r.path,r.id));select.value=selected?.id||'';l.append(select);d.append(l);return select;}
+ const bv=picker('Boardview',boards,board),pdfSelect=picker('Esquema',pdfs,pdf);
+ d.append(itemButton('Abrir',async()=>{const b=boards.find(r=>r.id===bv.value),p=pdfs.find(r=>r.id===pdfSelect.value);if(!b&&!p)return;d.close();await openPlate(group,b,p);}),itemButton('Cancelar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
+}
+function renderPlates(result,seq){
+ const box=get('results');box.replaceChildren();get('pagination').replaceChildren();
+ for(const group of result.groups){
+  const item=document.createElement('article');item.className='equipment-card';
+  const title=document.createElement('strong');title.textContent=[group.boardCode,group.revision].filter(Boolean).join(' · ');
+  const info=line([group.manufacturer,group.models.join('; ')].filter(Boolean).join(' · '));info.className='muted';
+  const boards=distinctDocs(group.documents,'boardview'),pdfs=distinctDocs(group.documents,'schematic');
+  const badges=line([boards.length?boards.length+' boardview(s)':'Sem boardview',pdfs.length?pdfs.length+' esquema(s)':'Sem esquema'].join(' · '));badges.className='equipment-docs';
+  const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Documentos e alternativas';detail.append(summary);
+  for(const row of group.documents){const l=line(row.name+(row.change==='unavailable'?' · indisponível':''));l.title=row.path;detail.append(l);}
+  detail.append(itemButton('Escolher documentos',()=>choosePlate(group,true)));
+  const primary=itemButton('Abrir equipamento',async()=>{primary.disabled=true;try{await choosePlate(group);}catch(e){status(e.message);}finally{primary.disabled=false;}});primary.disabled=!group.documents.some(d=>d.change!=='unavailable');primary.className='primary';
+  item.append(title,info,badges,primary,detail);box.append(item);
+ }
+ if(!result.groups.length)box.append(line('Nenhuma placa confirmada. Consulte Arquivos e conteúdo para catalogar documentos ainda não identificados.'));
+ const previous=itemButton('Anterior',()=>{plateOffset=Math.max(0,plateOffset-30);void search();}),next=itemButton('Próxima',()=>{plateOffset+=30;void search();});previous.disabled=plateOffset===0;next.disabled=plateOffset+30>=result.total;
+ if(result.total>30)get('pagination').append(previous,line((plateOffset+1)+'–'+Math.min(plateOffset+30,result.total)+' de '+result.total),next);
+ status(result.total+' placas confirmadas');
+}
 async function search() {
   if (!api) return;
   const seq = ++sequence;
   try {
+    if(api.searchPlates&&get('scope').value==='plates'){const result=await api.searchPlates(get('query').value.trim(),plateOffset);if(seq===sequence)renderPlates(result,seq);return;}
+    get('pagination').replaceChildren();
     const rows = await api.search(get('query').value.trim());
     if (seq !== sequence) return;
     const box = get('results');
@@ -59,8 +118,8 @@ async function search() {
             try {
               const doc = await api.openDocument(row.id, row.page ?? null);
               const file = new File([doc.bytes], doc.name);
-              if (doc.kind === 'schematic') await openPdf(file, doc.page);
-              else if(!await openFile(file))throw Error('Não foi possível abrir a placa');
+              if (doc.kind === 'schematic') await openPdf(file, doc.page,false,1.25,false);
+              else if(!await openFile(file,'',true))throw Error('Não foi possível abrir a placa');
               panel.hidden = true;
             } catch (error) { status(error.message); }
           };
@@ -88,12 +147,12 @@ async function search() {
              if(!workspace)throw Error('Sem identificação confirmada para este documento. Use Abrir.');
              const warnings=[...workspace.warnings];
              if(workspace.board){
-              const hash=await openFile(new File([workspace.board.bytes],workspace.board.name));
+              const hash=await openFile(new File([workspace.board.bytes],workspace.board.name),'',true);
               if(hash!==workspace.board.sha256)throw Error('Não foi possível abrir a placa confirmada');
               const imported=importEquipmentRecords(hash,workspace.records);
               warnings.push(...imported.warnings);
              }
-             if(workspace.pdf)await openPdf(new File([workspace.pdf.bytes],workspace.pdf.name),row.kind==='schematic'?row.page:null);
+             if(workspace.pdf)await openPdf(new File([workspace.pdf.bytes],workspace.pdf.name),row.kind==='schematic'?row.page:null,false,1.25,false);
              showEquipmentMode(workspace.board&&workspace.pdf?'both':workspace.board?'board':'pdf',workspace.board?.sha256??false);
              panel.hidden=true;
              if(warnings.length)alert(warnings.join('\n'));
@@ -187,7 +246,8 @@ action('scan').onclick=()=>scan();
 action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};
 action('folder').disabled = action('scan').disabled = action('rehash').disabled = !api;
 let timer;
-get('query').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
+get('query').oninput = () => { plateOffset=0;sequence++;clearTimeout(timer); timer = setTimeout(search, 200); };
+get('scope').onchange=()=>{plateOffset=0;get('query').placeholder=get('scope').value==='plates'?'Pesquisar placa ou modelo (ex.: EDM010)':'Arquivo, componente, NET ou texto';void search();};
 
 action('import').disabled=!api?.inspectBatch;
 async function importBatch(inspected=null){

@@ -30,7 +30,8 @@ test('confirmed manifest loads matching documents and rejects stale technical JS
  assert.equal(Buffer.from(result.pdf.bytes).toString(),'pdf');
  assert.equal(result.records.length,1);assert.equal(result.warnings.length,1);
  await writeFile(f.pdf.path,'changed');
- await assert.rejects(readEquipment(f.board),/alterado/);
+ const partial=await readEquipment(f.board);assert.ok(partial.board);assert.equal(partial.pdf,null);assert.ok(partial.warnings.some(v=>v.includes('alterado')));
+ await assert.rejects(readEquipment(f.pdf),/alterado/);
 });
 test('multiple boardviews never automatically select one when opening PDF',async t=>{
  const f=await fixture(t);

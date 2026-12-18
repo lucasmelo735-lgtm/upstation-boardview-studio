@@ -92,3 +92,10 @@ body[data-pdf-window] header{min-height:32px;padding:3px 8px}
 body[data-pdf-window] header .logo{width:26px;height:26px}
 body[data-pdf-window] header .brand strong{font-size:13px}
 body[data-pdf-window] header .brand small{display:none}
+#pdf-panel #pdf-close:not(:disabled){border-color:#a75e5e;color:#ffd3d3}
+#pdf-panel .pdf-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#pdf-panel #pdf-tabs>button{flex:none;white-space:nowrap}
+#pdf-panel .pdf-extra-tools{position:relative;flex:none}
+#pdf-panel .pdf-extra-tools summary{cursor:pointer;padding:4px 6px;border:1px solid var(--line);border-radius:4px;font-size:12px}
+#pdf-panel .pdf-extra-tools-body{position:absolute;z-index:35;top:100%;left:0;display:grid;gap:4px;min-width:130px;max-width:180px;background:var(--panel);border:1px solid var(--line);padding:6px;border-radius:5px;box-shadow:0 6px 16px #0007}
+#pdf-panel .pdf-extra-tools-body button{white-space:normal;text-align:left}

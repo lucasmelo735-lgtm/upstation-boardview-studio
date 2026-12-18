@@ -8,3 +8,7 @@
 - Medir desempenho com acervo sintético grande; registrar métricas e ambiente, sem inventar resultados.
 - Validar visualmente PDF compacto e painel em Windows; testar arquivos reais localmente sem enviar ao GitHub.
 - Compilar somente após autorização; testar pacote empacotado, gerar checksums; publicação exige autorização separada.
+
+## Primeiro lote v0.5.7
+- Local: 54 testes de lógica passaram (inclui opacidade de 100%, espessura exclusivamente visual, candidatas NETs distintas, grupo de placas confirmado por revisão, pesquisa normalizada e documento associado alterado). Node 24.24.0, PDF.js 4.10.38 existente; lockfile e binário Windows não reconstruídos neste ambiente.
+- Chromium local: início do navegador falhou antes dos testes (wrapper aponta para binário ausente). Testes de interface atualizados para fluxo de abas, biblioteca agrupada e fechamento/ocultação PDF. Executar workflow de testes no Windows; revisar resultados antes de release/compilação.
