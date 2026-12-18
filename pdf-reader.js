@@ -475,7 +475,7 @@ async function openTechnicalFiles(files){
   else if(!openedPdf&&!openedBoards.length)status(cancelled?'Abertura cancelada.':'Nenhum documento compatível aberto.');
  }catch(e){status(e.message);}finally{openingDocuments=false;}
 }
-const archivePicker=document.createElement('label');archivePicker.className='file secondary';archivePicker.textContent='Abrir compactado';
+const archivePicker=document.createElement('label');archivePicker.className='file archive-open';archivePicker.textContent='Abrir compactado';
 const archiveInput=document.createElement('input');archiveInput.type='file';archiveInput.accept=standalone?'.zip':'.zip,.rar,.7z';archiveInput.multiple=true;archiveInput.setAttribute('aria-label','Abrir compactado');archivePicker.append(archiveInput);
 archiveInput.onchange=()=>{const files=[...archiveInput.files];archiveInput.value='';void openTechnicalFiles(files);};
 document.querySelector('header').append(archivePicker);

@@ -610,6 +610,22 @@ test('v0.5.7 inspector keeps selection while switching tabs and closes PDF separ
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
 });
 
+test('compact split workspace keeps measurement buttons reachable',async({page})=>{
+ await page.setViewportSize({width:900,height:560});
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('compact.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('compact.bdv');
+ await page.getByLabel('Área de trabalho').selectOption('both');
+ await page.locator('#pdf-files').setInputFiles(file('compact.pdf',syntheticPdf(),'application/pdf'));
+ await expect(page.locator('#pdf-status')).toHaveText('compact.pdf');
+ await page.locator('#search').fill('R1.1');
+ await page.locator('#results button').first().click();
+ await page.getByRole('tab',{name:'Medições',exact:true}).click();
+ await page.locator('#value').fill('3.3');
+ await page.locator('#save').click();
+ await expect(page.locator('#history')).toContainText('3.3 V');
+ await expect(page.locator('#selection')).toContainText('R1');
+});
 test('desktop explicit links across folders, favorites, recents and PDF position recovery',async({},testInfo)=>{
  test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
  const profile=testInfo.outputPath('profile'),source=testInfo.outputPath('materials');

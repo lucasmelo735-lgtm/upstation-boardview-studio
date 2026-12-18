@@ -106,3 +106,15 @@ body[data-pdf-window] header .brand small{display:none}
 .archive-entry-list span{overflow-wrap:anywhere}
 .archive-entry-list small{color:var(--muted)}
 .archive-entry-list input{width:auto}
+
+/* In compact split view, reserve actual space for the inspector's scrollport.
+   Context remains fixed; tabs use a single row across the full-width dock. */
+@media(min-width:651px) and (max-width:1100px){
+ main.pdf-open:not(.board-panels-hidden){grid-template-rows:minmax(0,1fr) minmax(min(215px,46%),34%)}
+ main.pdf-open>.right .inspector-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+ main.pdf-open>.right .inspector-header{max-height:66px;padding:5px 10px}
+}
+@media(max-width:650px){
+ main.pdf-open:not(.board-panels-hidden){grid-template-rows:minmax(0,var(--reader-board,50fr)) 7px minmax(0,var(--reader-pdf,50fr)) minmax(min(195px,40%),28%)}
+ main.pdf-open>.right .inspector-header{max-height:54px;padding:4px 8px}
+}
