@@ -111,3 +111,12 @@ test('legacy console proposals require exact code and reject cross-generation ev
  const notebook=rows.map(r=>({...r,name:'LA-K454P.'+(r.kind==='boardview'?'bdv':'pdf'),path:'/fixture/LA-K454P.'+(r.kind==='boardview'?'bdv':'pdf')}));
  assert.equal(bulkReviewProposal('LAK454P',notebook,{textFor:()=> 'LA-K454P'}).status,'review');
 });
+
+test('notebook proposals require explicit native PDF maker and matching family',()=>{
+ const pair=rows.map(r=>({...r,name:'LA-K454P.'+(r.kind==='boardview'?'bdv':'pdf'),path:'/fixture/LA-K454P.'+(r.kind==='boardview'?'bdv':'pdf')}));
+ const propose=text=>bulkReviewProposal('LAK454P',pair,{textFor:()=>text});
+ const good=propose('LA-K454P Dell Inspiron 5500');
+ assert.equal(good.status,'candidate');assert.equal(good.identity.category,'Notebook');assert.equal(good.identity.manufacturer,'Dell');assert.equal(good.identity.family,'Inspiron');
+ for(const text of ['LA-K454P','LA-K454P Dell','LA-K454P Dell ThinkPad T480','LA-K454P Dell Lenovo Inspiron 5500','Dell Inspiron 5500'])assert.notEqual(propose(text).status,'candidate',text);
+ assert.equal(bulkReviewProposal('LAK454P',[{...pair[0],name:'Lenovo LA-K454P.bdv'},pair[1]],{textFor:()=> 'LA-K454P Dell Inspiron 5500'}).status,'conflict');
+});
