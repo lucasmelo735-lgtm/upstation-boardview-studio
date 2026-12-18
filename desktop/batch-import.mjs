@@ -1,7 +1,7 @@
 import {realpath,stat,readFile,writeFile,readdir} from 'node:fs/promises';
 import {basename,extname,dirname,relative,isAbsolute,join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {identityHints,proposeAssociation} from './import-identity.mjs';
+import {identityHints,summarizeIdentityHints} from './import-identity.mjs';
 import {planBatchImport,copyPlannedFile} from '../library/organize.mjs';
 import {indexDocument} from '../library/index-content.mjs';
 import {parseBoard} from '../formats.js';
@@ -23,9 +23,22 @@ export async function inspectBatch(paths,loadPdf){
   catch(e){warning=e.message;}
   entries.push({...entry,hints:identityHints({name,text}),warning});
  }
- const codes=[...new Set(entries.flatMap(e=>e.hints.codes.map(c=>c.code)))],revisions=[...new Set(entries.flatMap(e=>e.hints.revisions))];
- const manufacturers=[...new Set(entries.flatMap(e=>e.hints.manufacturers))],models=[...new Set(entries.flatMap(e=>e.hints.models))];
- return {entries,manufacturer:manufacturers.length===1?manufacturers[0]:'',model:models.join('; '),boardCode:codes.length===1?codes[0]:'',revision:revisions.length===1?revisions[0]:'',warning:codes.length>1||revisions.length>1||manufacturers.length>1?'Identificações conflitantes: revise antes de copiar.':''};
+ return {entries,...summarizeIdentityHints(entries)};
+}
+// Check existing manifests during preview AND execution. Never change them to
+// force a match. An incompatible folder must be reviewed or a new destination chosen.
+export async function validateDestinationManifest(folder,identity){
+ let names;
+ try{names=await readdir(folder);}catch(e){if(e.code==='ENOENT')return null;throw e;}
+ if(!names.some(n=>/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i.test(n)))return null;
+ let metadata;
+ try{metadata=await readEquipmentMetadata(folder);}catch(e){throw Error('Identificação da pasta de destino inválida: '+e.message+'. Confira a pasta no Explorador; nenhum arquivo foi alterado.');}
+ if(!metadata)throw Error('Pasta de destino com complementos sem Identificacao.json. Revise a pasta antes de organizar.');
+ if(!sameEquipmentIdentity(metadata.identity,identity)){
+  const describe=i=>[i.category,i.manufacturer,i.family,i.boardCode,i.revision].filter(Boolean).join(' / ');
+  throw Error('Conflito na pasta de destino. Encontrado: '+describe(metadata.identity)+'. Solicitado: '+describe(identity)+'. Escolha outra identificação/destino ou revise a pasta existente. Não será sobrescrito.');
+ }
+ return metadata;
 }
 export async function executeBatch(plan,root){
  const canonical=await realpath(root);
@@ -34,11 +47,7 @@ export async function executeBatch(plan,root){
  // Existing manifest must never be overwritten.
  const exists=async p=>{try{await stat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}};
  for(const item of [...plan.proposed,...(plan.technicalCopies||[])])if(await exists(item.destination))throw Error('Destino já existe: '+item.destination);
- let metadata=null;
- if(await exists(manifest)){
-  metadata=await readEquipmentMetadata(plan.folder);
-  if(!metadata||!sameEquipmentIdentity(metadata.identity,plan.identity))throw Error('Identificação existente incompatível');
- }
+ const metadata=await validateDestinationManifest(plan.folder,plan.identity);
  const prior=metadata?.primary,priorDocs=new Map(metadata?.docs),priorModels=new Set(metadata?.identity.models||[]);
  const collectModels=m=>{for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())priorModels.add(v.trim());};
  const previousCount=priorModels.size;collectModels(plan.identity);

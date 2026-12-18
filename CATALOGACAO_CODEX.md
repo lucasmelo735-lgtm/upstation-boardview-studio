@@ -17,3 +17,10 @@ Identifique categoria, código de placa, fabricante, revisão e modelos comercia
 
 Entregue um resumo curto e um plano de cópia com origem, destino, SHA-256 e evidência. Deixe tudo que envolva cópia para depois da minha confirmação. Se eu aprovar, verifique de novo os hashes, crie apenas destinos novos e registre a procedência. Preserve os originais, as medições, os mapas de aliases, os roteiros e as anotações existentes. Não envie materiais, conteúdo textual dos documentos, caminhos ou inventários privados ao GitHub nem para APIs externas. Gere o relatório detalhado localmente e mantenha a conversa restrita a contagens, problemas e decisões.
 ```
+
+## Atualização para o ciclo v0.5.9
+As regras do prompt histórico acima não devem ser usadas para gravar manifestos novos. Leia a especificação vigente layout 3 no fim de LIBRARY_SPEC.md. O utilitário local genérico de revisão (Node 24, dependências instaladas, PDF.js preparado) utiliza o mesmo índice e motor de propostas do Studio:
+```powershell
+node scripts/catalog-review.mjs "D:\Acervo" "E:\Revisao" 0 5
+```
+Pastas existentes e disjuntas; report/cache ficam em Revisao. Últimos argumentos: página inicial (20 grupos por página) e quantidade de páginas (1–50). Ctrl+C cancela a varredura quando possível e preserva cache; não apaga originais. Códigos fora das famílias inicialmente reconhecidas, conflitos, imagens sem texto e arquivos não identificados exigem revisão manual. A CLI não autoriza cópias, não altera manifestos e não envia dados. Para organizar, abra a biblioteca desktop, atualize catálogo, revise grupos e confirme o plano. Os relatórios são privados e não devem ser versionados.

@@ -2,8 +2,8 @@ export const syntheticBoard = Buffer.from(
   '<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart R1 (T)\r\n1 A 0.2 0.3 1 VCC 1\r\n2 B 0.3 0.3 1 GND 2\r\n',
 );
 
-export function syntheticPdf() {
-  const stream = 'BT /F1 20 Tf 25 110 Td (R1 VCC GND) Tj 0 -40 Td (R1) Tj ET';
+export function syntheticPdf(title='R1 VCC GND') {
+  const stream = 'BT /F1 20 Tf 25 110 Td ('+title.replace(/[()\\]/g,'\\$&')+') Tj 0 -40 Td (R1) Tj ET';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

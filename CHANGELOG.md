@@ -1,5 +1,11 @@
 # Histórico resumido
 
+## v0.5.9 — primeiro lote (em desenvolvimento)
+- Controle explícito Auto: sim/não e checkbox de sincronização persistente; padrão desligado, sem alterar a localização explícita por Ctrl+clique.
+- Sugestões de modelos filtradas por marca; erros de identidade mostram origem/destino. Corrigir identificação de pasta completa por cópia, revisões protegidas; originais preservados.
+- Organização em massa com prévia, evidência, revisão de conflitos, até 10 propostas selecionadas, revalidação de hashes, progresso/parada entre grupos. Aprovação em massa inicial restrita a EDM e HAC/HEG/HDH; sem confirmação automática.
+- Inventário e listagem segura de compactados, sem importação de entradas em massa. Utilitário genérico local de revisão. 86/87 lógica local, um decoder oficial omitido; CI Windows pendente. Sem nova compilação ou publicação.
+
 ## v0.5.8 — publicada (18/12/2026)
 - Localização placa → PDF com Ctrl+clique/menu, centralização e realce temporário de ocorrência; sincronização opcional, sem saltos por clique normal. Leitor compacto, modo limpo e retorno ao contexto anterior.
 - GND destaca pontos sem linhas lógicas; inspector de Pads/NETs virtualizado e navegação por teclado.

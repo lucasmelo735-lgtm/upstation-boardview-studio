@@ -2,21 +2,26 @@ import {quarantineDuplicate,restoreDuplicate,listQuarantine} from '../library/qu
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
-import { readFile, realpath, stat, writeFile, mkdir, rename, readdir } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { readFile, realpath, stat, writeFile, mkdir, rename, readdir, open } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { scanLibrary } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
 import { indexDocument } from '../library/index-content.mjs';
 import { reconcileDuplicates,hashFile } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
-import { inspectBatch, executeBatch } from './batch-import.mjs';
-import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels, readTechnicalRecords } from '../library/workspace.mjs';
+import { inspectBatch, executeBatch, validateDestinationManifest } from './batch-import.mjs';
+import { readEquipment, readEquipmentMetadata, matchesDocument, sameEquipmentIdentity, writeCompatibleModels, readTechnicalRecords } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
 import { loadLinks,saveLinks,uuid } from '../library/virtual-equipment.mjs';
 import { planTechnicalCopies } from '../library/organize-records.mjs';
 import { mirrorTypes,mirrorPath,readMirror,readMirrorReceipts,planMirrorMigration } from '../library/mirror-migration.mjs';
 import { samePlate,isPhysicalLayout,compatibleRevisions } from '../library/plate-identity.mjs';
 import { loadExclusions,saveExclusions,isExcluded } from '../library/catalog-exclusions.mjs';
+import { inspectZip,publicZipEntries } from '../archive-zip.js';
+import { archiveLimit,nativeArchiveLimit } from '../archive-utils.js';
+import { createArchiveService } from './archives.mjs';
+import { bulkReviewProposal } from '../library/bulk-review.mjs';
+import { identityHints } from './import-identity.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -29,7 +34,9 @@ const contains = (root, file) => {
 
 function classify(entry) {
   const filename=entry.name.replace(/_/g,' ');
-  const boardCode = filename.match(/\b(?:EDM[- ]?\d{3}|(?:HEG|HAC|HDH)[- ]?CPU[- ]?\d{2}|LA[- ]?[A-Z0-9]{4,8}|820[- ]?\d{4,6}[A-Z]?|NM[- ]?[A-Z]\d{3,4}|DA0[A-Z0-9]{5,12})\b/i)?.[0];
+  const filenameCode = filename.match(/\b(?:EDM[- ]?\d{3}|(?:HEG|HAC|HDH)[- ]?CPU[- ]?\d{2}|LA[- ]?[A-Z0-9]{4,8}|820[- ]?\d{4,6}[A-Z]?|NM[- ]?[A-Z]\d{3,4}|DA0[A-Z0-9]{5,12})\b/i)?.[0];
+  const parentCodes=identityHints({name:dirname(entry.path).split(/[\\/]/).at(-1)}).codes;
+  const boardCode=filenameCode||(parentCodes.length===1?parentCodes[0].code:undefined);
   const revision = filename.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = filename.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
   return { ...entry, consolidatedSources:undefined,equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
@@ -118,12 +125,20 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     return roots;
   }
 
+  // Archive inventory is separate from confirmed technical documents. No
+  // decompression, copying or hashing of multi-TB archives during the catalog scan.
+  db.exec(`CREATE TABLE IF NOT EXISTS archive_inventory(id TEXT UNIQUE NOT NULL,path TEXT PRIMARY KEY,source TEXT NOT NULL,data TEXT NOT NULL,scan_token TEXT NOT NULL,available INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS archive_source ON archive_inventory(source,available,path);`);
+  const archiveUpsert=db.prepare("INSERT INTO archive_inventory VALUES(?,?,?,?,?,1) ON CONFLICT(path) DO UPDATE SET source=excluded.source,data=excluded.data,scan_token=excluded.scan_token,available=1");
+  const archiveGet=db.prepare('SELECT * FROM archive_inventory WHERE id=?');
+  const archiveService=createArchiveService();
   async function rebuild(force=false,signal) {
     scanProgress={phase:'inventory',processed:0,total:0};
     const old = new Map(all.all().map(row => [row.path, row]));
     const activeIds=new Set(listSources().map(root=>root.id));
     const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind));
-    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true,signal,hashCache:scanHashCache,checkpoint:async()=>{await scanCheckpoint(signal);if(++scanProgress.processed%128===0)await new Promise(resolve=>setImmediate(resolve));}});
+    const archiveScan=randomUUID();
+    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true,signal,hashCache:scanHashCache,onArchive:entry=>archiveUpsert.run(randomUUID(),entry.path,entry.source,JSON.stringify(entry),archiveScan),checkpoint:async()=>{await scanCheckpoint(signal);if(++scanProgress.processed%128===0)await new Promise(resolve=>setImmediate(resolve));}});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     scanProgress={phase:'indexing',processed:0,total:report.files.length};
     // Commit each completed document independently so an interrupted scan can reuse it.
@@ -164,6 +179,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     await scanCheckpoint(signal);
     db.exec('BEGIN IMMEDIATE');
     try {
+      if(!report.errors.length)db.prepare('UPDATE archive_inventory SET available=0 WHERE source IN (SELECT value FROM json_each(?)) AND scan_token<>?').run(JSON.stringify([...activeIds]),archiveScan);
       for (const row of old.values())if(!documentKinds.has(JSON.parse(row.data).kind))remove.run(row.id);
       for (const file of report.removed) {const row=old.get(file.path);if(row)remove.run(row.id);discardScanHash.run(file.path);}
       for (const file of report.unavailable) {
@@ -297,6 +313,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   // hashes alone never authorize a cross-folder workspace.
   const groupKey=`json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1))`;
   const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed' AND NOT ${consolidated}`;
+  db.exec("CREATE INDEX IF NOT EXISTS documents_normal_code ON documents(replace(replace(replace(lower(coalesce(json_extract(data,'$.boardCode'),'')),'-',''),'_',''),' ',''))");
   const normalCode=alias=>`replace(replace(replace(lower(coalesce(json_extract(${alias}.data,'$.boardCode'),'')),'-',''),'_',''),' ','')`;
   db.exec(`CREATE INDEX IF NOT EXISTS documents_normal_code ON documents(${normalCode('d').replace('d.data','data')}); CREATE INDEX IF NOT EXISTS virtual_path ON virtual_documents(path);`);
   const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),'') || ' ' || d.path)`;
@@ -580,7 +597,18 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     },
     async planBatch(entries, identity, directory, allowFolderCorrection=false) {
       const root = await realpath(directory);
+      // Source manifests are authoritative even for documents imported via the
+      // file picker, not just the catalog. Revalidate them in the preview/copy cycle.
+      const verifiedEntries=[];
+      for(const entry of entries){
+        const metadata=await readEquipmentMetadata(dirname(entry.path)),doc=matchesDocument(metadata,entry);
+        if(metadata?.docs.has(entry.name.toLowerCase())&&!doc)throw Error('Documento registrado com outro hash: '+entry.name+'. Atualize o catálogo.');
+        if(entry.confirmed&&(!doc||!sameEquipmentIdentity(entry.confirmed,metadata.identity)))throw Error('Identificação da origem alterada: '+entry.name+'. Revise novamente.');
+        verifiedEntries.push({...entry,confirmed:doc?metadata.identity:null,confirmedRevision:doc?(isPhysicalLayout(metadata.identity.layout)?doc.revision:metadata.identity.revision):entry.confirmedRevision||''});
+      }
+      entries=verifiedEntries;
       const plan = planBatchImport(entries, identity, root);
+      await validateDestinationManifest(plan.folder,plan.identity);
       const migrationSources=[];
       const sourceFolders=[...new Set(entries.filter(e=>e.confirmed).map(e=>dirname(e.path)))].sort();
       let reorganizedFrom=null;
@@ -593,8 +621,8 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
           const complete=all.length&&all.every(d=>selected.some(e=>e.name.toLowerCase()===d.name.toLowerCase()&&e.sha256===d.sha256&&e.kind===d.kind)&&!isExcluded(exclusions,join(folder,d.name),d.sha256));
           if(complete)migrationSources.push(JSON.stringify(['folder',folder]));
           // A category/family correction is only allowed from the entire single
-          // confirmed layout-3 folder, with manufacturer and board code intact.
-          if(allowFolderCorrection===true&&complete&&sourceFolders.length===1&&selected.length===entries.length&&selected.every(e=>matchesDocument(metadata,e))&&metadata.identity.layout===3&&!samePlate(metadata.identity,plan.identity)&&metadata.identity.manufacturer===plan.identity.manufacturer&&metadata.identity.boardCode===plan.identity.boardCode){
+          // confirmed layout-3 folder after the technician explicitly requests correction.
+          if(allowFolderCorrection===true&&complete&&sourceFolders.length===1&&selected.length===entries.length&&selected.every(e=>matchesDocument(metadata,e))&&metadata.identity.layout===3&&!samePlate(metadata.identity,plan.identity)){
             try{if((await readdir(plan.folder)).length)throw Error('O destino da reorganização já contém arquivos; revise manualmente');}
             catch(e){if(e.code!=='ENOENT')throw e;}
             reorganizedFrom=folder;
@@ -604,7 +632,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const known=value=>typeof value==='string'&&value.trim()&&!/^(?:desconhecid[oa]|não informad[oa]|sem fabricante|fabricante não informado|unknown|unspecified)$/i.test(value.trim());
       for(const entry of entries){
         const prior=entry.confirmed;
-        if(prior?.layout===3&&!samePlate(prior,plan.identity)&&dirname(entry.path)!==reorganizedFrom||prior?.layout===2&&plan.identity.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
+        if(prior?.layout===3&&!samePlate(prior,plan.identity)&&dirname(entry.path)!==reorganizedFrom||prior?.layout===2&&plan.identity.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name+' · '+[prior.category,prior.manufacturer,prior.family,prior.boardCode].filter(Boolean).join(' / ')+' → '+[plan.identity.category,plan.identity.manufacturer,plan.identity.family,plan.identity.boardCode].filter(Boolean).join(' / ')+'. Para corrigir, use Organizar pasta completa.');
         if(prior?.layout===2&&plan.identity.layout===3){
           // A legacy family may be refined (PlayStation -> PlayStation 5),
           // but never silently changed to an unrelated family.
@@ -612,7 +640,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
           if(next!==old&&!next.startsWith(old+' '))throw Error('Família legada confirmada divergente: '+entry.name);
         }
         if(prior&&prior.layout!==3&&isPhysicalLayout(plan.identity.layout)){
-          if(known(prior.manufacturer)&&prior.manufacturer.trim().toLowerCase()!==plan.identity.manufacturer.toLowerCase()||known(prior.boardCode)&&normalizeBoardQuery(prior.boardCode)!==normalizeBoardQuery(plan.identity.boardCode))throw Error('Identificação legada confirmada divergente: '+entry.name);
+          if(known(prior.manufacturer)&&prior.manufacturer.trim().toLowerCase()!==plan.identity.manufacturer.toLowerCase()||known(prior.boardCode)&&normalizeBoardQuery(prior.boardCode)!==normalizeBoardQuery(plan.identity.boardCode))throw Error('Identificação legada confirmada divergente: '+entry.name+' · '+prior.manufacturer+' / '+prior.boardCode+' → '+plan.identity.manufacturer+' / '+plan.identity.boardCode);
         }
       }
       for(const entry of entries)if(entry.confirmedRevision&&!compatibleRevisions(entry.confirmedRevision,plan.identity.revision))throw Error('Revisão confirmada divergente: '+entry.name);
@@ -694,6 +722,71 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(ids,normalized).n;
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 50 OFFSET ?").all(ids,normalized,offset);
       return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
+    },
+    listCatalogArchives(offset=0,query=''){
+      if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');
+      const ids=JSON.stringify(listSources().map(s=>s.id)),q=query.toLowerCase().trim(),filter="source IN (SELECT value FROM json_each(?)) AND (?='' OR instr(lower(path),?)>0)";
+      const total=db.prepare('SELECT count(*) AS n FROM archive_inventory WHERE '+filter).get(ids,q,q).n;
+      const rows=db.prepare('SELECT id,data,available FROM archive_inventory WHERE '+filter+' ORDER BY available DESC,path LIMIT 50 OFFSET ?').all(ids,q,q,offset);
+      return {total,rows:rows.map(r=>({...JSON.parse(r.data),id:r.id,available:!!r.available}))};
+    },
+    async inspectCatalogArchive(id){
+      if(this.isBusy())throw Error('Aguarde a operação da biblioteca em andamento');
+      if(typeof id!=='string'||!uuid.test(id))throw Error('Compactado inválido');
+      const row=archiveGet.get(id),entry=row&&JSON.parse(row.data);
+      if(!row?.available||!listSources().some(s=>s.id===row.source&&contains(s.path,row.path)))throw Error('Compactado fora do catálogo ativo');
+      const operation=(async()=>{
+       const unchanged=async()=>{const info=await stat(row.path);return info.isFile()&&relative(row.path,await realpath(row.path))===''&&['size','mtimeMs','ctimeMs','dev','ino'].every(k=>entry[k]===info[k]);};
+       if(!await unchanged())throw Error('Compactado alterado; atualize o catálogo');
+       const zip=extname(entry.name).toLowerCase()==='.zip';
+       if(entry.size>(zip?archiveLimit:nativeArchiveLimit))throw Error('Compactado acima do limite de listagem segura nesta versão');
+       const file=await open(row.path,'r'),bytes=new Uint8Array(entry.size);
+       try{
+        const info=await file.stat();if(!info.isFile()||!['size','mtimeMs','ctimeMs','dev','ino'].every(k=>entry[k]===info[k]))throw Error('Compactado alterado durante a abertura');
+        let offset=0;while(offset<bytes.length){const {bytesRead}=await file.read(bytes,offset,bytes.length-offset,offset);if(!bytesRead)throw Error('Compactado incompleto');offset+=bytesRead;}
+       }finally{await file.close();}
+       if(!await unchanged())throw Error('Compactado alterado durante a leitura');
+       const archiveSha256=createHash('sha256').update(bytes).digest('hex');
+       if(zip){const result=inspectZip(bytes);return {archiveSha256,entries:publicZipEntries(result.entries),skipped:result.skipped};}
+       try{const result=await archiveService.inspect(bytes,entry.name);return {archiveSha256,entries:result.entries,skipped:result.skipped};}
+       finally{await archiveService.close(null);}
+      })();
+      mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
+    },
+    bulkProposals(offset=0,query=''){
+      if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');
+      const ids=JSON.stringify(listSources().map(root=>root.id)),q=query.trim().toLowerCase(),normal=normalizeBoardQuery(q);
+      const code=normalCode('d');
+      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'')<>'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>3) AND json_extract(d.data,'$.change')<>'unavailable' AND NOT "+consolidated+" AND "+matchGroup;
+      const args=[ids,q,q,normal,normal];
+      const total=db.prepare("SELECT count(DISTINCT "+code+") AS n FROM documents d WHERE "+filter+" AND "+code+"<>''").get(...args).n;
+      const unknown=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter+" AND "+code+"=''").get(...args).n;
+      const groups=db.prepare("SELECT DISTINCT "+code+" AS code FROM documents d WHERE "+filter+" AND "+code+"<>'' ORDER BY code LIMIT 20 OFFSET ?").all(...args,offset);
+      return {total,unknown,groups:groups.map(({code})=>this.bulkProposal(code))};
+    },
+    bulkProposal(code){
+      if(typeof code!=='string'||!/^[a-z0-9]{1,100}$/i.test(code))throw Error('Código inválido');
+      const {rows,total}=this.reviewCandidates(code);
+      const text=db.prepare("SELECT substr(text,1,32768) AS text FROM content WHERE document=? AND kind='pdf-text' AND page BETWEEN 1 AND 6 ORDER BY page LIMIT 6");
+      const refs=db.prepare("SELECT text FROM content WHERE document=? AND kind='component' LIMIT 2000");
+      return bulkReviewProposal(code,rows,{total,textFor:id=>text.all(id).map(r=>r.text).join(' '),refsFor:id=>refs.all(id).map(r=>r.text)});
+    },
+    async prepareBulk(selections,root){
+      if(this.isBusy())throw Error('Aguarde a operação da biblioteca em andamento');
+      if(!Array.isArray(selections)||!selections.length||selections.length>10||new Set(selections.map(v=>String(v.code).toUpperCase())).size!==selections.length)throw Error('Selecione até 10 propostas distintas');
+      const prepared=[];
+      for(const {code,documents} of selections){
+        const proposal=this.bulkProposal(code);
+        if(proposal.status!=='candidate'||!proposal.identity)throw Error('Proposta precisa de revisão individual: '+code);
+        const exact=proposal.documents.map(({id,sha256})=>({id,sha256}));
+        if(!Array.isArray(documents)||documents.length!==exact.length||documents.some((d,i)=>d.id!==exact[i].id||d.sha256!==exact[i].sha256))throw Error('Proposta alterada; atualize a lista antes de confirmar: '+code);
+        const inspected=await this.inspectCatalogBatch(exact);
+        if(inspected.entries.some(e=>e.confirmed||e.warning))throw Error('Proposta alterada; revise individualmente: '+code);
+        const identity={...proposal.identity,status:'confirmed',evidence:['Proposta de organização em massa revisada pelo técnico; código localizado no PDF e na identificação dos arquivos.']};
+        const plan=await this.planBatch(inspected.entries,identity,root);
+        prepared.push({code,entries:inspected.entries,identity,plan});
+      }
+      return prepared;
     },
     browsePlateFolders(branch=[],offset=0,query=''){
       const filter=validBranch(branch);

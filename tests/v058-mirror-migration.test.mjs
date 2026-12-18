@@ -38,7 +38,7 @@ test('full confirmed migration copies exact mirrors and retains historical versi
  await rm(target);assert.deepEqual((await api.readMirroredRecord(hash,'notes')).notes,['changed separately']);
 });
 
-test('category/family correction requires entire confirmed folder, same manufacturer/code, and empty new destination',async t=>{
+test('explicit identity correction requires entire confirmed folder and empty new destination',async t=>{
  const base=await realpath(await mkdtemp(join(tmpdir(),'upstation-reorganize-'))),root=join(base,'materials'),original=join(root,'Videogame','Sony','PlayStation 5','EDM-010');
  await mkdir(original,{recursive:true});await writeFile(join(original,'Boardview.bdv'),syntheticBoard);await writeFile(join(original,'Esquema.pdf'),pdf);
  const manifest=JSON.stringify({...identity,documents:[{name:'Boardview.bdv',kind:'boardview',sha256:hash,revision:'A'},{name:'Esquema.pdf',kind:'schematic',sha256:pdfHash,revision:'B'}]});
@@ -48,8 +48,9 @@ test('category/family correction requires entire confirmed folder, same manufact
  const corrected={...identity,family:'PlayStation 5 Slim'};
  await assert.rejects(api.planBatch(batch.entries,corrected,root),/outra placa/);
  await assert.rejects(api.planBatch(batch.entries.slice(0,1),corrected,root,true),/outra placa/);
- await assert.rejects(api.planBatch(batch.entries,{...corrected,boardCode:'EDM-011'},root,true),/outra placa/);
- await assert.rejects(api.planBatch(batch.entries,{...corrected,manufacturer:'Nintendo'},root,true),/outra placa/);
+ await assert.rejects(api.planBatch(batch.entries,{...corrected,boardCode:'EDM-011'},root),/outra placa/);
+ await assert.rejects(api.planBatch(batch.entries.slice(0,1),{...corrected,manufacturer:'Nintendo'},root,true),/outra placa/);
+ assert.equal((await api.planBatch(batch.entries,{...corrected,boardCode:'EDM-011'},root,true)).reorganizedFrom,original);
  const target=join(root,'Videogame','Sony','PlayStation 5 Slim','EDM-010');await mkdir(target,{recursive:true});await writeFile(join(target,'existing.txt'),'preserve');
  await assert.rejects(api.planBatch(batch.entries,corrected,root,true),/já contém arquivos/);await rm(target,{recursive:true});
  const plan=await api.planBatch(batch.entries,corrected,root,true);assert.equal(plan.reorganizedFrom,original);assert.equal(plan.folder,target);

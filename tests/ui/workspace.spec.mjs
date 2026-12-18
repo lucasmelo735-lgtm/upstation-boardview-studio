@@ -835,8 +835,8 @@ test('desktop physical library uses four required identification fields and cons
   await page.getByRole('button',{name:'Organizar pasta completa',exact:true}).click();
   const reorganize=page.locator('#library-panel dialog[open]').filter({has:page.getByRole('heading',{name:'Organizar pasta completa',exact:true})});
   await expect(reorganize).toBeVisible();
-  await expect(reorganize.locator('input[name="manufacturer"]')).not.toBeEditable();
-  await expect(reorganize.locator('input[name="boardCode"]')).not.toBeEditable();
+  await expect(reorganize.locator('input[name="manufacturer"]')).toBeEditable();
+  await expect(reorganize.locator('input[name="boardCode"]')).toBeEditable();
   await reorganize.locator('input[name="family"]').fill('PlayStation 5 Slim');
   await reorganize.getByRole('button',{name:'Revisar destino'}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(2);
@@ -880,6 +880,7 @@ test('multiple board and PDF sessions recover independent selections and pages',
 
 test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manual zoom',async({page})=>{
  await page.setViewportSize({width:1400,height:850});
+ await page.addInitScript(()=>localStorage.setItem('upstation-pdf-sync','true'));
  await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
@@ -887,7 +888,8 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
  await page.locator('#pdf-files').setInputFiles(file('multipage.pdf',multipagePdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('multipage.pdf');
  await pdfMenuAction(page,'#pdf-associate');
- await expect(page.getByRole('button',{name:'Sincronizar',exact:true})).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('#pdf-sync')).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('#pdf-sync')).toHaveText('Auto: não');
  await expect(page.locator('#pdf-pages .page')).toHaveCount(3);
  await page.locator('#pdf-page').fill('2');await page.locator('#pdf-page').press('Enter');
  await expect(page.locator('#pdf-page')).toHaveValue('2');
@@ -921,6 +923,15 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
  await page.locator('#search').fill('GND');await page.locator('#results button').first().click();
  await expect(page.locator('#logical-note')).toContainText('Ligações lógicas ocultas');
  await expect(page.locator('#pdf-query')).toHaveValue('R1');
+ // Enable and disable through both explicit controls; preference survives reload.
+ await page.locator('#pdf-sync').click();await expect(page.locator('#pdf-sync')).toHaveText('Auto: sim');
+ await page.locator('#pdf-panel .pdf-extra-tools summary').click();
+ await expect(page.locator('#pdf-auto-sync')).toBeChecked();
+ await page.locator('#pdf-auto-sync').uncheck();await expect(page.locator('#pdf-sync')).toHaveText('Auto: não');
+ await page.locator('#pdf-panel .pdf-extra-tools summary').click();
+ await page.waitForTimeout(600);await page.reload();
+ await expect(page.locator('#pdf-sync')).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('#pdf-sync')).toHaveText('Auto: não');
 });
 
 test('v0.5.8 compact PDF retains controls in one menu, clean mode and search work at 900x560',async({page})=>{
@@ -1024,4 +1035,47 @@ test('compact pad list mounts only a small visible window and preserves filter w
  await expect(list.locator('.point-selected')).toHaveCount(1);
  await page.locator('#tab-nets').click();
  await page.locator('#tab-pads').click();await expect(filter).toHaveValue('VCC');
+});
+
+test('desktop mass review checks native title evidence, requires approval and inventories archives',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
+ test.setTimeout(90000);
+ const profile=testInfo.outputPath('profile'),root=testInfo.outputPath('materials');
+ await mkdir(root,{recursive:true});
+ const pdf=syntheticPdf('EDM-010 Sony PlayStation 5 R1');
+ await writeFile(join(root,'EDM010.bdv'),syntheticBoard);await writeFile(join(root,'EDM010.pdf'),pdf);
+ await writeFile(join(root,'extra.zip'),zipFixture([{name:'notes.pdf',bytes:pdf}]));
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
+ try{
+  const page=await app.firstWindow();
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});dialog.showMessageBox=async()=>({response:1});},root);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
+  await expect(page.locator('[data-role=library-location]')).toContainText('materials');
+  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();
+  await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
+  await page.getByRole('button',{name:'Compactados',exact:true}).click();
+  const archive=page.locator('.legacy-review-dialog[open]');
+  await expect(archive).toContainText('extra.zip');await archive.locator('summary').click();await archive.getByRole('button',{name:'Listar material técnico'}).click();
+  await expect(archive).toContainText('notes.pdf');await archive.getByRole('button',{name:'Fechar',exact:true}).click();
+  await page.getByRole('button',{name:'Organização em massa',exact:true}).click();
+  const bulk=page.locator('.legacy-review-dialog[open]');
+  await expect(bulk).toContainText('Proposta para aprovação');await bulk.locator('summary').click();
+  const check=bulk.getByLabel('Aprovar proposta EDM010');await expect(check).not.toBeChecked();
+  await expect(bulk.getByRole('button',{name:'Revisar e copiar (0)'})).toBeDisabled();
+  await check.check();
+  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:0});});
+  await bulk.getByRole('button',{name:'Revisar e copiar (1)'}).click();
+  await expect(bulk).toContainText('Organização cancelada. Nenhuma cópia realizada.');await expect(check).toBeChecked();
+  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});
+  await bulk.getByRole('button',{name:'Revisar e copiar (1)'}).click();
+  await expect(bulk).toContainText('1 placa(s) organizada(s)');await bulk.getByRole('button',{name:'Fechar',exact:true}).click();
+  await expect(page.locator('.equipment-card')).toContainText('EDM-010');
+  const {readFile}=await import('node:fs/promises');const dest=join(root,'Videogame','Sony','PlayStation 5','EDM-010');
+  expect(await readFile(join(dest,'Boardview.bdv'))).toEqual(syntheticBoard);expect(await readFile(join(dest,'Esquema.pdf'))).toEqual(pdf);
+  expect(await readFile(join(root,'EDM010.bdv'))).toEqual(syntheticBoard);expect(await readFile(join(root,'EDM010.pdf'))).toEqual(pdf);
+ }finally{await app.close();}
 });

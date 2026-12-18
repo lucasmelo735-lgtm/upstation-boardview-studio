@@ -7,7 +7,7 @@ export const documentKind=name=>{const kind=formats[extname(name).slice(1).toLow
 const stamp=s=>[s.size,s.mtimeMs,s.ctimeMs,s.dev,s.ino];
 const unchanged=(a,b)=>stamp(a).every((v,i)=>v===stamp(b)[i]);
 async function hash(path,signal){const h=createHash('sha256');for await(const b of createReadStream(path,{signal}))h.update(b);return h.digest('hex');}
-export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,documentOnly=false,checkpoint=async()=>{},signal,hashCache=null}={}){
+export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,documentOnly=false,checkpoint=async()=>{},signal,hashCache=null,onArchive=null}={}){
  const old=new Map(previous.map(f=>[f.path,f])),files=[],errors=[],seen=new Set(),failed=[];
  let reused=0,hashed=0;
  async function walk(dir,source){
@@ -21,7 +21,13 @@ export async function scanLibrary(roots,previous=[],{hashFile=hash,force=false,d
    if(e.isSymbolicLink()||e.name.toLowerCase()==='.upstation-quarantine')continue;
    if(e.isDirectory()){await walk(path,source);continue;}
    if(!e.isFile()||seen.has(path))continue;
-   if(documentOnly&&!documentKind(e.name))continue;
+   if(documentOnly&&!documentKind(e.name)){
+    if(onArchive&&formats[extname(e.name).slice(1).toLowerCase()]==='archive'){
+     try{const info=await stat(path);if(!info.isFile()||relative(path,await realpath(path))!=='')throw Error('Compactado redirecionado');await onArchive({path,source,name:e.name,size:info.size,mtimeMs:info.mtimeMs,ctimeMs:info.ctimeMs,dev:info.dev,ino:info.ino});}
+     catch(e){signal?.throwIfAborted();errors.push({path,error:e.code||e.message});failed.push(path);}
+    }
+    continue;
+   }
    seen.add(path);
    try{
     const a=await stat(path),ext=extname(e.name).slice(1).toLowerCase(),prior=old.get(path);
