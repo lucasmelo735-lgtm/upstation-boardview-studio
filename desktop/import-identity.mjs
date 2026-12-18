@@ -6,6 +6,8 @@ const patterns = [
   /\bNM[-_ ]?[A-Z]\d{3,4}\b/gi,
   /\b(?:HEG|HAC|HDH)[-_ ]?CPU[-_ ]?\d{2}\b/gi,
   /\bEDM[-_ ]?\d{3}\b/gi,
+  /\b(?:COK|SEM|DIA|VER|DYN|SUR|JTP|JSD|KTE|KTL|MSX|MPX|NPX|PPX|SAB|SAE|SAC|SAD|SAF|SAA|SAB|SAC|NVA|NVB|NVC|NVG)[-_ ]\d{3}\b/gi,
+  /\b(?:Corona|Trinity|Jasper|Falcon|Zephyr|Xenon|Winchester)[-_ ](?:V[1-6]|REV[ _-]?[1-6])\b/gi,
   /\b820[-_ ]?\d{4,5}[A-Z]?\b/gi
 ];
 export function identityHints({name='',text='' }={}) {
