@@ -37,7 +37,7 @@ function classify(entry) {
   const filenameCodes=identityHints({name:filename}).codes;
   const parentCodes=identityHints({name:dirname(entry.path).split(/[\\/]/).at(-1)}).codes;
   const codes=[...new Set([...filenameCodes,...parentCodes].map(c=>c.code))];
-  const boardCode=codes.length===1?codes[0]:undefined;
+  const boardCode=codes.length===1?codes[0].replace(/^EDM(\d{3})$/,'EDM-$1'):undefined;
   const revision = filename.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = filename.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
   return { ...entry, consolidatedSources:undefined,equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
