@@ -4,7 +4,7 @@
 - Quinto lote e diálogo corrigido aprovados no Windows: 79/79 lógica e 27/27 UI.
 - Edição de modelos na placa e organização de pasta completa por cópia, com proteção de código/fabricante/revisões.
 - Migração de espelhos por hash/recibo imutável; preferências exatas, conflitos preservados.
-- 81/82 lógica local (decoder omitido); leitura real PS5 e dois PDFs concluída, UI Windows pendente. Sem build/publicação.
+- 81/82 lógica local (decoder omitido); leitura real PS5 e dois PDFs concluída. Windows 50351687202 aprovado: 82/82 lógica e 27/27 interface, zero omitidos. Sem build/publicação.
 
 ## v0.5.8 — quinto lote (desenvolvimento)
 - Inspector de pads/NETs compacto e virtualizado, filtros/posição por contexto e navegação por teclado.
