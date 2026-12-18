@@ -66,3 +66,10 @@
 ## v0.5.8 — primeiro lote
 - Local: Node 24.24.0, npm run prepare:pdf, node --check (app.js, pdf-reader.js, visualization.js e teste de UI), npm test: 71 aprovados/72; 1 teste do 7-Zip oficial omitido (binário não disponível). Teste unitário novo verifica GND/variantes em todos os modos, exclusão de nomes de sinais por prefixo, permanência das redes distintas.
 - Revisão de integração: fixture sintética multipágina e placa com R1/VCC/GND. Novo teste Playwright verifica clique normal preservando página e consulta, Ctrl+clique localizando texto R1, contador, centralização nos eixos até limites possíveis, zoom inalterado, próxima ocorrência e supressão GND. Teste de busca existente atualizado para verificar realce nativo e ação Localizar no boardview. Testes UI não executados localmente pois binário Chromium/Electron indisponível. Validar no workflow Windows exclusivamente de testes, não compilar. Teste real privado, modo limpo, rotação, histórico e migração física ficam para lotes seguintes.
+
+### Primeiro lote — verificação integrada
+[Run 50339553878](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50339553878): job tests no Windows concluído com sucesso, incluindo npm test, Chromium/Electron UI e instalação de decoder oficial. Sem build/publicação.
+
+## v0.5.8 — segundo lote
+- Local: npm run prepare:pdf; sintaxe pdf-reader.js e workspace.spec.mjs; npm test 71 passados/72 (1 omitido por ausência do 7-Zip oficial). Código não empacotado. Chromium local indisponível.
+- Regressões: testes UI existentes usam menu compacto para associação, notas, ocultar painel e janela independente. Pesquisa aberta explicitamente antes de editar. Novos cenários: 900×560, duas linhas permanentes, área útil ganha no modo limpo, Ctrl+clique e Ctrl+F mantendo modo limpo, lista nativa de páginas, restauração da preferência após reload, retorno exato a página/zoom/scroll após busca e outra ampliação, leitor independente que mantém preferência separada do integrado. CI Windows ainda necessário. Não afirmar validação visual manual ou dos documentos reais.

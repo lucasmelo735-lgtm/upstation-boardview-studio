@@ -9,6 +9,17 @@ import { zipFixture, rar5 } from '../archive-fixtures.mjs';
 const hash = createHash('sha256').update(syntheticBoard).digest('hex');
 const file = (name, buffer, mimeType = 'application/octet-stream') => ({ name, buffer, mimeType });
 const json = (name, data) => file(name, Buffer.from(JSON.stringify(data)), 'application/json');
+async function pdfMenuAction(page,selector){
+ const item=page.locator(selector);
+ const summary=page.locator('#pdf-panel .pdf-extra-tools summary');
+ if(!await item.isVisible())await summary.click();
+ await item.click();
+}
+async function openPdfSearch(page){
+ if(!await page.locator('#pdf-query').isVisible())await page.locator('#pdf-search-toggle').click();
+ await expect(page.locator('#pdf-query')).toBeVisible();
+}
+
 
 async function bench(page) {
   await page.locator('#file').setInputFiles(file('synthetic.bdv', syntheticBoard));
@@ -37,18 +48,17 @@ async function bench(page) {
   await expect(page.locator('#viewport')).toBeHidden();
   await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf', syntheticPdf(), 'application/pdf'));
   await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
-  const link=page.getByRole('button',{name:'Vincular PDF à placa',exact:true});
-  if(await link.isVisible())await link.click();
+  if(await page.locator('#pdf-associate').textContent()==='Vincular PDF à placa')await pdfMenuAction(page,'#pdf-associate');
   await expect(page.locator('#pdf-association')).toHaveText('PDF vinculado à placa atual');
   await expect.poll(() => page.locator('#pdf-pages .page canvas').first().evaluate(canvas => canvas.width)).toBeGreaterThan(100);
   await expect(page.locator('#pdf-pages .textLayer span').first()).toContainText('R1 VCC GND');
-  await page.locator('#pdf-query').fill('VCC');
+  await openPdfSearch(page);await page.locator('#pdf-query').fill('VCC');
   await page.locator('#pdf-find').click();
   await expect(page.locator('#pdf-pages .highlight.selected')).toHaveText('VCC');
   // Selection no longer has invisible buttons covering the text layer.
   await page.getByRole('button', { name: 'Localizar no boardview', exact: true }).click();
   await expect(page.locator('#selection')).toContainText('VCC');
-  await page.getByRole('button', { name: 'Marcadores / notas' }).click();
+  await pdfMenuAction(page,'#pdf-notes-toggle');
   await page.getByRole('button', { name: 'Adicionar marcador / nota nesta página' }).click();
   await page.locator('dialog[open] input').fill('Nota sintética');
   await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
@@ -60,7 +70,7 @@ async function recovered(page) {
   await expect(page.locator('#history')).toContainText('3.3 V');
   await expect(page.locator('#requests')).toContainText('Conferir referência');
   await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
-  await page.getByRole('button', { name: 'Marcadores / notas' }).click();
+  await pdfMenuAction(page,'#pdf-notes-toggle');
   await expect(page.locator('#pdf-notes')).toContainText('Nota sintética');
 }
 
@@ -175,7 +185,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
       console.log('Electron windows:',await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().map(w=>w.webContents.getURL())));
       throw error;
     });
-    await page.getByRole('button',{name:'Nova janela',exact:true}).click();
+    await pdfMenuAction(page,'#pdf-detach');
     const detached=await detachedPromise;
     await expect(detached.locator('#pdf-status')).toHaveText('synthetic.pdf');
     expect(await detached.evaluate(()=>typeof window.require)).toBe('undefined');
@@ -184,13 +194,13 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     expect(await detached.evaluate(()=>window.open('upstation://studio/index.html','_blank')===null)).toBe(true);
     expect(await page.evaluate(()=>window.open('upstation://studio/index.html','_blank')===null)).toBe(true);
     await expect(detached.locator('#pdf-pages .textLayer span').first()).toContainText('R1 VCC GND');
-    await detached.getByRole('button',{name:'Reunir ao Studio',exact:true}).click();
+    await pdfMenuAction(detached,'#pdf-detach');
     await expect.poll(()=>detached.isClosed()).toBe(true);
 
     // A cancelled renderer navigation has no load completion event in Playwright.
     // Inspect the actual native WebContents and the cancelled event instead.
     const secondWindow=app.waitForEvent('window');
-    await page.getByRole('button',{name:'Nova janela',exact:true}).click();
+    await pdfMenuAction(page,'#pdf-detach');
     const second=await secondWindow;
     await expect(second.locator('#pdf-status')).toHaveText('synthetic.pdf');
     const secondUrl=second.url();
@@ -482,13 +492,13 @@ test('PDF drag and drop, continuous pages, text selection, zoom and detached win
  await scroll.evaluate(el=>el.scrollTop=el.querySelector('.page[data-page-number="2"]').offsetTop);
  await expect(page.locator('#pdf-page')).toHaveValue('2');
  const popupPromise=context.waitForEvent('page');
- await page.getByRole('button',{name:'Nova janela',exact:true}).click();
+ await pdfMenuAction(page,'#pdf-detach');
  const popup=await popupPromise;await expect(popup.locator('#pdf-status')).toHaveText('multipage.pdf');
  await expect(popup.locator('#pdf-count')).toContainText('3');
  await popup.locator('#pdf-page').fill('3');await popup.locator('#pdf-page').press('Enter');
  await expect(popup.locator('#pdf-page')).toHaveValue('3');
  await expect(page.locator('#pdf-page')).toHaveValue('2');
- await popup.getByRole('button',{name:'Reunir ao Studio',exact:true}).click();
+ await pdfMenuAction(popup,'#pdf-detach');
  await expect(page.locator('#pdf-page')).toHaveValue('3');
 });
 
@@ -609,7 +619,7 @@ test('v0.5.7 inspector keeps selection while switching tabs and closes PDF separ
  await page.getByLabel('Área de trabalho').selectOption('both');
  await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf',syntheticPdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
- await page.locator('#pdf-hide').click();
+ await pdfMenuAction(page,'#pdf-hide');
  await expect(page.locator('#pdf-panel')).toBeHidden();
  await page.getByLabel('Área de trabalho').selectOption('both');
  await expect(page.locator('#pdf-tabs')).toContainText('synthetic.pdf');
@@ -720,7 +730,7 @@ test('desktop explicit links across folders, favorites, recents and PDF position
   await expect(page.locator('#pdf-page')).toHaveValue('2');
   await expect(page.getByRole('button',{name:'Fechar equipamento',exact:true})).toBeVisible();
   await page.getByRole('tab',{name:'Diagnóstico',exact:true}).click();
-  await page.locator('#pdf-hide').click();
+  await pdfMenuAction(page,'#pdf-hide');
   await expect(page.getByLabel('Área de trabalho')).toHaveValue('board');
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('upstation-equipment-workspaces-v1')||'[]')[0]?.[1]?.layout?.mode)).toBe('board');
   await page.getByRole('button',{name:'Fechar equipamento',exact:true}).click();
@@ -788,12 +798,12 @@ test('multiple board and PDF sessions recover independent selections and pages',
  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
  const boardB=Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2'));
  const openBoard=async(name,buffer)=>{await page.locator('#file').setInputFiles(file(name,buffer));await expect(page.locator('#filename')).toHaveText(name);};
- const openSchematic=async(name,buffer,count)=>{await page.getByLabel('Área de trabalho').selectOption('both');await page.locator('#pdf-files').setInputFiles(file(name,buffer,'application/pdf'));await expect(page.locator('#pdf-status')).toHaveText(name);await expect(page.locator('#pdf-count')).toHaveText('/ '+count);await page.getByRole('button',{name:'Vincular PDF à placa',exact:true}).click();};
+ const openSchematic=async(name,buffer,count)=>{await page.getByLabel('Área de trabalho').selectOption('both');await page.locator('#pdf-files').setInputFiles(file(name,buffer,'application/pdf'));await expect(page.locator('#pdf-status')).toHaveText(name);await expect(page.locator('#pdf-count')).toHaveText('/ '+count);await pdfMenuAction(page,'#pdf-associate');};
  const select=async(ref,value)=>{await page.locator('#search').fill(ref+'.1');await page.locator('#results button').first().click();await page.getByRole('tab',{name:'Medições',exact:true}).click();await page.locator('#value').fill(value);await page.locator('#save').click();await expect(page.locator('#history')).toContainText(value+' V');};
  const navigate=async(n)=>{await page.locator('#pdf-page').fill(String(n));await page.locator('#pdf-page').press('Enter');await expect(page.locator('#pdf-page')).toHaveValue(String(n));};
  await openBoard('alpha.bdv',syntheticBoard);await select('R1','3.3');await openSchematic('alpha.pdf',multipagePdf(2),2);await navigate(2);
  await openBoard('beta.bdv',boardB);await select('R2','5');await openSchematic('beta.pdf',multipagePdf(3),3);await navigate(3);
- await page.locator('#pdf-query').fill('VCC');await page.locator('#pdf-find').click();
+ await openPdfSearch(page);await page.locator('#pdf-query').fill('VCC');await page.locator('#pdf-find').click();
  const switchBoard=async(name)=>{await page.locator('#board-tabs').getByRole('button',{name,exact:true}).click();await expect(page.locator('#filename')).toHaveText(name);};
  await switchBoard('alpha.bdv');await expect(page.locator('#pdf-status')).toHaveText('alpha.pdf');await expect(page.locator('#pdf-page')).toHaveValue('2');await expect(page.locator('#history')).toContainText('3.3 V');await expect(page.locator('#history')).not.toContainText('5 V');
  await switchBoard('beta.bdv');await expect(page.locator('#pdf-status')).toHaveText('beta.pdf');await expect(page.locator('#pdf-page')).toHaveValue('3');await expect(page.locator('#history')).toContainText('5 V');await expect(page.locator('#history')).not.toContainText('3.3 V');
@@ -814,7 +824,7 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
  await page.getByLabel('Área de trabalho').selectOption('both');
  await page.locator('#pdf-files').setInputFiles(file('multipage.pdf',multipagePdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('multipage.pdf');
- await page.getByRole('button',{name:'Vincular PDF à placa',exact:true}).click();
+ await pdfMenuAction(page,'#pdf-associate');
  await expect(page.getByRole('button',{name:'Sincronizar',exact:true})).toHaveAttribute('aria-pressed','false');
  await expect(page.locator('#pdf-pages .page')).toHaveCount(3);
  await page.locator('#pdf-page').fill('2');await page.locator('#pdf-page').press('Enter');
@@ -849,4 +859,84 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
  await page.locator('#search').fill('GND');await page.locator('#results button').first().click();
  await expect(page.locator('#logical-note')).toContainText('Ligações lógicas ocultas');
  await expect(page.locator('#pdf-query')).toHaveValue('R1');
+});
+
+test('v0.5.8 compact PDF retains controls in one menu, clean mode and search work at 900x560',async({page})=>{
+ await page.setViewportSize({width:900,height:560});await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.getByLabel('Área de trabalho').selectOption('both');
+ await page.locator('#pdf-files').setInputFiles(file('compact.pdf',multipagePdf(4),'application/pdf'));
+ await expect(page.locator('#pdf-status')).toHaveText('compact.pdf');
+ await pdfMenuAction(page,'#pdf-associate');
+ await expect(page.locator('#pdf-searchbar')).toBeHidden();
+ await expect.poll(()=>page.locator('#pdf-chrome').evaluate(el=>el.clientHeight)).toBeLessThan(80);
+ const normalHeight=await page.locator('#pdf-reader-body').evaluate(el=>el.clientHeight);
+ await page.locator('#pdf-tools-toggle').click();
+ await expect(page.locator('#pdf-chrome')).toBeHidden();
+ await expect(page.locator('#pdf-show-tools')).toBeVisible();
+ await expect.poll(()=>page.locator('#pdf-reader-body').evaluate(el=>el.clientHeight)).toBeGreaterThan(normalHeight+35);
+ await expect(page.locator('#pdf-searchbar')).toBeHidden();
+ await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
+ const canvas=page.locator('#board'),bounds=await canvas.boundingBox();
+ await canvas.click({position:{x:bounds.width/2,y:bounds.height/2},modifiers:['Control']});
+ await expect(page.locator('#pdf-chrome')).toBeHidden();
+ await expect(page.locator('#pdf-searchbar')).toHaveClass(/pdf-compact-search/);
+ await expect(page.locator('#pdf-match-term')).toHaveText('R1');
+ await expect(page.locator('#pdf-pages .highlight.selected')).toHaveText('R1');
+ await expect(page.locator('#pdf-find-count')).toContainText('/ 4');
+ await page.locator('#pdf-occurrences').click();
+ await expect(page.locator('#pdf-occurrence-popover')).toContainText('Pág. 4');
+ await page.locator('#pdf-occurrence-popover').getByRole('button',{name:/Pág\. 4/}).click();
+ await expect.poll(()=>page.locator('#pdf-pages .highlight.selected').evaluate(el=>el.closest('.page').dataset.pageNumber)).toBe('4');
+ await page.locator('#pdf-search-close').click();
+ await expect(page.locator('#pdf-searchbar')).toBeHidden();
+ // Search remains available without returning the permanent bars.
+ await page.locator('#pdf-scroll').focus();await page.keyboard.press('Control+f');
+ await expect(page.locator('#pdf-query')).toBeVisible();
+ await page.locator('#pdf-query').fill('PAGE 2');await page.locator('#pdf-find').click();
+ await expect(page.locator('#pdf-pages .highlight.selected')).toHaveText('PAGE 2');
+ await page.locator('#pdf-show-tools').click();
+ await expect(page.locator('#pdf-chrome')).toBeVisible();
+ await page.locator('#pdf-tools-toggle').click();
+ await page.waitForTimeout(600);await page.reload();
+ await expect(page.locator('#pdf-show-tools')).toBeVisible();
+ await expect(page.locator('#pdf-chrome')).toBeHidden();
+ await page.locator('#pdf-show-tools').click();
+ await expect(page.locator('#pdf-chrome')).toBeVisible();
+});
+
+test('v0.5.8 return after locating a PDF occurrence restores exact zoom, page and scroll',async({page,context})=>{
+ await page.setViewportSize({width:1200,height:800});await page.goto('/');
+ await page.getByLabel('Área de trabalho').selectOption('pdf');
+ await page.locator('#pdf-files').setInputFiles(file('history.pdf',multipagePdf(4),'application/pdf'));
+ await expect(page.locator('#pdf-status')).toHaveText('history.pdf');
+ await expect(page.locator('#pdf-pages .page')).toHaveCount(4);
+ await page.locator('#pdf-plus').click();
+ await page.locator('#pdf-page').fill('2');await page.locator('#pdf-page').press('Enter');
+ await expect(page.locator('#pdf-page')).toHaveValue('2');
+ await openPdfSearch(page);
+ const scroll=page.locator('#pdf-scroll');
+ await scroll.evaluate(el=>{el.scrollTop+=83;el.scrollLeft=47;});
+ const before=await scroll.evaluate(el=>({top:el.scrollTop,left:el.scrollLeft}));
+ const zoom=await page.locator('#pdf-zoom').textContent();
+ await page.locator('#pdf-query').fill('PAGE 4');await page.locator('#pdf-find').click();
+ await expect(page.locator('#pdf-pages .highlight.selected')).toHaveText('PAGE 4');
+ await page.locator('#pdf-plus').click();
+ await expect(page.locator('#pdf-zoom')).not.toHaveText(zoom);
+ await page.locator('#pdf-return-inline').click();
+ await expect(page.locator('#pdf-page')).toHaveValue('2');
+ await expect(page.locator('#pdf-zoom')).toHaveText(zoom);
+ await expect.poll(()=>scroll.evaluate((el,b)=>Math.max(Math.abs(el.scrollTop-b.top),Math.abs(el.scrollLeft-b.left)),before)).toBeLessThan(5);
+ const popupPromise=context.waitForEvent('page');await pdfMenuAction(page,'#pdf-detach');
+ const popup=await popupPromise;await expect(popup.locator('#pdf-status')).toHaveText('history.pdf');
+ await popup.locator('#pdf-tools-toggle').click();
+ await expect(popup.locator('#pdf-chrome')).toBeHidden();
+ await expect(page.locator('#pdf-chrome')).toBeVisible();
+ await popup.locator('#pdf-scroll').focus();await popup.keyboard.press('Control+f');
+ await expect(popup.locator('#pdf-query')).toBeVisible();
+ await popup.locator('#pdf-show-tools').click();
+ await expect(popup.locator('#pdf-chrome')).toBeVisible();
+ await pdfMenuAction(popup,'#pdf-detach');
+ await expect.poll(()=>popup.isClosed()).toBe(true);
 });

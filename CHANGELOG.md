@@ -1,5 +1,11 @@
 # Histórico resumido
 
+## v0.5.8 — segundo lote (desenvolvimento)
+- Primeiro lote aprovado no [CI Windows](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50339553878).
+- Leitor PDF com duas linhas permanentes, menu único, pesquisa recolhível e modo limpo persistente em cada tipo de janela; lista opcional de páginas e contador nativo, pulso temporário do realce.
+- Retorno ao ponto pré-busca com escala/rotação/scroll, por aba durante a sessão.
+- Testes locais de lógica aprovados (um decoder omitido); CI da nova UI pendente. Sem compilação/publicação.
+
 ## v0.5.8 — primeiro lote (desenvolvimento, sem release)
 - Navegação explícita placa→PDF com Ctrl+clique/menu, sincronização opt-in sem seleção automática no sentido inverso e sem GND. Usar ocorrência de texto nativa com centralização nos limites da área visível, destaque temporário e preservação de zoom. Eliminar segunda busca e opção redundante do menu.
 - GND sem gerar linhas lógicas em nenhum modo; preservar NETs e geometria.
