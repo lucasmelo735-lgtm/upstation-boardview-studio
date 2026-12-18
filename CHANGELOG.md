@@ -16,4 +16,4 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 ## v0.5.7 — desenvolvimento, segundo lote
 - Associação virtual confirmada de arquivos em pastas distintas, preservando originais; persistência independente do índice e verificação de SHA-256.
 - Busca por placas favoritas/recentes, restauração de leitura PDF por identidade e hash, cache limitado dos manifestos durante indexação.
-- 57 testes locais aprovados; teste integrado desktop adicionado. Vínculos/preferências ainda não fazem parte do backup técnico portátil. Nenhuma compilação/publicação.
+- 57 testes locais e suíte integrada Chromium/Electron aprovados no run 50212544258. Vínculos/preferências ainda não fazem parte do backup técnico portátil. Nenhuma compilação/publicação.
