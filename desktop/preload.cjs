@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   addSource: type => ipcRenderer.invoke('library:folders', type),
   scanStatus:()=>ipcRenderer.invoke('library:scanStatus'),
   pauseScan:paused=>ipcRenderer.invoke('library:pauseScan',paused),
+  cancelScan:()=>ipcRenderer.invoke('library:cancelScan'),
   scan: force => ipcRenderer.invoke('library:scan',force===true),
   reviewQueue:offset=>ipcRenderer.invoke('library:reviewQueue',offset),
   searchPlates: (query,offset=0,keys=null) => ipcRenderer.invoke('library:searchPlates',query,offset,keys),

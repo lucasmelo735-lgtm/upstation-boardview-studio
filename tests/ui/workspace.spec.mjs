@@ -626,6 +626,36 @@ test('compact split workspace keeps measurement buttons reachable',async({page})
  await expect(page.locator('#history')).toContainText('3.3 V');
  await expect(page.locator('#selection')).toContainText('R1');
 });
+test('desktop library scan cancellation is available without expanding management menu',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
+ test.setTimeout(60000);
+ const source=testInfo.outputPath('synthetic-scan');await mkdir(source,{recursive:true});
+ await Promise.all(Array.from({length:64},(_,n)=>writeFile(join(source,'fixture-'+n+'.bdv'),syntheticBoard)));
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+testInfo.outputPath('scan-profile')]});
+ try{
+  const page=await app.firstWindow();
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});},source);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
+  await expect(page.locator('#library-panel [data-role="library-location"]')).toContainText('synthetic-scan');
+  // Start and pause via the same isolated bridge, then attach the visible UI
+  // to the pending scan so the cancellation is deterministic.
+  expect(await page.evaluate(async()=>{void window.upstationLibrary.scan().catch(()=>{});return window.upstationLibrary.pauseScan(true);})).toBe(true);
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await expect(page.getByRole('button',{name:'Cancelar indexação'})).toBeVisible();
+  await page.getByRole('button',{name:'Cancelar indexação'}).click();
+  await expect(page.locator('#library-panel [data-role="status"]')).toContainText('Indexação cancelada');
+  await expect(page.getByRole('button',{name:'Cancelar indexação'})).toBeHidden();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();
+  await page.getByLabel('Tipo de pesquisa').selectOption('files');
+  await expect(page.locator('#library-panel [data-role="results"]')).toContainText('fixture-0.bdv');
+ }finally{await app.close();}
+});
+
 test('desktop explicit links across folders, favorites, recents and PDF position recovery',async({},testInfo)=>{
  test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
  const profile=testInfo.outputPath('profile'),source=testInfo.outputPath('materials');

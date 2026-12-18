@@ -69,8 +69,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const hashPut=db.prepare("INSERT INTO audit_hashes VALUES(?,?,?,?) ON CONFLICT(path,kind) DO UPDATE SET stamp=excluded.stamp,hash=excluded.hash");
   const auditCache={get:(path,kind,stamp)=>hashGet.get(path,kind,stamp)?.hash,put:(path,kind,stamp,hash)=>hashPut.run(path,kind,stamp,hash)};
   const listSources = () => getSources();
-  let scanPaused=false,scanProgress={phase:'idle',processed:0,total:0};
-  async function scanCheckpoint(){while(scanPaused)await new Promise(resolve=>setTimeout(resolve,200));}
+  // A verified inventory hash is cached separately from the published catalogue;
+  // cancelled scans never reconcile removals. Resume can reuse even hashes computed
+  // before the indexing phase or an application restart.
+  const discardScanHash=db.prepare("DELETE FROM audit_hashes WHERE path=? AND kind='catalog-sha256'");
+  const scanHashCache={get:(path,stamp)=>hashGet.get(path,'catalog-sha256',stamp)?.hash,put:(path,stamp,hash)=>hashPut.run(path,'catalog-sha256',stamp,hash)};
+  let scanPaused=false,scanController=null,scanProgress={phase:'idle',processed:0,total:0};
+  async function scanCheckpoint(signal){signal?.throwIfAborted();while(scanPaused){await new Promise(resolve=>setTimeout(resolve,100));signal?.throwIfAborted();}}
   let scanTask,auditTask,mutationTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
   const all = db.prepare('SELECT * FROM documents');
   const folderRows = db.prepare('SELECT * FROM documents WHERE path >= ? AND path < ?');
@@ -93,18 +98,18 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     return roots;
   }
 
-  async function rebuild(force=false) {
+  async function rebuild(force=false,signal) {
     scanProgress={phase:'inventory',processed:0,total:0};
     const old = new Map(all.all().map(row => [row.path, row]));
     const activeIds=new Set(listSources().map(root=>root.id));
     const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind));
-    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true,checkpoint:async()=>{await scanCheckpoint();scanProgress.processed++;}});
+    const report = await scanLibrary(listSources(), previous,{force,documentOnly:true,signal,hashCache:scanHashCache,checkpoint:async()=>{await scanCheckpoint(signal);if(++scanProgress.processed%128===0)await new Promise(resolve=>setImmediate(resolve));}});
     const counts = { reused:report.reused, hashed:report.hashed, added: 0, modified: 0, removed: report.removed.length, unavailable: report.unavailable.length, duplicates: report.duplicates.length, errors: report.errors.length, indexErrors: 0 };
     scanProgress={phase:'indexing',processed:0,total:report.files.length};
     // Commit each completed document independently so an interrupted scan can reuse it.
     const metadataCache=new Map();
     for (const file of report.files) {
-      await scanCheckpoint();
+      await scanCheckpoint(signal);
       if(!documentKinds.has(file.kind))continue;
       const entry = await enrichIdentity(classify(file),metadataCache);
       delete entry.indexError;
@@ -115,17 +120,20 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       if (!indexed && documentKinds.has(file.kind)) {
         try {
           if (file.size > maxDocumentBytes) throw Error('Indexação de conteúdo limitada a 100 MB; abertura do PDF até 256 MB');
-          records = await indexDocument(file, { parseBoard, loadPdf });
+          records = await indexDocument(file, { parseBoard, loadPdf,signal,checkpoint:()=>scanCheckpoint(signal) });
           indexed = 1;
         } catch (error) {
+          signal?.throwIfAborted();
           entry.indexError = error.message;
           counts.indexErrors++;
         }
       }
+      await scanCheckpoint(signal);
       if (file.change !== 'unchanged') counts[file.change]++;
       db.exec('BEGIN IMMEDIATE');
       try {
         upsert.run(id, entry.path, JSON.stringify(entry), indexed);
+        discardScanHash.run(entry.path);
         if (records || !indexed) clearContent.run(id);
         for (const record of records ?? []) insertContent.run(id, record.kind, record.page ?? null, record.text);
         db.exec('COMMIT');
@@ -133,11 +141,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       scanProgress.processed++;
       await new Promise(resolve=>setImmediate(resolve));
     }
-    await scanCheckpoint();
+    await scanCheckpoint(signal);
     db.exec('BEGIN IMMEDIATE');
     try {
       for (const row of old.values())if(!documentKinds.has(JSON.parse(row.data).kind))remove.run(row.id);
-      for (const file of report.removed) {const row=old.get(file.path);if(row)remove.run(row.id);}
+      for (const file of report.removed) {const row=old.get(file.path);if(row)remove.run(row.id);discardScanHash.run(file.path);}
       for (const file of report.unavailable) {
         const row = old.get(file.path);
         if(!row)continue;
@@ -271,9 +279,18 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     if (bytes.length > limit || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Arquivo alterado. Atualize o catálogo.');
     return { bytes: Uint8Array.from(bytes), name: entry.name, kind: entry.kind, page };
   }
+  function beginScan(force=false){
+    if(scanTask)return scanTask;
+    const controller=new AbortController();scanController=controller;
+    scanTask=rebuild(force,controller.signal).catch(error=>{
+      if(controller.signal.aborted)return {cancelled:true,...scanProgress};
+      throw error;
+    }).finally(()=>{scanTask=null;scanController=null;scanPaused=false;scanProgress={phase:'idle',processed:0,total:0};});
+    return scanTask;
+  }
   const monitor=setInterval(()=>{
     if(scanTask||auditTask||mutationTask||!listSources().length)return;
-    scanTask=rebuild().catch(error=>{console.error('Catalog monitor:',error.message);}).finally(()=>{scanTask=null;scanPaused=false;scanProgress.phase='idle';});
+    void beginScan().catch(error=>console.error('Catalog monitor:',error.message));
   },1800000);
   monitor.unref();
   return {
@@ -516,12 +533,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       return item.destination;
     },
-    scanStatus:()=>({...scanProgress,paused:scanPaused}),
-    pauseScan:paused=>{scanPaused=Boolean(paused)&&Boolean(scanTask);return scanPaused;},
+    isBusy:()=>Boolean(scanTask||auditTask||mutationTask),
+    scanStatus:()=>({...scanProgress,paused:scanPaused,cancelling:!!scanController?.signal.aborted}),
+    pauseScan:paused=>{scanPaused=Boolean(paused)&&Boolean(scanTask)&&!scanController?.signal.aborted;return scanPaused;},
+    cancelScan:()=>{if(!scanController)return false;scanPaused=false;scanController.abort();return true;},
     scan(force=false) {
       if(auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
-      scanTask ??= rebuild(force===true).finally(() => { scanTask = null;scanPaused=false;scanProgress.phase='idle'; });
-      return scanTask;
+      return beginScan(force===true);
     },
     reviewQueue(offset=0) {
       const ids=JSON.stringify(listSources().map(root=>root.id));

@@ -19,3 +19,20 @@ test('incremental scans reuse unchanged hashes, force recomputes and ignore quar
  await scanLibrary(roots,second.files,{hashFile:hash,force:true});assert.equal(reads,2);
  await writeFile(join(dir,'A.pdf'),'modified');const next=await scanLibrary(roots,second.files,{hashFile:hash});assert.equal(next.files[0].change,'modified');assert.equal(reads,3);
 });
+
+test('inventory cancellation aborts without removals and resumes with verified cached hashes',async t=>{
+ const dir=await realpath(await mkdtemp(join(tmpdir(),'upstation-scan-')));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ for(const name of ['a.pdf','b.pdf','c.pdf'])await writeFile(join(dir,name),name);
+ const root=[{id:'personal',path:dir}];const stored=new Map(),controller=new AbortController();
+ const cache={get:(p,s)=>stored.get(p)?.stamp===s?stored.get(p).hash:null,put:(p,stamp,hash)=>{stored.set(p,{stamp,hash});controller.abort();}};
+ await assert.rejects(scanLibrary(root,[],{signal:controller.signal,hashCache:cache}),{name:'AbortError'});
+ assert.equal(stored.size,1);
+ const resumed=await scanLibrary(root,[],{hashCache:cache});
+ assert.equal(resumed.reused,1);assert.equal(resumed.hashed,2);assert.equal(resumed.files.length,3);
+ const forced=await scanLibrary(root,resumed.files,{force:true,hashCache:cache});
+ assert.equal(forced.hashed,3);
+ const changed=[...stored.keys()][0];await writeFile(changed,'modified contents');
+ const next=await scanLibrary(root,resumed.files,{hashCache:cache});
+ assert.equal(next.hashed,1);assert.equal(next.files.find(f=>f.path===changed).change,'modified');
+});

@@ -81,3 +81,6 @@ Prioridade do proprietário: `Fabricante/Família/Código` como destino de novas
 
 ### Quarto lote — abertura de compactados
 ZIP aprimorado (Worker, seleção prévia, limites, CRC e cancelamento); RAR4/RAR5/7Z implementados no desktop com 7-Zip oficial instalado (26.06+). Web e leitor PDF separado continuam ZIP sem senha; decoder web RAR/7Z, senhas e indexação de conteúdo interno permanecem pendentes. Priorizar a estabilidade do catálogo e sessões antes de expandir formatos. Não incluir ferramenta desatualizada apenas para completar a lista.
+
+### Quinto lote — indexação retomável
+Cancelamento cooperativo, checkpoints de SHA-256 no SQLite, retomada após reinício, pausa e controles compactos no painel da biblioteca; registros concluídos preservados e nenhuma remoção reconciliada em scans interrompidos. Revalidar hash ignora caches. A leitura da árvore recomeça; cursor persistente de diretório e cancelamento imediato de decodificadores pesados não implementados. Validação do quinto lote ainda pendente. Próximo: revisão guiada do acervo legado, sessão/backup por identidade e refinamento de medições/reparos.

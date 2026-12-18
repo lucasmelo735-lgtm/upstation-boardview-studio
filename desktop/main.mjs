@@ -204,6 +204,7 @@ else app.whenReady().then(() => {
   });
   handle('scanStatus',()=>libraryCall('scanStatus'));
   handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
+  handle('cancelScan',()=>libraryCall('cancelScan'));
   handle('scan', force => libraryCall('scan',force===true));
   handle('reviewQueue',offset=>{if(!Number.isSafeInteger(offset)||offset<0)throw Error('Página inválida');return libraryCall('reviewQueue',offset);});
   handle('searchPlates',(query,offset,keys=null)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys);});

@@ -40,3 +40,6 @@ Padrão para novas importações confirmadas: `Fabricante/Família/Código_da_pl
 
 ## Compactados — abertura avulsa (v0.5.7)
 ZIP/RAR/7Z podem fornecer documentos ao ambiente de trabalho mediante seleção explícita; RAR/7Z requer 7-Zip oficial atualizado no desktop. Isso não equivale à catalogação física de equipamento: compactados e entradas internas continuam excluídos da indexação, organização e deduplicação do acervo. A abertura não modifica originais, nem presume identidade por caminho/nome interno. A associação entre PDF e placa continua explícita e os registros técnicos vinculados ao hash são preservados. Não importar conteúdo JSON arbitrário de compactados.
+
+## Indexação interrompida (v0.5.7)
+Cancelar não equivale a excluir documentos ou limpar catálogo. SHA-256 validados durante inventário são checkpoints derivados no SQLite, vinculados ao caminho e carimbo (tamanho, mtime, ctime, dev, ino). Registros de conteúdo são confirmados por documento em transação e descartam o checkpoint redundante. Uma nova varredura percorre a árvore e reaproveita os hashes válidos; revalidação forçada relê os arquivos. Apenas varredura concluída reconcilia remoções/indisponibilidade, sem apagar originais. Alterar pasta ativa exige ausência de scan/auditoria/mutação. Registros JSON técnicos e identidade confirmada não dependem deste cache.

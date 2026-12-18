@@ -308,15 +308,29 @@ async function renderReview(){
  }catch(e){status(e.message);}
 }
 action('review').disabled=!api?.reviewQueue;action('review').onclick=()=>{if(!get('review').hidden){get('review').hidden=true;return;}reviewOffset=0;void renderReview();};
-const scanPause=document.createElement('button');scanPause.textContent='Pausar indexação';scanPause.hidden=true;action('scan').after(scanPause);
-let scanPaused=false;scanPause.onclick=async()=>{try{scanPaused=await api.pauseScan(!scanPaused);scanPause.textContent=scanPaused?'Retomar indexação':'Pausar indexação';}catch(e){status(e.message);}};
+const scanControls=document.createElement('div');scanControls.className='library-scan-controls';scanControls.hidden=true;get('status').after(scanControls);
+const scanPause=document.createElement('button'),scanCancel=document.createElement('button');
+scanPause.textContent='Pausar';scanCancel.textContent='Cancelar indexação';scanControls.append(scanPause,scanCancel);
+let scanPaused=false,scanRunningUI=false;
+scanPause.onclick=async()=>{try{scanPaused=await api.pauseScan(!scanPaused);scanPause.textContent=scanPaused?'Retomar':'Pausar';}catch(e){status(e.message);}};
+scanCancel.onclick=async()=>{try{scanCancel.disabled=scanPause.disabled=true;if(await api.cancelScan())status('Cancelando · preservando progresso concluído…');}catch(e){status(e.message);scanCancel.disabled=scanPause.disabled=false;}};
 async function scan(force=false) {
-  let progress;
+  if(scanRunningUI)return;
+  scanRunningUI=true;
+  let progress,finished=false;
   try {
-    action('scan').disabled = action('rehash').disabled = true;
+    action('scan').disabled = action('rehash').disabled = action('folder').disabled = action('disable').disabled = true;
     status('Atualizando catálogo local…');
-    if(api.pauseScan&&api.scanStatus){scanPause.hidden=false;scanPaused=false;scanPause.textContent='Pausar indexação';progress=setInterval(async()=>{try{const p=await api.scanStatus();status((p.paused?'Pausado · ':'')+(p.phase==='inventory'?'Varredura':'Indexação')+' · '+p.processed+(p.total?' / '+p.total:''));}catch{}},500);}
+    if(api.pauseScan&&api.scanStatus){
+      scanControls.hidden=false;scanPaused=false;scanPause.textContent='Pausar';scanPause.disabled=scanCancel.disabled=false;scanCancel.hidden=!api.cancelScan;
+      progress=setInterval(async()=>{try{const p=await api.scanStatus();if(finished||p.phase==='idle')return;scanPaused=p.paused;scanPause.textContent=p.paused?'Retomar':'Pausar';if(p.cancelling)scanCancel.disabled=scanPause.disabled=true;status((p.cancelling?'Cancelando · ':p.paused?'Pausado · ':'')+(p.phase==='inventory'?'Varredura':'Indexação')+' · '+p.processed+(p.total?' / '+p.total:''));}catch{}},500);
+    }
     const report = await api.scan(force);
+    finished=true;clearInterval(progress);
+    if(report.cancelled){
+      await refresh();status('Indexação cancelada. Progresso concluído preservado; Atualizar catálogo retoma o trabalho.');
+      return;
+    }
     get('changes').replaceChildren(
       line(`${report.reused} hashes reaproveitados · ${report.hashed} calculados · ${report.added} novos · ${report.modified} alterados · ${report.removed} removidos · ${report.unavailable} indisponíveis · ${report.indexErrors} erros de indexação · ${report.errors} erros de leitura`),
       ...report.changes.map(file => line(file.change + ' · ' + file.path)),
@@ -324,7 +338,7 @@ async function scan(force=false) {
     );
     await refresh();
   } catch (error) { status(error.message); }
-  finally { clearInterval(progress);scanPause.hidden=true;action('scan').disabled = action('rehash').disabled = false; }
+  finally { finished=true;clearInterval(progress);scanRunningUI=false;scanControls.hidden=true;action('folder').disabled=false;try{const config=await api.configuration();for(const key of ['scan','rehash','disable'])action(key).disabled=!config.activePath;}catch{} }
 };
 action('scan').onclick=()=>scan();
 action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};

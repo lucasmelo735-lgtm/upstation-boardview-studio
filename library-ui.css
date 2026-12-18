@@ -31,3 +31,6 @@
 #library-panel .plate-destination{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:8px;color:var(--accent);font:12px monospace}
 #library-panel .plate-identity-form details{padding:5px 0}
 #library-panel .plate-identity-form details summary{cursor:pointer}
+
+.library-scan-controls{display:flex;gap:6px;flex-wrap:wrap;padding:0 0 6px}
+.library-scan-controls button{padding:5px 8px;font-size:12px}

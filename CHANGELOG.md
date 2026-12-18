@@ -26,3 +26,7 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 ### v0.5.7 — quarto lote (desenvolvimento)
 - Abertura de compactados com seleção antes da extração, filtro de documentos técnicos, progresso, cancelamento, verificação CRC e ZIP em worker.
 - RAR4/RAR5/7Z no desktop com 7-Zip oficial 26.06+ instalado pelo usuário; sem extrair arquivos na biblioteca. Sem senha, sem indexar entradas internas e sem RAR/7Z web por enquanto. 63 testes locais aprovados; validação integrada pendente. Sem build ou publicação.
+
+### v0.5.7 — correção de compactados e quinto lote
+- Corrigido painel pequeno com PDF/boardview: botão de compactado não força outra linha, inspector possui área de rolagem utilizável e abas em fila única no dock. Run 50297921927: 63/63 lógica, 21/21 interface aprovados.
+- Cancelamento e pausa de indexação, checkpoint persistente dos SHA-256, retomada de documentos concluídos, proteção contra reconciliação parcial e troca de pasta durante operações. 64 testes locais aprovados, um teste de decoder não executado no ambiente local; CI pendente.
