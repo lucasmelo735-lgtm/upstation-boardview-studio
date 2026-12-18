@@ -88,3 +88,4 @@ Cancelamento cooperativo, checkpoints de SHA-256 no SQLite, retomada após rein�
 
 ### Sexto lote — revisão guiada, sessão e medições
 Implementados pesquisa da fila, candidatos por código com seleção/confirmação explícitas, proteção a identidades legadas conflitantes, preferências de layout por par de hashes, fechamento conjunto, restauração de aba/etapa, inclusão de preferências no backup técnico e paginação/filtro de medições. O código não é evidência de associação. Próximos: validar regressões de interface no Windows, identificar pendências já consolidadas sem mover originais, medir acervos e PDFs maiores, validar casos reais e dependências de build compatíveis. Não compilar/publicar sem autorização.
+Revalidação integrada do sexto lote aprovada (50300449843: 68/68 lógica, 22/22 UI). Prosseguir com pendências residuais acima; sem empacotamento/publicação.
