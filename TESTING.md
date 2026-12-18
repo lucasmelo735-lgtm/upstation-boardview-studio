@@ -12,3 +12,5 @@
 ## Primeiro lote v0.5.7
 - Local: 54 testes de lógica passaram (inclui opacidade de 100%, espessura exclusivamente visual, candidatas NETs distintas, grupo de placas confirmado por revisão, pesquisa normalizada e documento associado alterado). Node 24.24.0, PDF.js 4.10.38 existente; lockfile e binário Windows não reconstruídos neste ambiente.
 - Chromium local: início do navegador falhou antes dos testes (wrapper aponta para binário ausente). Testes de interface atualizados para fluxo de abas, biblioteca agrupada e fechamento/ocultação PDF. Executar workflow de testes no Windows; revisar resultados antes de release/compilação.
+
+- Validação no GitHub concluída com sucesso: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50211561813 (commit 11bf3f86defaa24be66d5ba6f4ab68d8f0fdd03d), etapas npm ci, preparação PDF, sintaxe, npm test e npm run test:ui aprovadas. Sem teste de pacote empacotado ou inspeção visual manual; compilação ignorada.

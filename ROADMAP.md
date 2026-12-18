@@ -71,3 +71,5 @@ Plano de trabalho após revisão estática do HEAD a30d8567 e dos manuais públi
 ## Atualização — fechamento de esquema e primeiro lote v0.5.7
 Fechar PDF atual deve destruir recursos e, no último documento integrado, retornar ao boardview. Ocultar mantém a sessão; fechar todos quando há mais de um. Ferramentas secundárias recolhidas. Fechar equipamento inteiro e persistência de workspace integral seguem pendentes.
 Primeiro lote implementado em código, com 54 testes locais de lógica aprovados: painel em abas, opacidade/cor/espessura de cobre, busca por teclado, fechamento PDF, sincronização opcional, candidatos de NETs distintas e consulta agrupada de identidades confirmadas. Ver PROJECT_STATUS.md. Revisões de UI, segurança e desempenho seguem obrigatórias. Não confundir com release. RAR/RAR5/7Z, associação virtual durável, indexação cancelável/recuperável, restauração completa e refinamento de medições ainda precisam de implementação.
+
+Validação do primeiro lote: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50211561813 — workflow de testes concluído com sucesso, sem compilação. A lista de pendências continua vigente.
