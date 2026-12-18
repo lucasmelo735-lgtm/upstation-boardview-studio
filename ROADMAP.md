@@ -13,9 +13,15 @@ Objetivo: software maduro e fluido na bancada, não aumentar quantidade de funç
 - Seleção bidirecional PDF/boardview por correspondência verificável, com sincronização opcional, prevenção de loops e suporte à janela independente. Resultados ambíguos exigem escolha.
 - Navegação entre NETs por passivos identificados (resistores, bobinas, fusíveis, jumpers); mostrar componente intermediário e NET distinta, sem inferir continuidade ou função elétrica.
 - Tabela de medições compacta: referência, antes/depois, condição, unidade, origem; filtros e comparação somente compatível. Simplificar roteiros e casos sem perda de dados.
+## P1 — Arquivos compactados e visualização (autorizado pelo proprietário)
+- RAR/RAR5 e 7Z: abertura por arrastar e soltar, seleção de documentos internos, extração temporária sob demanda, funcionamento web/Windows offline; avaliar licença e compatibilidade, limites de expansão, cancelamento, integridade e senhas sem persistir credenciais. Preservar originais. Indexação de arquivos internos em segunda etapa, sem extração permanente.
+- Trilhas internas: revisar fatores de opacidade acumulados, permitir opacidade efetiva de 100% em visualização normal, preservar destaque de seleção e filtros; cores por camada, espessura exclusivamente visual, restaurar padrão e persistir preferências. Não inventar camadas ou alterar geometria elétrica.
+- Testar arquivos sintéticos RAR/RAR5/7Z, arquivos inválidos e limites, regressão ZIP, contraste e persistência de cores, desempenho e seleção.
 ## P2 — Qualidade
 - Medir tempo de abertura, busca, memória e fluidez; otimizar renderização/caches antes de decidir WebGL. Camadas e cobre somente quando presentes no arquivo.
-- Avaliar OpenBoardData apenas após prioridades anteriores, com licença, procedência e compatibilidade verificadas. RAR/7Z, arquivos protegidos e extração PDF nativa são pendências antigas, não prioridade automática.
+- Avaliar OpenBoardData apenas após prioridades anteriores, com licença, procedência e compatibilidade verificadas. Extração PDF nativa permanece pendência.
 - Sem integração com instrumentos, ChatGPT/API ou exportação específica para ChatGPT. Não remover JSON técnico.
+## Futuro — v0.6 (proposta)
+- Fotografia de placa como fundo opcional, calibração por face e renderização em regiões; não implementar neste ciclo.
 ## Entrega
 Implementar incrementalmente, revisar regressões e documentar. Não compilar nem publicar nova versão sem autorização específica. Preservar main, Pages e baseline anterior.
