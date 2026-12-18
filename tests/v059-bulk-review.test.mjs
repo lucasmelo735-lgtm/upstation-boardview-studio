@@ -93,3 +93,21 @@ test('generic local review command writes a valid report only outside the source
  const data=JSON.parse(await readFile(join(work,report),'utf8'));assert.equal(data.mode,'review-only');assert.equal(data.groups.length,1);assert.equal(data.groups[0].status,'candidate');assert.equal(data.groups[0].requiresConfirmation,true);
  assert.deepEqual((await readdir(source)).sort(),['EDM010.bdv','EDM010.pdf']);assert.deepEqual(await readFile(join(source,'EDM010.bdv')),syntheticBoard);
 });
+
+test('legacy console proposals require exact code and reject cross-generation evidence',()=>{
+ for(const [code,label,family,brand,wrong] of [
+  ['KTE001','KTE-001','PlayStation 3','Sony','PS4'],
+  ['SAB001','SAB-001','PlayStation 4','Sony','PS5'],
+  ['CORONAV2','Corona V2','Xbox 360','Microsoft','Xbox One']
+ ]){
+  const pair=rows.map(r=>({...r,name:label+(r.kind==='boardview'?'.bdv':'.pdf'),path:'/fixture/'+label+(r.kind==='boardview'?'.bdv':'.pdf')}));
+  const result=bulkReviewProposal(code,pair,{textFor:()=>brand+' '+family+' '+label});
+  assert.equal(result.status,'candidate',code);
+  assert.equal(result.identity.family,family);
+  assert.equal(result.requiresConfirmation,true);
+  assert.equal(bulkReviewProposal(code,pair,{textFor:()=>label+' '+wrong}).status,'conflict');
+  assert.equal(bulkReviewProposal(code,pair).status,'review');
+ }
+ const notebook=rows.map(r=>({...r,name:'LA-K454P.'+(r.kind==='boardview'?'bdv':'pdf'),path:'/fixture/LA-K454P.'+(r.kind==='boardview'?'bdv':'pdf')}));
+ assert.equal(bulkReviewProposal('LAK454P',notebook,{textFor:()=> 'LA-K454P'}).status,'review');
+});
