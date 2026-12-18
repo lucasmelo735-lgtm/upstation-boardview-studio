@@ -85,3 +85,5 @@
 
 ## v0.5.8 — quinto lote
 - npm test 78/79 (um decoder 7-Zip omitido localmente), sintaxe app.js e workspace.spec.mjs. Teste da janela virtual para 10.000 pontos (começo/meio/fim e vazio), teste de árvore excluindo identidade layout 2 coincidente. Fixture UI de 500 pads valida quantidade limitada de elementos montados, acesso ao último ponto, filtro das NETs e seleção preservada ao alternar abas. CI quarto lote 50348798825: lógica aprovada, teste de UI ainda executando. CI do quinto lote necessário. Não confundir teste de quantidade de elementos com medição de FPS/uso de memória ou inspeção manual.
+
+- Run 50348798825 concluído: 78/78 lógica e 25/26 UI. Falha remanescente no tratamento de confirm() pelo Playwright Electron, com erro No dialog is showing. Novo teste exige diálogo interno visível, Cancelar em foco, cancelamento mantendo placa, confirmação e restauração. Revalidar; nenhum build.

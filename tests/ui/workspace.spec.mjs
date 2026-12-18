@@ -805,8 +805,15 @@ test('desktop physical library uses four required identification fields and cons
   await expect(page.getByRole('button',{name:'Videogame (1)',exact:true})).toBeVisible();
   await page.locator('.equipment-card summary').click();
   await expect(page.getByRole('button',{name:'Abrir pasta',exact:true})).toBeVisible();
-  page.once('dialog',d=>d.accept());
-  await page.getByRole('button',{name:'Remover equipamento do catálogo',exact:true}).click();
+  const removeEquipment=page.getByRole('button',{name:'Remover equipamento do catálogo',exact:true});
+  await removeEquipment.click();
+  const confirmRemoval=page.locator('.library-confirm[open]');
+  await expect(confirmRemoval).toContainText('Arquivos originais e registros serão preservados');
+  await expect(confirmRemoval.getByRole('button',{name:'Cancelar'})).toBeFocused();
+  await confirmRemoval.getByRole('button',{name:'Cancelar'}).click();
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await removeEquipment.click();
+  await confirmRemoval.getByRole('button',{name:'Remover do catálogo',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(0);
   if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Itens removidos do catálogo'}).click();

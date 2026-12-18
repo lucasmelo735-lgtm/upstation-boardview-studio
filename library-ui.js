@@ -68,9 +68,18 @@ function renderFolderChildren(result){
  }
 }
 get('folder-tree').addEventListener('toggle',()=>{if(get('folder-tree').open&&!get('browse').hidden)void search();});
+// Keep confirmations in the same renderer, with cancellation as the default.
+function confirmLibrary(title,message,acceptLabel){
+ const d=document.createElement('dialog'),heading=document.createElement('h2'),detail=document.createElement('p'),row=document.createElement('div');
+ heading.textContent=title;heading.id='library-confirm-title';detail.textContent=message;
+ d.className='library-confirm';d.setAttribute('aria-labelledby',heading.id);
+ row.className='row';const cancel=itemButton('Cancelar',()=>d.close('cancel')),accept=itemButton(acceptLabel,()=>d.close('accept'));
+ row.append(cancel,accept);d.append(heading,detail,row);panel.append(d);
+ return new Promise(resolve=>{d.addEventListener('close',()=>{const accepted=d.returnValue==='accept';d.remove();resolve(accepted);},{once:true});d.showModal();cancel.focus();});
+}
 function removalButton(row,scope='document'){
  const b=itemButton(scope==='folder'?'Remover equipamento do catálogo':'Remover do catálogo',async()=>{
-  if(!confirm(scope==='folder'?'Ocultar os documentos desta pasta da biblioteca? Arquivos originais e registros serão preservados. Você poderá restaurar o equipamento.':'Remover este documento apenas do catálogo? O arquivo original será preservado e você poderá restaurá-lo.'))return;
+  if(!await confirmLibrary('Remover do catálogo?',scope==='folder'?'Ocultar os documentos desta pasta da biblioteca? Arquivos originais e registros serão preservados. Você poderá restaurar o equipamento.':'Remover este documento apenas do catálogo? O arquivo original será preservado e você poderá restaurá-lo.','Remover do catálogo'))return;
   b.disabled=true;try{await api.excludeCatalog(row.id,row.sha256,scope);selectedLinks.delete(row.id);plateOffset=0;await search();if(!get('review').hidden)await renderReview();status('Removido do catálogo. Arquivos preservados.');}catch(e){status(e.message);b.disabled=false;}
  });return b;
 }
@@ -478,7 +487,7 @@ async function scan(force=false) {
   finally { finished=true;clearInterval(progress);scanRunningUI=false;scanControls.hidden=true;action('folder').disabled=false;try{const config=await api.configuration();for(const key of ['scan','rehash','disable'])action(key).disabled=!config.activePath;}catch{} }
 };
 action('scan').onclick=()=>scan();
-action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};
+action('rehash').onclick=async()=>{if(await confirmLibrary('Revalidar SHA-256?','Ler novamente todos os arquivos pode levar horas em grandes acervos.','Revalidar'))void scan(true);};
 action('folder').disabled = action('scan').disabled = action('rehash').disabled = !api;
 let timer;
 get('query').oninput = () => { plateOffset=folderOffset=0;sequence++;clearTimeout(timer); timer = setTimeout(search, 200); };

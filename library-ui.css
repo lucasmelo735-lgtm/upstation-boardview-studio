@@ -56,3 +56,10 @@
 #library-panel [data-role=folder-tree] summary{cursor:pointer;color:var(--muted);font-size:12px}
 #library-panel [data-role=folder-children]{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0;max-height:160px;overflow:auto}
 #library-panel .library-folder{font-size:12px;max-width:100%;overflow-wrap:anywhere}
+
+#library-panel .library-confirm{width:min(440px,90vw);padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+#library-panel .library-confirm::backdrop{background:#0009}
+#library-panel .library-confirm h2{font-size:16px}
+#library-panel .library-confirm p{margin:8px 0 18px}
+#library-panel .library-confirm .row{justify-content:flex-end}
+#library-panel .library-confirm .row>*{flex:0 1 auto}

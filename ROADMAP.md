@@ -122,3 +122,5 @@ Corrigido carregamento do módulo da biblioteca no Electron; teste estático da 
 
 ### Quinto lote (v0.5.8)
 Inspector de pads e NETs em linhas densas, janela de renderização limitada e preservação temporária de filtro/scroll por contexto; hierarquia restringe a navegação a layout 3. Lógica local 78/79. Restam gerenciar/reorganizar identificação e migração assistida de espelhos e preferências, revisão do desempenho e validação com documentos reais. Autorização separada para build/publicação.
+
+Quarto lote: CI 50348798825 passou integralmente a lógica (78/78) e 25/26 UI; confirmação nativa Electron substituída por modal interno, com cancelamento seguro. Revalidar.
