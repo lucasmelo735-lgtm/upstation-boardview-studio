@@ -206,7 +206,8 @@ else app.whenReady().then(() => {
   handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
   handle('cancelScan',()=>libraryCall('cancelScan'));
   handle('scan', force => libraryCall('scan',force===true));
-  handle('reviewQueue',offset=>{if(!Number.isSafeInteger(offset)||offset<0)throw Error('Página inválida');return libraryCall('reviewQueue',offset);});
+  handle('reviewQueue',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('reviewQueue',offset,query);});
+  handle('reviewCandidates',(code,offset=0)=>{if(typeof code!=='string'||code.length>100||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('reviewCandidates',code,offset);});
   handle('searchPlates',(query,offset,keys=null)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys);});
   handle('linkEquipment',(ids,identity)=>libraryCall('linkEquipment',ids,identity));
   handle('unlinkEquipment',id=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Vínculo inválido');return libraryCall('unlinkEquipment',id);});

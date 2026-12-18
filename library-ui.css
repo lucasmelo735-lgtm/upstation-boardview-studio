@@ -34,3 +34,10 @@
 
 .library-scan-controls{display:flex;gap:6px;flex-wrap:wrap;padding:0 0 6px}
 .library-scan-controls button{padding:5px 8px;font-size:12px}
+.legacy-review-dialog .legacy-candidates{max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:5px;padding:6px}
+.legacy-candidates>div{padding:6px;border-bottom:1px solid var(--line)}
+.legacy-candidates label{display:flex;align-items:flex-start;gap:7px;overflow-wrap:anywhere}
+.legacy-candidates label input{width:18px;flex:0 0 18px;margin:2px 0;accent-color:var(--accent)}
+.legacy-candidates p{overflow-wrap:anywhere;margin:3px 0;color:var(--muted)}
+.legacy-review-dialog>.library-pagination{margin:8px 0}
+#library-panel [data-review-list]>div{padding:8px 0;border-bottom:1px solid var(--line)}

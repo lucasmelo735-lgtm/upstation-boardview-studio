@@ -54,3 +54,10 @@ test('desktop saves repair cases, active session and favorites without a configu
   await assert.rejects(records.write(hash,'../outside',JSON.stringify({board:{sha256:hash}})),/inválido/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('technical backup preserves only valid hash-bound equipment preferences',()=>{
+ const board='a'.repeat(64),pdf='b'.repeat(64),key='upstation-equipment-workspaces-v1',layout={board,pdf,mode:'board',split:64,panels:false};
+ const row={key,value:[['equipment',{board,pdf,layout,favorite:true,opened:10}]]};
+ assert.deepEqual(validateBackupRecords(backup(row)),[row]);
+ assert.throws(()=>validateBackupRecords(backup({key,value:[['equipment',{board,pdf,layout:{...layout,split:99}}]]})),/Registro de backup inválido/);
+});

@@ -1,4 +1,10 @@
 # Histórico resumido
+
+## v0.5.7 — sexto lote (18/12/2026, desenvolvimento)
+- Fila de revisão pesquisável com candidatos por código, prévia, seleção manual e proteção de identidades legadas.
+- Layout e fechamento do equipamento por hashes; restauração de aba, etapa de diagnóstico e estado do PDF, backup de preferências.
+- Medições filtradas e paginadas; comparação indexada de registros compatíveis.
+- Correção seletiva de semver 7 na cadeia de build; validação integrada pendente, sem empacotamento ou publicação.
 ## v0.5.7 — desenvolvimento, primeiro lote
 - Painel de seleção fixo e seis abas, pesquisa por teclado, ferramentas de placa e PDF recolhidas.
 - Opacidade do cobre corrigida, cor e isolamento por camada, espessura visual; fechamento explícito de PDF e retorno à placa.

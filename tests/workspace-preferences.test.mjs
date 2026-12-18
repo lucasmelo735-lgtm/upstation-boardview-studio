@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readPreferences,savePreference,preferenceKeys,verifiedPdfState} from '../workspace-preferences.js';
+import {readPreferences,savePreference,preferenceKeys,verifiedPdfState,verifiedWorkspaceLayout,verifiedActiveEquipment,validWorkspacePreferences,readActiveEquipment,writeActiveEquipment} from '../workspace-preferences.js';
 test('favorites and recent equipment persist independently and filter by recency',()=>{
  const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
  savePreference(storage,'one',{favorite:true,opened:30,board:'a'.repeat(64)});
@@ -17,4 +17,21 @@ test('restore PDF view only for its exact hash and limit malformed saved values'
  assert.deepEqual(verifiedPdfState(state,hash),state);
  assert.equal(verifiedPdfState(state,'b'.repeat(64)),null);
  assert.deepEqual(verifiedPdfState({...state,page:-9,scale:99,rotation:45,fit:'invalid',scroll:{top:-5,left:Infinity}},hash),{...state,page:1,scale:10,rotation:0,fit:'',scroll:{top:0,left:0}});
+});
+
+test('workspace layout and active context are bound to exact document hashes',()=>{
+ const board='a'.repeat(64),pdf='b'.repeat(64),layout={board,pdf,mode:'board',split:66,panels:false};
+ assert.deepEqual(verifiedWorkspaceLayout(layout,board,pdf),layout);
+ assert.equal(verifiedWorkspaceLayout(layout,board,'c'.repeat(64)),null);
+ assert.deepEqual(verifiedWorkspaceLayout({...layout,mode:'invalid',split:500},board,pdf),{...layout,mode:'both',split:80});
+ const pointer={key:'equipment',board,pdf,contextBoard:board};
+ assert.deepEqual(verifiedActiveEquipment(pointer),pointer);
+ assert.equal(verifiedActiveEquipment({...pointer,contextBoard:pdf}),null);
+ assert.equal(verifiedActiveEquipment({...pointer,board:[board]}),null);
+ const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ writeActiveEquipment(storage,pointer);assert.deepEqual(readActiveEquipment(storage),pointer);
+ writeActiveEquipment(storage,null);assert.equal(readActiveEquipment(storage),null);
+ assert.equal(validWorkspacePreferences([['equipment',{board,pdf,layout,favorite:true,opened:30}]]),true);
+ assert.equal(validWorkspacePreferences([['equipment',{board,pdf,layout:{...layout,pdf:board}}]]),false);
+ assert.equal(validWorkspacePreferences([['equipment',{}],['equipment',{}]]),false);
 });

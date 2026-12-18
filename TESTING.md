@@ -36,3 +36,8 @@
 - UI: novo teste Electron de cancelar uma varredura pausada, mesmo com o menu de gestão fechado, e retomar; execução integrada pendente.
 - Benchmark local Node v24.24.0, 1.200 boardviews pequenos sintéticos: cancelamento na 304ª entrada em 101 ms; reabertura, retomada/indexação em 431 ms (303 reaproveitados, 897 calculados); incremental em 84 ms, 1.200 reaproveitados, RSS final 76 MiB. Medidas apenas deste ensaio, não garantias.
 - GitHub Windows: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50298371353 — 65/65 lógica (incluindo decoder oficial), 22/22 UI, todos aprovados; auditoria 12 moderados de ferramentas dev, 0 alertas de runtime, nenhum alto/crítico. Sem build ou publicação. Ainda obrigatório ensaio visual/manual com arquivos reais antes de distribuição.
+
+### Sexto lote — revisão e recuperação
+- `npm test`: 67/68 aprovados localmente (1 omitido sem 7-Zip oficial no ambiente); novos testes de fila por código, conflito de identidade legada, originais preservados, layout/pointer por hash e validação de preferências no backup.
+- Playwright: filtros de medições, fluxo de seleção explícita de candidatos e organização em uma pasta, fechar/reabrir o equipamento preservando PDF oculto, página e aba Diagnóstico. CI Windows pendente; o ambiente local não dispõe dos executáveis de navegador/Electron.
+- Auditoria: override semver 7.8.6 seletivo; não aplicar `npm audit fix --force` (rebaixaria a cadeia de empacotamento). Revalidar relatório oficial no workflow de testes; compilação bloqueada até autorização.

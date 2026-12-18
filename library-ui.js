@@ -1,6 +1,6 @@
-import { openFile,importEquipmentRecords,activeBoardHash } from './app.js';
-import { readPreferences,savePreference,preferenceKeys } from './workspace-preferences.js';
-import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf } from './pdf-reader.js';
+import { openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash } from './app.js';
+import { readPreferences,savePreference,preferenceKeys,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
+import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose } from './pdf-reader.js';
 
 const panel = document.createElement('section');
 panel.hidden = true;
@@ -38,13 +38,36 @@ async function refresh() {
 function itemButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
 function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable'||prior.virtual&&!d.virtual&&d.change!=='unavailable')unique.set(d.sha256,d);}return [...unique.values()];}
 function preferredDocs(group){try{return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
-let openingPlate=false,activeWorkspace=null;
+let openingPlate=false,activeWorkspace=null,pendingWorkspace=readActiveEquipment(localStorage);
 function saveWorkspace(key,patch){try{return savePreference(localStorage,key,patch);}catch(error){status('Preferência não salva: '+error.message);}}
+function setActiveWorkspace(value){activeWorkspace=value;pendingWorkspace=null;try{writeActiveEquipment(localStorage,value);}catch{}closeEquipmentButton.hidden=!value;}
+const closeEquipmentButton=itemButton('Fechar equipamento',async()=>{
+ const context=activeWorkspace;if(!context||openingPlate)return;
+ captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());openingPlate=true;closeEquipmentButton.disabled=true;
+ try{setActiveWorkspace(null);if(context.pdf)await closePdfByHash(context.pdf);if(context.board)await closeBoardByHash(context.board);finishEquipmentClose();}
+ catch(e){status(e.message);}finally{openingPlate=false;closeEquipmentButton.disabled=false;}
+});
+closeEquipmentButton.hidden=true;closeEquipmentButton.title='Fechar os documentos deste equipamento; preservar registros e outras abas';toggle.after(closeEquipmentButton);
+function matchingContext(context,state){return context&&state.board===context.contextBoard&&(!context.pdf||state.pdf===context.pdf);}
+function saveCurrentLayout(state){
+ if(!activeWorkspace||!matchingContext(activeWorkspace,state))return;
+ const {board,pdf,key}=activeWorkspace,layout=verifiedWorkspaceLayout({...state,board,pdf},board,pdf);
+ if(layout&&JSON.stringify(readPreferences(localStorage).get(key)?.layout)!==JSON.stringify(layout))saveWorkspace(key,{layout});
+}
+window.addEventListener('upstation-equipment-layout',e=>{
+ if(openingPlate)return;const state=e.detail;
+ // Reattach a previously confirmed equipment only after both exact documents
+ // have been recovered. Never use name or a matching code as evidence.
+ if(!activeWorkspace&&matchingContext(pendingWorkspace,state))setActiveWorkspace(pendingWorkspace);
+ if(activeWorkspace&&!matchingContext(activeWorkspace,state)){setActiveWorkspace(null);return;}
+ saveCurrentLayout(state);
+});
 window.addEventListener('upstation-pdf-workspace',e=>{
  if(openingPlate||!activeWorkspace)return;
  const {board,state}=e.detail;
  if(state?.hash===activeWorkspace.pdf&&activeWorkspace.contextBoard===board){const previous=readPreferences(localStorage).get(activeWorkspace.key)?.pdfState;if(JSON.stringify(previous)!==JSON.stringify(state))saveWorkspace(activeWorkspace.key,{pdfState:state});}
 });
+window.addEventListener('pagehide',()=>{if(!openingPlate){captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());}});
 // The same three required fields are used for every identification dialog.
 const brandOptions=['Sony','Microsoft','Nintendo','Dell','Lenovo','HP','Asus','Acer','Samsung','Apple','Avell'];
 const familyOptions=['PlayStation','Xbox','Switch','Inspiron','Latitude','ThinkPad','IdeaPad','XPS','MacBook','Pavilion','Aspire','VivoBook','ROG'];
@@ -112,7 +135,7 @@ action('link').onclick=()=>{
 };
 function compatibleDocs(board,pdf){return !board||!pdf||!board.revision||!pdf.revision||board.revision===pdf.revision||board.revision==='Revisão não informada'||pdf.revision==='Revisão não informada';}
 async function openPlate(group,boardDoc,pdfDoc){
- if(openingPlate)return;captureEquipmentPdf();openingPlate=true;const pref=preferredDocs(group);try{
+ if(openingPlate)return;captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());openingPlate=true;const pref=preferredDocs(group);try{
  const warnings=[];let hash=null,pdfOpened=false,identity=null;
  const matchesGroup=identity=>identity&&(group.layout===2?identity.layout===2&&['manufacturer','family','boardCode'].every(k=>identity[k]===group[k]):['category','manufacturer','boardCode','revision'].every(k=>identity[k]===group[k]));
  if(boardDoc)try{
@@ -129,8 +152,11 @@ async function openPlate(group,boardDoc,pdfDoc){
  }catch(e){warnings.push('Esquema: '+e.message);}
  if(hash||pdfOpened){
   showEquipmentMode(hash&&pdfOpened?'both':hash?'board':'pdf',hash&&pdfOpened?hash:false);
-  activeWorkspace={key:group.key,contextBoard:activeBoardHash(),board:hash||null,pdf:pdfOpened?pdfDoc.sha256:null};
-  saveWorkspace(group.key,{board:activeWorkspace.board,pdf:activeWorkspace.pdf,opened:Date.now(),pdfState:pref.pdf===activeWorkspace.pdf?pref.pdfState:null});
+  const context={key:group.key,contextBoard:activeBoardHash(),board:hash||null,pdf:pdfOpened?pdfDoc.sha256:null};
+  const layout=verifiedWorkspaceLayout(pref.layout,context.board,context.pdf);
+  if(layout)restoreEquipmentLayout(layout);
+  setActiveWorkspace(context);
+  saveWorkspace(group.key,{board:context.board,pdf:context.pdf,opened:Date.now(),pdfState:pref.pdf===context.pdf?pref.pdfState:null,layout:verifiedWorkspaceLayout({...captureEquipmentLayout(),board:context.board,pdf:context.pdf},context.board,context.pdf)});
   panel.hidden=true;
  }
  if(!boardDoc)warnings.push('Boardview indisponível.');
@@ -293,21 +319,60 @@ async function previewDocument(row){
  }catch(e){if(!closed)info.textContent=e.message;}finally{worker?.terminate();worker=null;rejectWorker=null;if(task){await task.destroy().catch(()=>{});task=null;}}
 }
 function previewButton(row){const b=document.createElement('button');b.textContent='Pré-visualizar';b.onclick=()=>void previewDocument(row);return b;}
-let reviewOffset=0;
-async function renderReview(){
- const box=get('review');box.hidden=false;
- try{
- const data=await api.reviewQueue(reviewOffset);box.replaceChildren(line('Pendências: '+data.total));
- for(const row of data.rows){
- const item=document.createElement('div');item.append(line([row.name,row.identityStatus!=='confirmed'?'Identificação pendente':'',!row.indexed?'Conteúdo não indexado':'',row.change==='unavailable'?'Indisponível':'',row.indexError].filter(Boolean).join(' · ')));
- const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Detalhes do documento';preview.append(summary,line(row.path),line([row.boardCode,row.revision,row.model].filter(Boolean).join(' · ')||'Identificação não confirmada'));item.append(preview);if(row.change!=='unavailable')item.append(previewButton(row));
- if(row.change!=='unavailable'&&row.identityStatus!=='confirmed'){const b=document.createElement('button');b.textContent='Revisar identificação';b.onclick=async()=>{b.disabled=true;try{await importBatch(await api.inspectCatalogDocument(row.id));await renderReview();}catch(e){status(e.message);}finally{b.disabled=false;}};item.append(b);}
- box.append(item);
+let reviewOffset=0,reviewQuery='',reviewSequence=0,reviewTimer;
+async function reviewCandidates(seed){
+ const d=document.createElement('dialog'),heading=document.createElement('h2'),notice=line('Mesmo código é apenas uma pista. Confira fabricante, família e revisão de cada documento antes de selecionar.'),list=document.createElement('div'),pager=document.createElement('div'),error=line(''),selected=new Map();
+ d.className='legacy-review-dialog';heading.textContent='Revisar candidatos · '+seed.boardCode;error.setAttribute('role','alert');list.className='legacy-candidates';pager.className='library-pagination';
+ let offset=0,total=0,busy=false,closed=false;
+ const advance=itemButton('Revisar destino',async()=>{
+  if(busy||!selected.size)return;
+  busy=true;advance.disabled=true;cancel.disabled=true;error.textContent='';
+  try{const result=await api.inspectCatalogBatch([...selected.values()].map(r=>({id:r.id,sha256:r.sha256})));d.close();await importBatch(result);await renderReview();}
+  catch(e){error.textContent=e.message;status(e.message);}finally{busy=false;advance.disabled=!selected.size;cancel.disabled=false;}
+ }),cancel=itemButton('Cancelar',()=>d.close());
+ function update(){const revisions=new Set([...selected.values()].map(r=>(r.revision||'').trim().toLowerCase()).filter(r=>r&&!/não informad/.test(r)));const conflict=revisions.size>1;advance.textContent='Revisar destino ('+selected.size+')';advance.disabled=busy||!selected.size||conflict;error.textContent=conflict?'Revisões diferentes: organize uma variante por vez, na mesma pasta da placa.':'';}
+ async function show(){
+  busy=true;update();list.replaceChildren(line('Carregando…'));pager.replaceChildren();
+  try{
+   const data=await api.reviewCandidates(seed.boardCode,offset);if(closed)return;total=data.total;list.replaceChildren();
+   for(const row of data.rows){
+    const item=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(row.id);
+    check.setAttribute('aria-label','Selecionar '+row.name);
+    const text=document.createElement('span');text.textContent=[row.name,row.kind==='boardview'?'Boardview':'PDF',row.revision?'rev. '+row.revision:'revisão não informada',row.identityStatus==='confirmed'?[row.manufacturer,row.family,row.layout===2?'Confirmado':'Legado'].filter(Boolean).join(' / '):'A confirmar'].join(' · ');
+    check.onchange=()=>{if(check.checked){if(selected.size>=50){check.checked=false;error.textContent='Selecione até 50 documentos.';return;}selected.set(row.id,row);}else selected.delete(row.id);update();};label.append(check,text);const path=line(row.path);path.className='muted';item.append(label,path,previewButton(row));list.append(item);
+   }
+   const previous=itemButton('Anterior',()=>{offset-=50;void show();}),next=itemButton('Próxima',()=>{offset+=50;void show();});previous.disabled=offset===0;next.disabled=offset+50>=total;
+   pager.append(previous,line(total?(offset+1)+'–'+Math.min(offset+50,total)+' de '+total:'Nenhum candidato disponível'),next);
+  }catch(e){error.textContent=e.message;}finally{busy=false;update();}
  }
- for(const [label,delta,disabled] of [['Anterior',-100,reviewOffset===0],['Próxima',100,reviewOffset+100>=data.total]]){const b=document.createElement('button');b.textContent=label;b.disabled=disabled;b.onclick=()=>{reviewOffset+=delta;void renderReview();};box.append(b);}
- }catch(e){status(e.message);}
+ d.append(heading,notice,list,pager,error,advance,cancel);panel.append(d);d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>{closed=true;d.remove();},{once:true});d.showModal();void show();
 }
-action('review').disabled=!api?.reviewQueue;action('review').onclick=()=>{if(!get('review').hidden){get('review').hidden=true;return;}reviewOffset=0;void renderReview();};
+async function renderReview(){
+ const box=get('review');box.hidden=false;const seq=++reviewSequence;
+ if(!box.querySelector('[data-review-list]')){
+  const query=document.createElement('input');query.placeholder='Filtrar fila por placa, modelo ou arquivo';query.setAttribute('aria-label','Pesquisar fila de revisão');query.value=reviewQuery;
+  query.oninput=()=>{reviewQuery=query.value.slice(0,240);reviewOffset=0;reviewSequence++;clearTimeout(reviewTimer);reviewTimer=setTimeout(renderReview,200);};
+  const list=document.createElement('div');list.dataset.reviewList='';box.append(query,list);
+ }
+ const list=box.querySelector('[data-review-list]');
+ try{
+ const data=await api.reviewQueue(reviewOffset,reviewQuery);if(seq!==reviewSequence||box.hidden)return;
+ if(reviewOffset&&reviewOffset>=data.total){reviewOffset=Math.max(0,Math.floor((data.total-1)/100)*100);void renderReview();return;}
+ list.replaceChildren(line('Pendências: '+data.total));
+ for(const row of data.rows){
+ const item=document.createElement('div');item.append(line([row.name,row.identityStatus!=='confirmed'?'Identificação pendente':row.layout!==2?'Estrutura legada':'',!row.indexed?'Conteúdo não indexado':'',row.change==='unavailable'?'Indisponível':'',row.indexError].filter(Boolean).join(' · ')));
+ const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Detalhes do documento';preview.append(summary,line(row.path),line([row.manufacturer,row.family,row.boardCode,row.revision,row.model].filter(Boolean).join(' · ')||'Identificação não confirmada'));item.append(preview);
+ if(row.change!=='unavailable'){
+  item.append(previewButton(row));
+  if(row.boardCode&&api.reviewCandidates)item.append(itemButton('Ver candidatos',()=>reviewCandidates(row)));
+  if(row.identityStatus!=='confirmed'||row.layout!==2){const b=itemButton('Revisar identificação',async()=>{b.disabled=true;try{await importBatch(await api.inspectCatalogDocument(row.id));await renderReview();}catch(e){status(e.message);}finally{b.disabled=false;}});item.append(b);}
+ }
+ list.append(item);
+ }
+ for(const [label,delta,disabled] of [['Anterior',-100,reviewOffset===0],['Próxima',100,reviewOffset+100>=data.total]]){const b=itemButton(label,()=>{reviewOffset+=delta;void renderReview();});b.disabled=disabled;list.append(b);}
+ }catch(e){if(seq===reviewSequence)status(e.message);}
+}
+action('review').disabled=!api?.reviewQueue;action('review').onclick=()=>{if(!get('review').hidden){get('review').hidden=true;reviewSequence++;clearTimeout(reviewTimer);return;}reviewOffset=0;void renderReview();};
 const scanControls=document.createElement('div');scanControls.className='library-scan-controls';scanControls.hidden=true;get('status').after(scanControls);
 const scanPause=document.createElement('button'),scanCancel=document.createElement('button');
 scanPause.textContent='Pausar';scanCancel.textContent='Cancelar indexação';scanControls.append(scanPause,scanCancel);

@@ -26,9 +26,10 @@ const contains = (root, file) => {
 };
 
 function classify(entry) {
-  const boardCode = entry.name.match(/\b(?:EDM[-_ ]?\d{3}|HEG-CPU-\d{2}|HAC-CPU-\d{2}|LA-[A-Z0-9]{4,8}|820-\d{4,6})\b/i)?.[0];
-  const revision = entry.name.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
-  const model = entry.name.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
+  const filename=entry.name.replace(/_/g,' ');
+  const boardCode = filename.match(/\b(?:EDM[- ]?\d{3}|(?:HEG|HAC|HDH)[- ]?CPU[- ]?\d{2}|LA[- ]?[A-Z0-9]{4,8}|820[- ]?\d{4,6}[A-Z]?|NM[- ]?[A-Z]\d{3,4}|DA0[A-Z0-9]{5,12})\b/i)?.[0];
+  const revision = filename.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
+  const model = filename.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
   return { ...entry, equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
 }
 
@@ -487,7 +488,14 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
       const plan = planBatchImport(entries, identity, root);
-      for(const entry of entries)if(entry.confirmed?.layout===2&&!samePlate(entry.confirmed,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
+      const known=value=>typeof value==='string'&&value.trim()&&!/^(?:desconhecid[oa]|não informad[oa]|sem fabricante|fabricante não informado|unknown|unspecified)$/i.test(value.trim());
+      for(const entry of entries){
+        const prior=entry.confirmed;
+        if(prior?.layout===2&&!samePlate(prior,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
+        if(prior&&prior.layout!==2&&plan.identity.layout===2){
+          if(known(prior.manufacturer)&&prior.manufacturer.trim().toLowerCase()!==plan.identity.manufacturer.toLowerCase()||known(prior.boardCode)&&normalizeBoardQuery(prior.boardCode)!==normalizeBoardQuery(plan.identity.boardCode))throw Error('Identificação legada confirmada divergente: '+entry.name);
+        }
+      }
       for(const entry of entries)if(entry.confirmedRevision&&!compatibleRevisions(entry.confirmedRevision,plan.identity.revision))throw Error('Revisão confirmada divergente: '+entry.name);
       if(listSources().some(source => source.type !== 'personal' && (source.path===root || contains(source.path,root) || contains(root,source.path))))throw Error('Destino sobrepõe uma fonte protegida');
       const candidates = [...new Set(entries.map(e=>e.sha256))].flatMap(hash=>byHash.all(hash).map(row=>JSON.parse(row.data)));
@@ -541,11 +549,25 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       if(auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
       return beginScan(force===true);
     },
-    reviewQueue(offset=0) {
+    reviewQueue(offset=0,query='') {
+      if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');
+      const q=query.trim().toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
+      // Legacy physical manifests remain valid, but can be explicitly consolidated.
+      // Reports only; never changes confirmations or associates by filename.
+      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR coalesce(json_extract(d.data,'$.layout'),0)<>2 OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable') AND "+matchGroup;
+      const args=[ids,q,q,normal,normal];
+      const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(...args).n;
+      const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(...args,offset);
+      return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
+    },
+    reviewCandidates(code,offset=0){
+      if(typeof code!=='string'||code.length>100||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');
+      const normalized=normalizeBoardQuery(code);
+      if(!normalized)return {total:0,rows:[]};
       const ids=JSON.stringify(listSources().map(root=>root.id));
-      const filter=activeFilter+" AND (coalesce(json_extract(d.data,'$.identityStatus'),'') <> 'confirmed' OR d.indexed=0 OR json_extract(d.data,'$.change')='unavailable')";
-      const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(ids).n;
-      const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 100 OFFSET ?").all(ids,offset);
+      const filter=activeFilter+" AND replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ','')=? AND json_extract(d.data,'$.change')<>'unavailable'";
+      const total=db.prepare("SELECT count(*) AS n FROM documents d WHERE "+filter).get(ids,normalized).n;
+      const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 50 OFFSET ?").all(ids,normalized,offset);
       return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
     },
     searchPlates(query,offset=0,keys=null) {

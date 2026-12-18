@@ -14,7 +14,7 @@ const main=document.querySelector('main');
 // Local PDF reader. PDF.js distribution must be installed by the desktop build.
 const $=id=>document.getElementById(id);
 const tabs=[];let active=null, generation=0, pdfjs, viewer, eventBus, linkService, findController, readerReady, viewReady=false;
-const boardPdfChoices=new Map();let previousBoard='',restoringPdfs=false;
+const boardPdfChoices=new Map();let previousBoard='',restoringPdfs=false,layoutInitialized=false,layoutTimer;
 const root=document.createElement('section');root.id='pdf-panel';root.hidden=true;
 root.innerHTML=`<div class="pdf-tools pdf-primary">
 <label class="file secondary">Abrir PDF<input type="file" accept=".pdf,application/pdf" multiple id="pdf-files"></label>
@@ -47,22 +47,23 @@ function showBoardPanels(show){
  main.classList.toggle('board-panels-hidden',!show);
  panels.hidden=standalone||view.value==='pdf';
  panels.setAttribute('aria-pressed',String(show));
- if(!standalone)localStorage.setItem('upstation-board-panels',String(show));
+ if(!standalone)localStorage.setItem('upstation-board-panels',String(show));queueEquipmentLayout();
 }
 view.hidden=standalone;
 showBoardPanels(localStorage.getItem('upstation-board-panels')!=='false');
 panels.onclick=()=>showBoardPanels(main.classList.contains('board-panels-hidden'));
 function setMode(mode){
+ if(layoutInitialized&&mode==='board'&&!root.hidden)snapshot();
  if(standalone)mode='pdf';view.value=mode;root.hidden=mode==='board';panels.hidden=mode==='pdf';if(!standalone){$('board-settings').hidden=mode==='pdf';if(mode==='pdf'){$('board-options').hidden=true;$('board-settings').setAttribute('aria-expanded','false');}}
  main.classList.toggle('pdf-open',mode==='both');
  main.classList.toggle('pdf-only',mode==='pdf');
- if(!standalone)localStorage.setItem('upstation-view',mode);if(!root.hidden&&viewer)requestAnimationFrame(()=>{if(viewReady&&active?.fit)viewer.currentScaleValue=active.fit;viewer.update();});
+ if(!standalone)localStorage.setItem('upstation-view',mode);if(!root.hidden&&viewer)requestAnimationFrame(()=>{if(viewReady&&active?.fit)viewer.currentScaleValue=active.fit;viewer.update();});queueEquipmentLayout();
 }
 const divider=document.createElement('div');divider.id='reader-divider';divider.tabIndex=0;divider.setAttribute('role','separator');divider.setAttribute('aria-label','Ajustar divisão entre leitores');main.append(divider);
 let split=50;try{const n=Number(localStorage.getItem('upstation-reader-split'));if(n>=20&&n<=80)split=n;}catch{}
-function applySplit(){main.style.setProperty('--reader-board',split+'fr');main.style.setProperty('--reader-pdf',(100-split)+'fr');divider.setAttribute('aria-valuenow',String(Math.round(split)));divider.setAttribute('aria-valuemin','20');divider.setAttribute('aria-valuemax','80');divider.setAttribute('aria-orientation',innerWidth<=650?'horizontal':'vertical');try{localStorage.setItem('upstation-reader-split',String(split));}catch{}}
+function applySplit(){main.style.setProperty('--reader-board',split+'fr');main.style.setProperty('--reader-pdf',(100-split)+'fr');divider.setAttribute('aria-valuenow',String(Math.round(split)));divider.setAttribute('aria-valuemin','20');divider.setAttribute('aria-valuemax','80');divider.setAttribute('aria-orientation',innerWidth<=650?'horizontal':'vertical');try{localStorage.setItem('upstation-reader-split',String(split));}catch{}queueEquipmentLayout();}
 function moveDivider(e){const b=main.getBoundingClientRect(),vertical=innerWidth<=650;const available=vertical?b.height-(main.classList.contains('board-panels-hidden')?0:main.querySelector('.right').offsetHeight):b.width-(innerWidth>1100&&!main.classList.contains('board-panels-hidden')?main.querySelector('.right').offsetWidth:0);if(available>0)split=Math.max(20,Math.min(80,100*(vertical?e.clientY-b.top:e.clientX-b.left)/available));applySplit();}
-divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);moveDivider(e);};divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))moveDivider(e);};divider.onkeydown=e=>{if(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();split=Math.max(20,Math.min(80,split+(['ArrowLeft','ArrowUp'].includes(e.key)?-5:5)));applySplit();}};window.addEventListener('resize',applySplit);applySplit();
+divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);moveDivider(e);};divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))moveDivider(e);};divider.onkeydown=e=>{if(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();split=Math.max(20,Math.min(80,split+(['ArrowLeft','ArrowUp'].includes(e.key)?-5:5)));applySplit();}};window.addEventListener('resize',applySplit);applySplit();layoutInitialized=true;
 const initialMode=standalone?'pdf':localStorage.getItem('upstation-view');
 setMode(['board','pdf','both'].includes(initialMode)?initialMode:'board');
 view.onchange=()=>{setMode(view.value);savePdfState();};
@@ -110,6 +111,15 @@ export async function restoreEquipmentPdf(state,hash){
  await render();savePdfState();return true;
 }
 export function captureEquipmentPdf(){snapshot();}
+export function captureEquipmentLayout(){return {board:activeBoardHash(),pdf:active?.hash||null,mode:view.value,split,panels:!main.classList.contains('board-panels-hidden')};}
+function queueEquipmentLayout(){
+ if(standalone||!layoutInitialized||restoringPdfs)return;
+ clearTimeout(layoutTimer);layoutTimer=setTimeout(()=>window.dispatchEvent(new CustomEvent('upstation-equipment-layout',{detail:captureEquipmentLayout()})),120);
+}
+export function restoreEquipmentLayout(layout){if(standalone||!layout)return;split=layout.split;applySplit();showBoardPanels(layout.panels);setMode(layout.mode);savePdfState();}
+export async function closePdfByHash(hash){const t=tabs.find(tab=>tab.hash===hash);if(!t)return false;await closePdfTabs([t]);return true;}
+export function finishEquipmentClose(){setMode(activeBoardHash()?'board':active?'pdf':'board');savePdfState();}
+
 window.addEventListener('pagehide',()=>snapshot());
 function switchTab(t){snapshot();active=t;tabbar();void render();savePdfState();}
 let closingPdf=false;
@@ -150,7 +160,7 @@ window.addEventListener('upstation-board-ready',()=>{
    if(preferred&&preferred!==active)switchTab(preferred);
   }
  }
- renderPdfLinks();if(!standalone)channel?.postMessage({type:'board',hash:activeBoardHash(),term:boardSearchTerm()});
+ renderPdfLinks();queueEquipmentLayout();if(!standalone)channel?.postMessage({type:'board',hash:activeBoardHash(),term:boardSearchTerm()});
 });
 const associateButton=document.createElement('button');associateButton.textContent='Vincular PDF à placa';$('pdf-close').before(associateButton);
 if(!standalone)$('pdf-close').disabled=true;
@@ -173,13 +183,14 @@ export function openPdf(file,targetPage=null,restoring=false,scale=1.25,catalog=
  const work=openQueue.then(()=>startup).then(()=>loadPdf(file,targetPage,restoring,scale,catalog));
  openQueue=work.catch(()=>{});return work;
 }
-async function loadPdf(file, targetPage = null, restoring = false, scale = 1.25, catalog=true) {
+async function loadPdf(file, targetPage = null, restoring = false, scale = 1.25, catalog=true,expectedHash=null) {
  if(file.size>256*1024*1024)throw Error('PDF acima de 256 MB; use uma versão dividida do arquivo.');
  if(!restoring&&root.hidden)setMode(activeBoardHash()?'both':'pdf');
  snapshot();
  status('Abrindo '+file.name);
  const data=new Uint8Array(await file.arrayBuffer());
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(expectedHash!==null&&hash!==expectedHash)throw Error('PDF em cache não corresponde ao hash da sessão.');
  const existing=tabs.find(tab=>tab.hash===hash);
  if(existing){active=existing;if(targetPage){existing.page=Math.max(1,Math.min(existing.doc.numPages,targetPage));existing.scroll=null;}tabbar();if(!restoring){await render();savePdfState();}return;}
  const lib=await engine();
@@ -212,7 +223,7 @@ function savePdfState(){
  if(restoringPdfs||(standalone&&discardWindowSession))return;
  snapshot();
  const saved={mode:view.value,active:active?.hash,boardChoices:[...boardPdfChoices],tabs:tabs.map(serialise)};
- dbPut(stateKey,saved).catch(error=>status('Falha ao salvar sessão PDF: '+error.message));
+ dbPut(stateKey,saved).catch(error=>status('Falha ao salvar sessão PDF: '+error.message));queueEquipmentLayout();
 }
 async function restorePdfs(){
  let saved=await dbGet(stateKey);
@@ -220,12 +231,19 @@ async function restorePdfs(){
  if(!saved||tabs.length){if(standalone)status('Não foi possível carregar o PDF da janela principal.');return;}
  if(!initialMode&&['pdf','both'].includes(saved.mode))setMode(saved.mode);
  restoringPdfs=true;
- for(const pair of saved.boardChoices||[])if(Array.isArray(pair)&&pair.length===2)boardPdfChoices.set(...pair);
- for(const tab of saved.tabs){
-  try{await openPdf(tab.file,tab.page,true,tab.scale);Object.assign(active,{rotation:tab.rotation||0,fit:tab.fit||'',scroll:tab.scroll||null,query:tab.query||'',whole:!!tab.whole,caseSensitive:!!tab.caseSensitive});if(active&&active.name===tab.file.name&&!localStorage.getItem('upstation-pdf-links:'+active.hash))active.associations=(Array.isArray(tab.associations)?tab.associations:typeof tab.association==='string'?[tab.association]:[]).filter(h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h));}catch(error){status(error.message);}
+ const isHash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+ for(const pair of Array.isArray(saved.boardChoices)?saved.boardChoices.slice(0,2000):[])if(Array.isArray(pair)&&pair.length===2&&pair.every(isHash))boardPdfChoices.set(...pair);
+ for(const tab of Array.isArray(saved.tabs)?saved.tabs:[]){
+  try{
+   const state=verifiedPdfState(tab,tab?.hash);
+   if(!state||!(tab.file instanceof File))continue;
+   await loadPdf(tab.file,state.page,true,state.scale,false,state.hash);
+   Object.assign(active,state,{page:Math.min(active.doc.numPages,state.page)});
+   if(!localStorage.getItem('upstation-pdf-links:'+active.hash))active.associations=(Array.isArray(tab.associations)?tab.associations:typeof tab.association==='string'?[tab.association]:[]).filter(isHash);
+  }catch(error){status(error.message);}
  }
  restoringPdfs=false;
- const hash=activeBoardHash();active=tabs.find(t=>t.hash===boardPdfChoices.get(hash)&&linked(t,hash))||tabs.find(t=>hash&&linked(t,hash))||tabs.find(tab=>tab.hash===saved.active)||active;tabbar();await render();
+ const hash=activeBoardHash();active=tabs.find(t=>t.hash===boardPdfChoices.get(hash)&&linked(t,hash))||tabs.find(t=>hash&&linked(t,hash))||tabs.find(tab=>tab.hash===saved.active)||active;tabbar();await render();queueEquipmentLayout();
 }
 export function showEquipmentMode(mode,association){
  if(active&&mode!=='board'&&association)addAssociation(active,association);
