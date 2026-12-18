@@ -1128,7 +1128,8 @@ test('desktop imports verified archive entries into one confirmed plate, not the
   expect(await readdir(root)).toEqual(['material.zip']);
   form=await review();
   await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});
-  await form.getByRole('button',{name:'Revisar destino'}).click();await expect(form).not.toBeVisible();
+  await form.getByRole('button',{name:'Revisar destino'}).click();
+  await expect.poll(async()=>await form.count()?((await form.locator('[role=alert]').textContent())||'Aguardando confirmação'):'Fechado',{timeout:15000}).toBe('Fechado');
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await expect(page.locator('.equipment-card')).toContainText('EDM-010');
   expect(await readFile(join(dest,'Boardview.bdv'))).toEqual(syntheticBoard);

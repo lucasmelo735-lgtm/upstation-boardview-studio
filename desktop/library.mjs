@@ -758,7 +758,9 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
        if(!await unchanged())throw Error('Compactado alterado durante a leitura');
        const archiveSha256=createHash('sha256').update(bytes).digest('hex');
        const describe=async(d,entryPath)=>{
-        const sha256=createHash('sha256').update(d.bytes).digest('hex');
+        const size=d.bytes.length,sha256=createHash('sha256').update(d.bytes).digest('hex');
+        // PDF.js may transfer and detach the input ArrayBuffer during analysis.
+        // Keep the verified byte length from before that transfer.
         if(consume)await consume(d,entryPath,sha256);
         let text='',warning='';
         if(!consume&&extname(d.name).toLowerCase()==='.pdf'){
@@ -769,7 +771,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
           finally{await pdf.destroy();}
          }catch{warning='Não foi possível ler o texto nativo do PDF';}
         }
-        return {name:d.name,entryPath,size:d.bytes.length,sha256,hints:identityHints({name:entryPath,text}),warning,provenance:{kind:'archive',archivePath:row.path,archiveSha256,entryPath,documentSha256:sha256}};
+        return {name:d.name,entryPath,size,sha256,hints:identityHints({name:entryPath,text}),warning,provenance:{kind:'archive',archivePath:row.path,archiveSha256,entryPath,documentSha256:sha256}};
        };
        if(selection!==null&&(!selection||selection.archiveSha256!==archiveSha256||!Array.isArray(selection.ids)))throw Error('Seleção desatualizada; revise novamente o compactado');
        if(zip){const result=inspectZip(bytes);

@@ -15,7 +15,7 @@ const fixture=(prefix='EDM-010')=>zipFixture([{name:prefix+'/board.bdv',bytes:sy
 async function setup(t){
  const base=await realpath(await mkdtemp(join(tmpdir(),'studio-test-archive-'))),root=join(base,'materials');
  await mkdir(root);
- let api;const config={getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>({numPages:1,getPage:async()=>({getTextContent:async()=>({items:[{str:'EDM-010 Sony PlayStation 5 R1'}]}),cleanup(){}}),destroy(){}})};
+ let api;const config={getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async data=>{structuredClone(data,{transfer:[data.buffer]});return {numPages:1,getPage:async()=>({getTextContent:async()=>({items:[{str:'EDM-010 Sony PlayStation 5 R1'}]}),cleanup(){}}),destroy(){}};}};
  const reopen=()=>{api?.close();api=openLibrary(join(base,'catalog.sqlite'),config);return api;};
  reopen();t.after(async()=>{api.close();await rm(base,{recursive:true,force:true});});
  return {root,reopen,get api(){return api;}};
@@ -32,6 +32,7 @@ test('archive import previews without writing, copies only selected verified doc
  await writeFile(source,bytes);await s.api.scan();
  const v=await verified(s.api,'source.zip');
  assert.equal(v.documents.documents.length,2);
+ assert.equal(v.documents.documents.find(d=>d.name==='manual.pdf').size,pdf.length);
  const plan=await s.api.planArchiveBatch(v.id,v.documents,identity,root);
  assert.equal(plan.proposed.length,2);assert.deepEqual(await readdir(root),['source.zip']);
  const result=await s.api.copyArchiveBatch(v.id,v.selection,v.documents,identity,root,plan);
