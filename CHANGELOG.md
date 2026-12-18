@@ -21,4 +21,4 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 ## v0.5.7 — desenvolvimento, terceiro lote
 - Identificação: fabricante, família e código de placa como únicos obrigatórios, prévia da pasta, demais dados opcionais pesquisáveis.
 - Organização física copy-only `Fabricante/Família/Código`; ação Organizar selecionados, cópia de JSONs técnicos verificados, principais documentos juntos e revisões/variantes por documento.
-- Manifestos e vínculos legados preservados; não migrar nem excluir automaticamente. 59 testes locais aprovados; validação de interface em fila. Sem compilação/publicação.
+- Manifestos e vínculos legados preservados; não migrar nem excluir automaticamente. 59 testes locais e suíte integrada Chromium/Electron aprovados (run 50214052056). Sem compilação/publicação.

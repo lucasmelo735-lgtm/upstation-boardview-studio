@@ -23,4 +23,4 @@
 
 ## Terceiro lote v0.5.7
 - 59/59 testes locais aprovados; fixtures novas: somente três campos requeridos; destino estável com metadados opcionais; seleção de documentos dispersos via hash; adição posterior de PDF; revisão divergente impede pareamento automático; manifesto inicial preservado; JSON técnico copiado pelo hash e não duplicado, divergente preservado na origem; pesquisa de família/modelo/observação.
-- Testes Playwright desktop atualizados para os campos novos, regressão de vínculo virtual e cenário de organização física com confirmação e abertura conjunta. Aguardando execução integrada exclusiva de testes.
+- Testes Playwright desktop atualizados para os campos novos, regressão de vínculo virtual e cenário de organização física com confirmação e abertura conjunta. Execução integrada exclusiva de testes aprovada: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50214052056 (commit 9f9f0f63a586f47d4c33fca2ab8d37b8a8cc490c); instalação, auditorias diagnósticas, sintaxe, lógica e Playwright Chromium/Electron. Nenhuma compilação ou publicação.
