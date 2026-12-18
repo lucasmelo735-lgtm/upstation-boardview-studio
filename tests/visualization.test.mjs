@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pointRole,pointTone,boardColors,logicalConnections,showLogical} from '../visualization.js';
+import {pointRole,pointTone,boardColors,logicalConnections,showLogical,groundDisplayName} from '../visualization.js';
 const p27={id:'p27',ref:'UE1',pin:'27',net:12,x:20,y:30,side:'TOP'};
 const p28={id:'p28',ref:'UE1',pin:'28',net:13,x:23,y:30,side:'TOP'};
 const rf5={id:'p90',ref:'RF5',pin:'2',net:12,x:40,y:20,side:'TOP'};
@@ -73,4 +73,18 @@ test('related nets navigate only actual distinct pad memberships; designators ar
   {ref:'C19',pins:[pin('p5',1),pin('p6',3)]},
   {ref:'R20',pins:[pin('p7',1),pin('p8',0)]}
  ],1),[{ref:'R17',net:2,pointId:'p2'}]);
+});
+
+
+test('ground labels suppress logical lines in every mode without merging distinct NETs',()=>{
+ for(const label of ['GND','gnd','AGND','DGND','PGND','GND_1','GROUND','VSS','VSS_A','CHASSISGND']){
+  assert.ok(groundDisplayName(label),label);
+  for(const mode of ['netweb','constellation','auto','always','off'])assert.equal(showLogical(mode,0,12,label),false,label+' '+mode);
+ }
+ for(const label of ['GND_SENSE_EN','GNDLESS','VCC','VSSENSE','NET12','']) {
+  assert.equal(groundDisplayName(label),false,label);
+  assert.equal(showLogical('constellation',0,12,label),true);
+ }
+ assert.equal(pointRole(p27,{net:12}),'net');
+ assert.equal(pointRole(p28,{net:12}),'neutral');
 });

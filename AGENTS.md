@@ -10,3 +10,6 @@ V0.5 scope: offline assisted batch import, identity candidates, explicit confirm
 
 ## V0.5.7 — regras vigentes
 Leia PROJECT_STATUS.md, ROADMAP.md, CHANGELOG.md e TESTING.md antes de continuar. Priorize biblioteca por identidade de placa, interface compacta e estabilidade. Sem instrumentos de bancada, nova integração ou exportação específica para ChatGPT; preserve JSON técnico. Não compile ou publique sem autorização específica. Atualize documentação com cada etapa validada. Preserve código existente e dados locais.
+
+## v0.5.8 — decisões do proprietário
+Desenvolver em lotes testados na branch develop-v0.5; manter v0.5.7 pública intacta. Clique normal não desloca PDF por padrão; Ctrl+clique e Mostrar no PDF fazem localização explícita, com centralização e realce temporário da ocorrência exata. Sincronização automática opcional e sem GND. Priorize hierarquia física Categoria/Fabricante/Família-modelo/Código, documentos na mesma pasta confirmada, migração assistida copy-only, exclusão do catálogo reversível e sem remover originais. Não alterar esquema de registros técnicos ou publicar/empacotar sem autorização específica. Consultar requisitos atualizados no fim do ROADMAP.md e LIBRARY_SPEC.md, que superam decisões anteriores de vínculo virtual e layout 2 para o novo ciclo; não apagar o histórico.

@@ -44,10 +44,10 @@ async function bench(page) {
   await expect(page.locator('#pdf-pages .textLayer span').first()).toContainText('R1 VCC GND');
   await page.locator('#pdf-query').fill('VCC');
   await page.locator('#pdf-find').click();
-  await expect(page.locator('#pdf-results')).toContainText('R1 VCC GND');
+  await expect(page.locator('#pdf-pages .highlight.selected')).toHaveText('VCC');
   // Selection no longer has invisible buttons covering the text layer.
-  await page.getByRole('button', { name: 'Buscar no boardview', exact: true }).click();
-  await expect(page.locator('#results')).toContainText('VCC');
+  await page.getByRole('button', { name: 'Localizar no boardview', exact: true }).click();
+  await expect(page.locator('#selection')).toContainText('VCC');
   await page.getByRole('button', { name: 'Marcadores / notas' }).click();
   await page.getByRole('button', { name: 'Adicionar marcador / nota nesta página' }).click();
   await page.locator('dialog[open] input').fill('Nota sintética');
@@ -803,4 +803,50 @@ test('multiple board and PDF sessions recover independent selections and pages',
  await switchBoard('alpha.bdv');await expect(page.locator('#pdf-status')).toHaveText('alpha.pdf');await expect(page.locator('#pdf-page')).toHaveValue('2');
  await page.locator('#pdf-close').click();await expect(page.locator('#pdf-tabs .pdf-tab')).toHaveCount(1);await expect(page.locator('#filename')).toHaveText('alpha.bdv');await expect(page.locator('#board-tabs span')).toHaveCount(2);
  expect(pageErrors).toEqual([]);
+});
+
+
+test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manual zoom',async({page})=>{
+ await page.setViewportSize({width:1400,height:850});
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.getByLabel('Área de trabalho').selectOption('both');
+ await page.locator('#pdf-files').setInputFiles(file('multipage.pdf',multipagePdf(),'application/pdf'));
+ await expect(page.locator('#pdf-status')).toHaveText('multipage.pdf');
+ await page.getByRole('button',{name:'Vincular PDF à placa',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Sincronizar',exact:true})).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('#pdf-pages .page')).toHaveCount(3);
+ await page.locator('#pdf-page').fill('2');await page.locator('#pdf-page').press('Enter');
+ await expect(page.locator('#pdf-page')).toHaveValue('2');
+ await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
+ await expect(page.locator('#selection')).toContainText('R1');
+ const canvas=page.locator('#board'),bounds=await canvas.boundingBox();
+ await canvas.click({position:{x:bounds.width/2,y:bounds.height/2}});
+ await expect(page.locator('#pdf-page')).toHaveValue('2');
+ await expect(page.locator('#pdf-query')).toHaveValue('');
+ const previousZoom=await page.locator('#pdf-zoom').innerText();
+ await canvas.click({position:{x:bounds.width/2,y:bounds.height/2},modifiers:['Control']});
+ await expect(page.locator('#pdf-query')).toHaveValue('R1');
+ const highlight=page.locator('#pdf-pages .highlight.selected');
+ await expect(highlight).toHaveText('R1');
+ await expect(page.locator('#pdf-find-count')).toContainText('/ 3');
+ // Both axes are centered as far as scroll bounds permit, using the actual
+ // selected text geometry rather than the whole text span or page.
+ await expect.poll(()=>highlight.evaluate(el=>{
+  const sc=document.querySelector('#pdf-scroll'),a=sc.getBoundingClientRect(),b=el.getBoundingClientRect();
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const dx=b.left+b.width/2-a.left-sc.clientLeft-sc.clientWidth/2;
+  const dy=b.top+b.height/2-a.top-sc.clientTop-sc.clientHeight/2;
+  return Math.max(Math.abs(clamp(sc.scrollLeft+dx,0,sc.scrollWidth-sc.clientWidth)-sc.scrollLeft),Math.abs(clamp(sc.scrollTop+dy,0,sc.scrollHeight-sc.clientHeight)-sc.scrollTop));
+ })).toBeLessThan(5);
+ await expect(page.locator('#pdf-zoom')).toHaveText(previousZoom);
+ const firstPage=await highlight.evaluate(el=>el.closest('.page').dataset.pageNumber);
+ await page.locator('#pdf-find-next').click();
+ await expect.poll(()=>highlight.evaluate(el=>el.closest('.page').dataset.pageNumber)).not.toBe(firstPage);
+ await expect(page.locator('#pdf-zoom')).toHaveText(previousZoom);
+ await page.getByRole('tab',{name:'NETs',exact:true}).click();
+ await page.locator('#search').fill('GND');await page.locator('#results button').first().click();
+ await expect(page.locator('#logical-note')).toContainText('Ligações lógicas ocultas');
+ await expect(page.locator('#pdf-query')).toHaveValue('R1');
 });

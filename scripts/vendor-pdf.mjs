@@ -21,4 +21,8 @@ replaceOnce('    let deferred = Promise.resolve();\n    const textOptions = {','
 replaceOnce('        return this._pdfDocument.getPage(i + 1).then(pdfPage => pdfPage.getTextContent(textOptions)).then(textContent => {','        if (this._extractTextPromises !== extraction) { resolve(); return; }\n        return pdfDocument.getPage(i + 1).then(pdfPage => pdfPage.getTextContent(textOptions)).then(textContent => {\n          if (this._extractTextPromises !== extraction) { resolve(); return; }');
 replaceOnce('          console.error(`Unable to get text content for page ${i + 1}`, reason);','          if (this._extractTextPromises !== extraction) { resolve(); return; }\n          console.error(`Unable to get text content for page ${i + 1}`, reason);');
 replaceOnce('        this._extractTextPromises[i].then(() => {\n          this._pendingFindMatches.delete(i);','        const extraction = this._extractTextPromises;\n        extraction[i].then(() => {\n          if (this._extractTextPromises !== extraction) return;\n          this._pendingFindMatches.delete(i);');
+// Native selected-match event: fires only when PDF.js really scrolls to a
+// selected occurrence, not when a page's text layer happens to be rerendered.
+replaceOnce('    scrollIntoView(element, spot, true);\n  }\n  #reset() {',
+ '    scrollIntoView(element, spot, true);\n    this._eventBus.dispatch("upstationfindtarget", { source: this, element, pageIndex, matchIndex });\n  }\n  #reset() {');
 await writeFile(viewerPath,viewer);

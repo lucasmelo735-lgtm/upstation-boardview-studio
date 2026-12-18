@@ -1,5 +1,10 @@
 # Histórico resumido
 
+## v0.5.8 — primeiro lote (desenvolvimento, sem release)
+- Navegação explícita placa→PDF com Ctrl+clique/menu, sincronização opt-in sem seleção automática no sentido inverso e sem GND. Usar ocorrência de texto nativa com centralização nos limites da área visível, destaque temporário e preservação de zoom. Eliminar segunda busca e opção redundante do menu.
+- GND sem gerar linhas lógicas em nenhum modo; preservar NETs e geometria.
+- 71 testes locais aprovados, 1 omitido; UI integrada pendente. Biblioteca layout 3 e acabamento visual ainda planejados.
+
 ## v0.5.7 — publicada em 18/12/2026
 - Nova identidade minimalista UP, inspector com seis abas, cobre por camada, fechamento e sincronização opcional do PDF, navegação por NETs distintas sem inferência elétrica.
 - Biblioteca por identidade de placa, organização fabricante/família/código em cópia, revisão guiada, pesquisa indexada, retomada de indexação, sessões e medições refinadas; originais e registros JSON preservados.
