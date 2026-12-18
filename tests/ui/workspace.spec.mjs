@@ -756,8 +756,9 @@ test('desktop physical library uses only three required identification fields an
   await candidates.getByLabel('Selecionar EDM010_fixture.bdv').check();
   await candidates.getByLabel('Selecionar EDM-010_manual.pdf').check();
   await candidates.getByRole('button',{name:'Revisar destino (2)'}).click();
-  const dialog=page.locator('#library-panel dialog[open]');
+  const dialog=page.locator('#library-panel dialog[open]').filter({has:page.getByRole('heading',{name:'Identificar placa',exact:true})});
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator('input[required]')).toHaveCount(3);
   const required=await dialog.locator('input[required]').evaluateAll(inputs=>inputs.map(i=>i.name));
   expect(required).toEqual(['manufacturer','family','boardCode']);
   for(const [field,value] of [['manufacturer','sony'],['family','PlayStation'],['boardCode','edm010']])await dialog.locator('input[name="'+field+'"]').fill(value);
