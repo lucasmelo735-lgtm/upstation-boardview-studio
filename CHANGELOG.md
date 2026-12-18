@@ -1,5 +1,11 @@
 # Histórico resumido
 
+## v0.5.8 — quarto lote (desenvolvimento)
+- Corrigido módulo plate-identity.js bloqueado no Electron; lista de assets restritiva e teste do grafo de dependências.
+- Navegação por pastas confirmadas, contagem de placas, filtros indexados, paginação e ação Abrir pasta.
+- Recuperação técnica só com JSON/hash, sem recarregar PDFs e placas; buffers de documentos transferidos no worker.
+- Terceiro lote: 75/75 lógica e 22/26 UI Windows. Quarto lote: 77/78 lógica local (decoder omitido), revalidação Windows pendente. Sem compilação/publicação.
+
 ## v0.5.8 — terceiro lote (desenvolvimento)
 - Segundo lote aprovado no CI Windows 50343997300.
 - Biblioteca layout 3: categoria/fabricante/família-modelo/código obrigatórios, presets editáveis, agrupamento por diretório confirmado e aliases de consulta.

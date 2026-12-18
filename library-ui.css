@@ -46,3 +46,13 @@
 #library-panel .catalog-removed-list>div{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 #library-panel .catalog-removed-list p{flex:1;overflow-wrap:anywhere;margin:0}
 #library-panel .equipment-card details button{margin:3px 4px 3px 0}
+
+#library-panel [data-role=browse]{margin:4px 0 8px}
+#library-panel [data-role=breadcrumbs]{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#library-panel [data-role=breadcrumbs][hidden]{display:none}
+#library-panel [data-role=breadcrumbs] button{padding:3px 6px;font-size:12px}
+#library-panel [aria-current=location]{color:var(--accent);border-color:var(--accent)}
+#library-panel [data-role=folder-tree]{padding:5px 0}
+#library-panel [data-role=folder-tree] summary{cursor:pointer;color:var(--muted);font-size:12px}
+#library-panel [data-role=folder-children]{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0;max-height:160px;overflow:auto}
+#library-panel .library-folder{font-size:12px;max-width:100%;overflow-wrap:anywhere}

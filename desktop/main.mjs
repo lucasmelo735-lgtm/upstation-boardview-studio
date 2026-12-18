@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, session, screen, shell } from 'electron';
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
+import { isRendererAsset } from './renderer-assets.mjs';
 import { createArchiveService } from './archives.mjs';
 import { openRecords } from './records.mjs';
 import { extname, join } from 'node:path';
@@ -18,8 +19,6 @@ let nextCall = 0;
 const archives=createArchiveService();
 let archiveQuit=false;
 const pending = new Map();
-const bundled = new Set(['index.html', 'app.js', 'navigation.js', 'visualization.js', 'footprints.js', 'formats.js', 'parser.js', 'des.js', 'worker.js', 'ui-dialog.js',
-  'pdf-reader.js', 'workspace-preferences.js', 'archive-utils.js', 'archive-zip.js', 'archive-zip-worker.js', 'pdf-window.html', 'library-ui.js', 'comparison.js', 'board-surface.js', 'technical-store.js', 'technical-search.js', 'assets/icon.png', 'style.css', 'pdf-reader.css', 'library-ui.css']);
 const mime = { '.png': 'image/png', '.svg':'image/svg+xml', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
 const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -117,9 +116,7 @@ else app.whenReady().then(() => {
     try {
       const url = new URL(request.url);
       const asset = decodeURIComponent(url.pathname.slice(1));
-      if (url.host !== 'studio' || request.method !== 'GET' || asset.split('/').some(part => !part || part === '..' || part === '.') ||
-          !/^[a-zA-Z0-9_./-]+$/.test(asset) ||
-          !(bundled.has(asset) || /^vendor\/(?:pdfjs|boardloupe)\//.test(asset))) return new Response(null, { status: 404 });
+      if (url.host !== 'studio' || request.method !== 'GET' || !isRendererAsset(asset)) return new Response(null, { status: 404 });
       const bytes = await readFile(join(app.getAppPath(), asset));
       return new Response(bytes, { headers: {
         'Content-Type': mime[extname(asset)] ?? 'application/octet-stream',
@@ -208,7 +205,12 @@ else app.whenReady().then(() => {
   handle('scan', force => libraryCall('scan',force===true));
   handle('reviewQueue',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('reviewQueue',offset,query);});
   handle('reviewCandidates',(code,offset=0)=>{if(typeof code!=='string'||code.length>100||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('reviewCandidates',code,offset);});
-  handle('searchPlates',(query,offset,keys=null)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys);});
+  handle('searchPlates',(query,offset,keys=null,branch=[])=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch);});
+  handle('browsePlateFolders',(branch,offset,query)=>libraryCall('browsePlateFolders',branch,offset,query));
+  handle('openEquipmentFolder',async(id,sha256)=>{
+    const folder=await libraryCall('equipmentFolder',id,sha256);
+    const error=await shell.openPath(folder);if(error)throw Error(error);return true;
+  });
   handle('listExclusions',()=>libraryCall('listExclusions'));
   handle('excludeCatalog',(id,sha256,scope)=>{if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id)||typeof sha256!=='string'||! /^[a-f0-9]{64}$/.test(sha256)||!['document','folder'].includes(scope))throw Error('Seleção inválida');return libraryCall('excludeCatalog',id,sha256,scope);});
   handle('restoreCatalog',id=>{if(typeof id!=='string'||! /^[a-f0-9-]{36}$/.test(id))throw Error('Exclusão inválida');return libraryCall('restoreCatalog',id);});
@@ -226,6 +228,10 @@ else app.whenReady().then(() => {
   handle('addCompatibleModels',(id,models)=>{
     if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');
     return libraryCall('addCompatibleModels',id,models);
+  });
+  handle('equipmentRecordsByHash',hash=>{
+    if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
+    return libraryCall('readEquipmentRecordsByHash',hash);
   });
   handle('equipmentByHash', hash=>{
     if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');

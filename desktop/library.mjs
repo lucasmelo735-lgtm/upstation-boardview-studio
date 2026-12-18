@@ -10,7 +10,7 @@ import { indexDocument } from '../library/index-content.mjs';
 import { reconcileDuplicates,hashFile } from '../library/duplicates.mjs';
 import { planBatchImport } from '../library/organize.mjs';
 import { inspectBatch, executeBatch } from './batch-import.mjs';
-import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels } from '../library/workspace.mjs';
+import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels, readTechnicalRecords } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
 import { loadLinks,saveLinks,uuid } from '../library/virtual-equipment.mjs';
 import { planTechnicalCopies } from '../library/organize-records.mjs';
@@ -301,8 +301,27 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),'') || ' ' || d.path)`;
   const aliases=`CASE lower(coalesce(json_extract(d.data,'$.family'),'')) WHEN 'playstation 5' THEN ' ps5 ' WHEN 'playstation 4' THEN ' ps4 ' WHEN 'playstation 3' THEN ' ps3 ' WHEN 'playstation 2' THEN ' ps2 ' ELSE '' END`;
   const matchGroup=`(?='' OR instr(${searchText} || ${aliases},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
-  const groupPage=db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
-  const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key)`);
+  const hierarchyFields=['category','manufacturer','family'];
+  const hierarchyExpr=hierarchyFields.map(k=>`coalesce(json_extract(d.data,'$.${k}'),'')`);
+  // Exact fields and a compound expression index keep filtering in SQLite.
+  // A hierarchy branch is a view, not new evidence of association.
+  db.exec(`CREATE INDEX IF NOT EXISTS documents_hierarchy ON documents(json_extract(data,'$.identityStatus'),${hierarchyExpr.map(v=>v.replace('d.data','data')).join(',')})`);
+  const branchClause=depth=>hierarchyExpr.slice(0,depth).map(field=>' AND '+field+'=?').join('');
+  function validBranch(branch){
+    if(!Array.isArray(branch)||branch.length>3||branch.some(v=>typeof v!=='string'||v.length>500))throw Error('Pasta de navegação inválida');
+    return branch;
+  }
+  const browseQueries=hierarchyExpr.map((field,depth)=>{
+    const sql=`SELECT ${field} AS name,count(DISTINCT ${groupKey}) AS count FROM documents d WHERE ${eligible} AND ${matchGroup}${branchClause(depth)} GROUP BY name`;
+    return {page:db.prepare(sql+' ORDER BY name COLLATE NOCASE,name LIMIT 50 OFFSET ?'),count:db.prepare('SELECT count(*) AS n FROM ('+sql+')')};
+  });
+  const groupQueries=Array.from({length:4},(_,depth)=>{
+    const predicate=`${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?)))${branchClause(depth)}`;
+    return {
+      page:db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM documents d WHERE ${predicate} GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`),
+      count:db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM documents d WHERE ${predicate} GROUP BY key)`)
+    };
+  });
   const groupDocs=db.prepare(`SELECT d.id,d.data FROM documents d WHERE ${eligible} AND ${groupKey}=? ORDER BY d.path`);
   const eligibleByHash=db.prepare(`SELECT d.id,d.data FROM documents d WHERE ${eligible} AND json_extract(d.data,'$.sha256')=? AND json_extract(d.data,'$.change')<>'unavailable'`);
   const legacyFolders=db.prepare(`SELECT DISTINCT ${groupKey} AS key FROM documents d WHERE ${eligible} AND json_extract(d.data,'$.equipmentKey')=? LIMIT 2`);
@@ -441,6 +460,26 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         return merged;
       })();
       mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
+    },
+    // Automatic recovery needs technical records, not the bytes of the board
+    // already active in the renderer or the accompanying schematic.
+    async readEquipmentRecordsByHash(hash){
+      if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
+      const ids=JSON.stringify(listSources().map(root=>root.id));
+      let match=null;
+      for(const row of eligibleByHash.all(ids,hash)){
+        const entry=JSON.parse(row.data);if(entry.kind!=='boardview')continue;
+        try{
+          const current=await catalogEntry(row.id),folder=dirname(current.path);
+          const metadata=await readEquipmentMetadata(folder);
+          if(!matchesDocument(metadata,current)||await hashFile(current.path)!==hash)continue;
+          if(match)return null; // don't choose ambiguous physical folders
+          match={folder,names:metadata.names};
+        }catch(error){console.warn('Registro técnico:',error.message);}
+      }
+      if(!match)return null;
+      const warnings=[],records=await readTechnicalRecords(match.folder,hash,warnings,match.names);
+      return {sha256:hash,records,warnings};
     },
     async readEquipmentByHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
@@ -617,12 +656,28 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const rows=db.prepare("SELECT d.id,d.data,d.indexed FROM documents d WHERE "+filter+" ORDER BY d.path LIMIT 50 OFFSET ?").all(ids,normalized,offset);
       return {total,rows:rows.map(row=>({...JSON.parse(row.data),id:row.id,indexed:!!row.indexed}))};
     },
-    searchPlates(query,offset=0,keys=null) {
+    browsePlateFolders(branch=[],offset=0,query=''){
+      const filter=validBranch(branch);
+      if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');
+      if(branch.length===3)return {total:0,folders:[]};
+      const ids=JSON.stringify(listSources().map(root=>root.id)),q=query.trim().toLowerCase(),normal=normalizeBoardQuery(q);
+      const args=[ids,q,q,normal,normal,...filter],statements=browseQueries[branch.length];
+      return {total:statements.count.get(...args).n,folders:statements.page.all(...args,offset)};
+    },
+    async equipmentFolder(id,sha256){
+      if(typeof id!=='string'||!uuid.test(id)||typeof sha256!=='string'||!/^[a-f0-9]{64}$/.test(sha256))throw Error('Seleção inválida');
+      const entry=await catalogEntry(id);
+      const folder=dirname(entry.path);
+      if(entry.identityStatus!=='confirmed'||entry.sha256!==sha256||await hashFile(entry.path)!==sha256||!matchesDocument(await readEquipmentMetadata(folder),entry))throw Error('Pasta confirmada indisponível; atualize o catálogo');
+      if(relative(folder,await realpath(folder))!==''||!(await stat(folder)).isDirectory())throw Error('Pasta alterada');
+      return folder;
+    },
+    searchPlates(query,offset=0,keys=null,branch=[]) {
       const q=query.trim().slice(0,240).toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
       if(keys!==null&&(!Array.isArray(keys)||keys.length>2000||keys.some(k=>typeof k!=='string'||k.length>2500)))throw Error('Filtro inválido');
       const filter=keys===null?null:JSON.stringify([...new Set(keys.map(k=>{try{if(JSON.parse(k)[0]==='folder')return k;}catch{}return resolveLegacyKey(ids,k)||k;}))]);
-      const args=[ids,q,q,normal,normal,filter,filter],total=groupCount.get(...args).n;
-      const groups=groupPage.all(...args,filter,30,offset).map(({key})=>{
+      const args=[ids,q,q,normal,normal,filter,filter,...validBranch(branch)],statements=groupQueries[branch.length],total=statements.count.get(...args).n;
+      const groups=statements.page.all(...args,filter,30,offset).map(({key})=>{
         const documents=groupDocs.all(ids,key).map(row=>({...JSON.parse(row.data),id:row.id}));
         const first=documents[0],models=[...new Set(documents.flatMap(d=>(d.model||'').split(';').map(v=>v.trim()).filter(Boolean)))];
         const oldKey=first.equipmentKey,legacyKey=oldKey&&oldKey!==key&&resolveLegacyKey(ids,oldKey)===key?oldKey:null;

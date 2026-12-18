@@ -78,6 +78,9 @@ test('Chromium offline workspace, measurements, aliases, routes, PDF search and 
   await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:8127/') ? route.continue() : route.abort());
   await page.setViewportSize({ width: 1000, height: 768 });
   await page.goto('/');
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await expect(page.locator('#library-panel [data-role="status"]')).toContainText('versão desktop');
+  await page.locator('#library-panel [data-action="close"]').click();
   await page.getByLabel('Área de trabalho').selectOption('both');
   await expect(page.locator('#search')).toBeVisible();
   await page.getByRole('button', { name: 'Painéis da placa' }).click();
@@ -791,7 +794,17 @@ test('desktop physical library uses four required identification fields and cons
   expect(await readFile(join(dest,'Esquema.pdf'))).toEqual(syntheticPdf());
   expect(await readFile(join(boards,'EDM010_fixture.bdv'))).toEqual(syntheticBoard);
   expect(await readFile(join(pdfs,'EDM-010_manual.pdf'))).toEqual(syntheticPdf());
+  await page.getByText('Navegar por pastas',{exact:true}).click();
+  await page.getByRole('button',{name:'Videogame (1)',exact:true}).click();
+  await page.getByRole('button',{name:'Sony (1)',exact:true}).click();
+  await page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Caminho da biblioteca'})).toContainText('PlayStation 5');
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await page.getByRole('button',{name:'Todas as placas',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Caminho da biblioteca'})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Videogame (1)',exact:true})).toBeVisible();
   await page.locator('.equipment-card summary').click();
+  await expect(page.getByRole('button',{name:'Abrir pasta',exact:true})).toBeVisible();
   page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Remover equipamento do catálogo',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(0);

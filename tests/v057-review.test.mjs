@@ -76,6 +76,18 @@ test('layout 2 migrates to layout 3 by exact selected provenance, without resurr
  assert.equal(api.searchPlates('EDM010').total,1);
  assert.ok(!api.reviewQueue().rows.some(r=>r.path===board||r.path===pdf));
  const opened=await api.readEquipmentByHash(hash);assert.equal(opened.identity.layout,3);assert.ok(opened.pdf);
+ // Recovery of adjacent records must not depend on reading the schematic or
+ // allocating another copy of the board already active in the renderer.
+ const record={board:{sha256:hash},steps:[]};
+ await writeFile(join(plan.folder,'Sequencia_Start.json'),JSON.stringify(record));
+ await writeFile(join(plan.folder,'Medicoes_Referencia.json'),JSON.stringify({board:{sha256:'0'.repeat(64)}}));
+ await rm(join(plan.folder,'Esquema.pdf'));
+ const records=await api.readEquipmentRecordsByHash(hash);
+ assert.deepEqual(records.records,[{name:'Sequencia_Start.json',data:record}]);
+ assert.equal(records.sha256,hash);assert.equal(records.warnings.length,1);
+ assert.ok(!('board' in records)&&!('pdf' in records));
+ await assert.rejects(api.readEquipmentRecordsByHash('invalid'),/SHA-256 inválido/);
+
  assert.deepEqual(await readFile(board),syntheticBoard);assert.deepEqual(await readFile(pdf),bytes);
  assert.equal(await readFile(join(legacy,'Identificacao.json'),'utf8'),JSON.stringify(old));
 });

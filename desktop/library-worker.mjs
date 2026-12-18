@@ -49,7 +49,10 @@ parentPort.on('message', async ({ id, method, args }) => {
       else{const inspection=await api.inspectBatch([args[0]]);const entry=inspection.entries[0];const alreadyCataloged=api.isCatalogExcluded(entry.path,entry.sha256)||await api.hasActiveHash(entry.sha256);result={...inspection,alreadyCataloged,activePath};}
     }else if(method==='search'&&!activePath)result=[];
     else result=await api[method](...args);
-    parentPort.postMessage({ id, result }, result?.bytes ? [result.bytes.buffer] : []);
+    // readDocument and readEquipment both create owned Uint8Arrays. Transfer
+    // their backing buffers instead of cloning large documents into the main process.
+    const buffers=[...new Set([result?.bytes,result?.board?.bytes,result?.pdf?.bytes].filter(bytes=>bytes instanceof Uint8Array).map(bytes=>bytes.buffer))];
+    parentPort.postMessage({ id, result },buffers);
   } catch (error) {
     parentPort.postMessage({ id, error: error.message });
   }
