@@ -423,10 +423,10 @@ action('archives').onclick=()=>{
       const updateSelection=()=>{const size=[...selected.values()].reduce((n,e)=>n+e.size,0);selectionNotice.textContent=selected.size+' selecionado(s) · '+(size/1048576).toFixed(2)+' MiB'+(selected.size>100||size>256*1048576?' · Limite excedido':'');};
       for(const entry of data.entries){
        const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.disabled=!!entry.disabled;
-       check.addEventListener('change',()=>{if(check.checked)selected.set(entry.id,entry);else selected.delete(entry.id);updateSelection();});
+       check.addEventListener('change',()=>{if(check.checked)selected.set(entry.id,entry);else selected.delete(entry.id);updateSelection();contents.querySelector('[data-archive-verification]')?.replaceChildren();});
        label.append(check,document.createTextNode(' '+entry.path+' · '+(entry.size/1048576).toFixed(2)+' MiB'+(entry.disabled?' · '+entry.disabled:'')));const item=document.createElement('div');item.append(label);contents.append(item);checks.push({check,entry});
       }
-      const verification=line(''),verify=itemButton('Verificar documentos selecionados',async()=>{
+      const verification=document.createElement('div'),verify=itemButton('Verificar documentos selecionados',async()=>{
        const ids=[...selected.keys()],size=[...selected.values()].reduce((n,e)=>n+e.size,0);
        if(busy||!ids.length||ids.length>100||size>256*1048576)return;
        busy=true;verify.disabled=inspect.disabled=close.disabled=query.disabled=clear.disabled=true;
@@ -434,11 +434,19 @@ action('archives').onclick=()=>{
        verification.textContent='Extraindo e verificando integridade…';
        try{
         const result=await api.inspectCatalogArchive(row.id,{archiveSha256:data.archiveSha256,ids});
-        if(!closed)verification.textContent=result.documents.length+' documento(s) verificado(s). Nenhum arquivo copiado para o acervo.';
+        if(!closed){
+         verification.replaceChildren(line(result.documents.length+' documento(s) verificado(s). Nenhum arquivo copiado para o acervo.'));
+         const hints=result.identityHints||{},suggestion=[hints.manufacturer,hints.model,hints.boardCode,hints.revision?'Rev. '+hints.revision:''].filter(Boolean).join(' / ');
+         verification.append(line('Identificação preliminar (nomes e caminhos): '+(suggestion||'Revisão manual necessária')));
+         if(hints.warning)verification.append(line(hints.warning));
+         const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Integridade e procedência';details.append(summary,line('SHA-256 do compactado: '+result.archiveSha256));
+         for(const doc of result.documents)details.append(line(doc.entryPath+' · SHA-256: '+doc.sha256));
+         verification.append(details);
+        }
        }catch(e){verification.textContent=friendlyError(e.message);}
        finally{busy=false;verify.disabled=inspect.disabled=close.disabled=query.disabled=clear.disabled=false;for(const {check,entry} of checks)check.disabled=!!entry.disabled;}
       }),clear=itemButton('Limpar seleção',()=>{for(const {check} of checks)check.checked=false;selected.clear();updateSelection();verification.textContent='';});
-      contents.append(selectionNotice,clear,verify,verification);
+      verification.dataset.archiveVerification='';contents.append(selectionNotice,clear,verify,verification);
      }catch(e){contents.replaceChildren(line(friendlyError(e.message)));}finally{inspect.disabled=false;}
     });inspect.disabled=!row.available;item.append(inspect,contents);list.append(item);
    }
