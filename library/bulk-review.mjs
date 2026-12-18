@@ -1,6 +1,6 @@
 // Pure proposal logic: no filesystem writes, no identity auto-confirmation.
 import { identityHints } from '../desktop/import-identity.mjs';
-import { consoleModelManufacturer,plateIdentity } from './plate-identity.mjs';
+import { consoleModelManufacturer,plateIdentity,taxonomy } from './plate-identity.mjs';
 const normalized=s=>String(s||'').toUpperCase().replace(/[-_ ]/g,'');
 const knownCode=code=>{
  if(/^EDM\d{3}$/.test(code))return {category:'Videogame',manufacturer:'Sony',family:'PlayStation 5',boardCode:'EDM-'+code.slice(-3)};
@@ -12,12 +12,27 @@ const knownCode=code=>{
  if(xbox)return {category:'Videogame',manufacturer:'Microsoft',family:'Xbox 360',boardCode:xbox[1]+' V'+xbox[2]};
  return null; // notebook ODM codes alone cannot establish a retail manufacturer
 };
+// Require an explicit notebook family and maker in native PDF text, not ODM inference.
+function notebookIdentity(key,rows,textFor){
+ if(!/^(?:LA[A-Z0-9]{4,8}|DA0[A-Z0-9]{5,12}|NM[A-Z]\d{3,4}|820\d{4,5}[A-Z]?)$/.test(key))return null;
+ const candidates=[];
+ for(const row of rows.filter(r=>r.kind==='schematic')){
+  const text=textFor(row.id),h=identityHints({text});
+  if(!h.codes.some(c=>c.code===key&&c.evidence.includes('document')))continue;
+  if(h.manufacturers.length!==1)continue;
+  const manufacturer=Object.keys(taxonomy.Notebook).find(v=>v.toUpperCase()===h.manufacturers[0]);
+  if(!manufacturer)continue;
+  const families=taxonomy.Notebook[manufacturer].filter(v=>h.models.some(m=>m.toUpperCase().startsWith(v.toUpperCase()+' ')||m.toUpperCase()===v.toUpperCase()));
+  if(families.length===1)candidates.push({category:'Notebook',manufacturer,family:families[0],boardCode:key});
+ }
+ return candidates.length&&candidates.every(v=>JSON.stringify(v)===JSON.stringify(candidates[0]))?candidates[0]:null;
+}
 export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',refsFor=()=>[],hasConflictingHash=()=>false}={}){
  const key=normalized(code),docs=rows.map(({id,sha256,name,path,kind,size,revision,identityStatus,indexed})=>({id,sha256,name,path,kind,size,revision,identityStatus,indexed}));
  const result={code:key,documents:docs,total,status:'review',reasons:[],identity:null,requiresConfirmation:true,matchingReferences:[]};
  const note=v=>result.reasons.push(v);
  if(total>rows.length||rows.length>50){note('Mais de 50 documentos; revisar variantes separadamente.');return result;}
- const identity=knownCode(key);
+ const identity=knownCode(key)||notebookIdentity(key,rows,textFor);
  if(!identity)note('Fabricante ou família necessita identificação manual.');
  const hashes={boardview:new Set(),schematic:new Set()},revisionSet=new Set();
  let pdfEvidence=false,conflict=false,incomplete=false;
