@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
     const path=webUtils.getPathForFile(file);
     return path?ipcRenderer.invoke('library:inspectOpenedDocument',path):Promise.resolve(null);
   },
+  inspectCatalogBatch: selection => ipcRenderer.invoke('library:inspectCatalogBatch',selection),
   inspectCatalogDocument: id => ipcRenderer.invoke('library:inspectCatalogDocument',id),
   inspectBatch: () => ipcRenderer.invoke('library:inspectBatch'),
   organizeBatch: (fields,id) => ipcRenderer.invoke('library:organizeBatch', fields,id),

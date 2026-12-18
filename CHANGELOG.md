@@ -17,3 +17,8 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - Associação virtual confirmada de arquivos em pastas distintas, preservando originais; persistência independente do índice e verificação de SHA-256.
 - Busca por placas favoritas/recentes, restauração de leitura PDF por identidade e hash, cache limitado dos manifestos durante indexação.
 - 57 testes locais e suíte integrada Chromium/Electron aprovados no run 50212544258. Vínculos/preferências ainda não fazem parte do backup técnico portátil. Nenhuma compilação/publicação.
+
+## v0.5.7 — desenvolvimento, terceiro lote
+- Identificação: fabricante, família e código de placa como únicos obrigatórios, prévia da pasta, demais dados opcionais pesquisáveis.
+- Organização física copy-only `Fabricante/Família/Código`; ação Organizar selecionados, cópia de JSONs técnicos verificados, principais documentos juntos e revisões/variantes por documento.
+- Manifestos e vínculos legados preservados; não migrar nem excluir automaticamente. 59 testes locais aprovados; validação de interface em fila. Sem compilação/publicação.

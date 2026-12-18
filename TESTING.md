@@ -20,3 +20,7 @@
 - Suite Playwright: caso desktop adicional de confirmação de vínculo, favoritos/recentes e leitura de PDF retomada após fechar/reabrir e reiniciar. Workflow exclusivo de testes aprovado em https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50212544258 (commit fb19a99c5c7eca237cdcd1002a69aeaf9ac945e8): instalação, auditorias diagnósticas, sintaxe, lógica e UI Chromium/Electron; sem pacote empacotado.
 
 - Benchmark local Node 24.24.0: 1.000 boardviews pequenos em 500 identidades sintéticas, 549 ms inicial, 179 ms incremental, 1.000/1.000 hashes reutilizados, 21 ms mediana de dez buscas agrupadas, RSS 76 MiB ao final. Não mede PDFs grandes, acervo real ou latência de disco externo.
+
+## Terceiro lote v0.5.7
+- 59/59 testes locais aprovados; fixtures novas: somente três campos requeridos; destino estável com metadados opcionais; seleção de documentos dispersos via hash; adição posterior de PDF; revisão divergente impede pareamento automático; manifesto inicial preservado; JSON técnico copiado pelo hash e não duplicado, divergente preservado na origem; pesquisa de família/modelo/observação.
+- Testes Playwright desktop atualizados para os campos novos, regressão de vínculo virtual e cenário de organização física com confirmação e abertura conjunta. Aguardando execução integrada exclusiva de testes.

@@ -106,7 +106,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     const catalogDialog=page.locator('#library-panel dialog');
     await expect(catalogDialog).toBeVisible();
     await expect(catalogDialog.locator('input[name="boardCode"]')).toHaveAttribute('required','');
-    for(const field of ['manufacturer','model','revision'])await expect(catalogDialog.locator('input[name="'+field+'"]')).not.toHaveAttribute('required','');
+    for(const field of ['manufacturer','family','boardCode'])await expect(catalogDialog.locator('input[name="'+field+'"]')).toHaveAttribute('required','');
+    for(const field of ['category','model','revision','observations'])await expect(catalogDialog.locator('input[name="'+field+'"]')).not.toHaveAttribute('required','');
     await catalogDialog.getByRole('button',{name:'Cancelar',exact:true}).click();
     await expect(catalogDialog).toHaveCount(0);
 
@@ -598,7 +599,7 @@ test('desktop explicit links across folders, favorites, recents and PDF position
   await page.getByLabel('Selecionar manual.pdf para vincular').check();
   await page.getByRole('button',{name:'Vincular selecionados (2)'}).click();
   const dialog=page.locator('#library-panel dialog[open]');
-  for(const [label,value] of [['Categoria','Consoles'],['Fabricante','Fixture'],['Código da placa','EDM-010'],['Revisão confirmada','1'],['Modelos compatíveis (opcional)','Sintético'],['Evidência da identidade','Identificação sintética confirmada']])await dialog.getByLabel(label,{exact:true}).fill(value);
+  for(const [label,value] of [['Fabricante','Fixture'],['Família do equipamento','PlayStation'],['Código da placa','EDM-010']])await dialog.getByLabel(label,{exact:true}).fill(value);
   await dialog.getByRole('button',{name:'Confirmar vínculo'}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await expect(page.locator('.equipment-card')).toContainText('EDM-010');
@@ -626,4 +627,46 @@ test('desktop explicit links across folders, favorites, recents and PDF position
   await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
   await expect(page.locator('#pdf-page')).toHaveValue('2');
  }finally{await app?.close();}
+});
+
+test('desktop physical library uses only three required identification fields and consolidates selected files',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
+ test.setTimeout(90000);
+ const profile=testInfo.outputPath('profile'),root=testInfo.outputPath('materials'),boards=join(root,'loose-pcbs'),pdfs=join(root,'loose-docs');
+ await mkdir(boards,{recursive:true});await mkdir(pdfs,{recursive:true});
+ await writeFile(join(boards,'fixture.bdv'),syntheticBoard);await writeFile(join(pdfs,'manual.pdf'),syntheticPdf());
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
+ try{
+  const page=await app.firstWindow();
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});dialog.showMessageBox=async()=>({response:1});},root);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
+  await expect(page.locator('[data-role=library-location]')).toContainText('materials');
+  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();
+  await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
+  await page.getByLabel('Tipo de pesquisa').selectOption('files');
+  await page.getByLabel('Selecionar fixture.bdv para vincular').check();
+  await page.getByLabel('Selecionar manual.pdf para vincular').check();
+  await page.getByRole('button',{name:'Organizar selecionados (2)'}).click();
+  const dialog=page.locator('#library-panel dialog[open]');
+  await expect(dialog).toBeVisible();
+  const required=await dialog.locator('input[required]').evaluateAll(inputs=>inputs.map(i=>i.name));
+  expect(required).toEqual(['manufacturer','family','boardCode']);
+  for(const [field,value] of [['manufacturer','sony'],['family','PlayStation'],['boardCode','edm010']])await dialog.locator('input[name="'+field+'"]').fill(value);
+  await expect(dialog.locator('.plate-destination')).toContainText('Sony / PlayStation / EDM-010');
+  await dialog.getByRole('button',{name:'Revisar destino'}).click();
+  await expect(page.locator('.equipment-card')).toHaveCount(1);
+  await expect(page.locator('.equipment-card')).toContainText('EDM-010');
+  const {readFile}=await import('node:fs/promises'),dest=join(root,'Sony','PlayStation','EDM-010');
+  expect(await readFile(join(dest,'Boardview.bdv'))).toEqual(syntheticBoard);
+  expect(await readFile(join(dest,'Esquema.pdf'))).toEqual(syntheticPdf());
+  expect(await readFile(join(boards,'fixture.bdv'))).toEqual(syntheticBoard);
+  expect(await readFile(join(pdfs,'manual.pdf'))).toEqual(syntheticPdf());
+  await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+  await expect(page.locator('#filename')).toHaveText('Boardview.bdv');
+  await expect(page.locator('#pdf-status')).toHaveText('Esquema.pdf');
+ }finally{await app.close();}
 });

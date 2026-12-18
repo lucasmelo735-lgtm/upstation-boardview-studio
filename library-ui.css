@@ -23,3 +23,11 @@
 #library-panel [data-role=link-tools][hidden]{display:none}
 #library-panel dialog form label{display:flex;flex-direction:column;gap:4px;margin:8px 0}
 #library-panel dialog{max-height:85vh;max-width:min(650px,90vw);overflow:auto}
+#library-panel .plate-identity-form{display:grid;gap:6px;min-width:min(420px,75vw)}
+#library-panel .plate-identity-form h2{font-size:18px;margin:0 0 6px}
+#library-panel .plate-identity-form label{margin:2px 0}
+#library-panel .plate-identity-form label input{width:100%;box-sizing:border-box;min-width:0}
+#library-panel .plate-identity-form p{margin:4px 0;overflow-wrap:anywhere}
+#library-panel .plate-destination{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:8px;color:var(--accent);font:12px monospace}
+#library-panel .plate-identity-form details{padding:5px 0}
+#library-panel .plate-identity-form details summary{cursor:pointer}

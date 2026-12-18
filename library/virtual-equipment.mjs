@@ -3,12 +3,20 @@ import {readFileSync,statSync} from 'node:fs';
 import {writeFile,rename,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {isAbsolute} from 'node:path';
+import {plateIdentity} from './plate-identity.mjs';
 import {catalogEquipmentKey} from './equipment-search.mjs';
 export const uuid=/^[a-f0-9-]{36}$/;
 const hash=/^[a-f0-9]{64}$/;
 const limit=16*1024*1024;
 const fields=['category','manufacturer','boardCode','revision','model','evidence'];
 export function confirmedIdentity(input){
+ if(input?.layout===2||input?.family!==undefined){
+  const identity=plateIdentity(input);
+  const evidence=input.evidence??'Identificação confirmada manualmente pelo técnico';
+  if(typeof evidence!=='string'||!evidence.trim()||evidence.length>500)throw Error('Evidência inválida');
+  return {...identity,evidence,identityStatus:'confirmed',equipmentKey:catalogEquipmentKey({...identity,identityStatus:'confirmed'},'')};
+ }
+
  if(!input||!fields.every(k=>typeof input[k]==='string'&&input[k].length<=500&&(k==='model'||input[k].trim())))throw Error('Preencha a identidade e a evidência da associação');
  const identity=Object.fromEntries(fields.map(k=>[k,input[k].trim()]));
  const key=catalogEquipmentKey({...identity,identityStatus:'confirmed'},'');

@@ -13,6 +13,8 @@ import { inspectBatch, executeBatch } from './batch-import.mjs';
 import { readEquipment, readEquipmentMetadata, matchesDocument, writeCompatibleModels,readTechnicalRecords } from '../library/workspace.mjs';
 import { parseBoard } from '../formats.js';
 import { loadLinks,saveLinks,confirmedIdentity,uuid } from '../library/virtual-equipment.mjs';
+import { planTechnicalCopies } from '../library/organize-records.mjs';
+import { samePlate,compatibleRevisions } from '../library/plate-identity.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -27,7 +29,7 @@ function classify(entry) {
   const boardCode = entry.name.match(/\b(?:EDM[-_ ]?\d{3}|HEG-CPU-\d{2}|HAC-CPU-\d{2}|LA-[A-Z0-9]{4,8}|820-\d{4,6})\b/i)?.[0];
   const revision = entry.name.match(/\brev(?:ision)?[ ._-]*([A-Z0-9]+(?:\.\d+)*)/i)?.[1];
   const model = entry.name.match(/\b(?:PS[2345](?:[ _-](?:SLIM|FAT|PRO))?|Xbox[ _-](?:360|One|Series)(?:[ _-][SX])?|Switch(?:[ _-](?:OLED|Lite))?)\b/i)?.[0];
-  return { ...entry, equipmentKey:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
+  return { ...entry, equipmentKey:undefined,layout:undefined,family:undefined,observations:undefined,category:undefined,manufacturer: undefined, boardCode, revision, model, identityStatus: 'unconfirmed' };
 }
 
 async function enrichIdentity(entry,cache){
@@ -38,9 +40,10 @@ async function enrichIdentity(entry,cache){
     // One manifest read per folder during a scan; errors are still handled as unconfirmed.
     if(cache){if(!cache.has(folder)){if(cache.size>=512)cache.delete(cache.keys().next().value);cache.set(folder,readEquipmentMetadata(folder).catch(()=>null));}metadata=await cache.get(folder);}
     else metadata=await readEquipmentMetadata(folder);
-    if(matchesDocument(metadata,entry)){
-      const {category,boardCode,revision,manufacturer,model}=metadata.identity;
-      const confirmed={...entry,category,boardCode,revision,manufacturer,model,identityStatus:'confirmed'};
+    const document=matchesDocument(metadata,entry);
+    if(document){
+      const {layout,family,category,boardCode,revision,manufacturer,model,observations}=metadata.identity;
+      const confirmed={...entry,layout,family,category,boardCode,revision:layout===2?document.revision||'':revision,manufacturer,model,observations,identityStatus:'confirmed'};
       return {...confirmed,equipmentKey:catalogEquipmentKey(confirmed,dirname(entry.path))};
     }
   }catch{}
@@ -186,7 +189,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   const metadataSearch=db.prepare(`
     SELECT d.id,d.data,NULL AS page,NULL AS match,NULL AS kind FROM documents d
     WHERE ${activeFilter} AND instr(lower(json_extract(d.data,'$.name') || ' ' || d.path || ' ' ||
-      coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' ||
+      coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' ||
       coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' ||
       json_extract(d.data,'$.kind')),?)>0 LIMIT ?`);
   const listActive=db.prepare(`SELECT d.id,d.data,NULL AS page,NULL AS match,NULL AS kind FROM documents d WHERE ${activeFilter} LIMIT 200`);
@@ -242,7 +245,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   function ensureLinks(){if(linkError)throw Error(linkError);}
   const groupKey=`coalesce(json_extract(d.data,'$.equipmentKey'),json_array('folder',substr(d.path,1,length(d.path)-length(json_extract(d.data,'$.name'))-1)))`;
   const eligible=`${activeFilter} AND json_extract(d.data,'$.identityStatus')='confirmed'`;
-  const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),''))`;
+  const searchText=`lower(coalesce(json_extract(d.data,'$.boardCode'),'') || ' ' || coalesce(json_extract(d.data,'$.model'),'') || ' ' || coalesce(json_extract(d.data,'$.manufacturer'),'') || ' ' || coalesce(json_extract(d.data,'$.family'),'') || ' ' || coalesce(json_extract(d.data,'$.observations'),'') || ' ' || coalesce(json_extract(d.data,'$.category'),'') || ' ' || coalesce(json_extract(d.data,'$.revision'),'') || ' ' || coalesce(json_extract(d.data,'$.name'),''))`;
   const matchGroup=`(?='' OR instr(${searchText},?)>0 OR (?<>'' AND instr(replace(replace(replace(lower(coalesce(json_extract(d.data,'$.boardCode'),'')),'-',''),'_',''),' ',''),?)>0))`;
   const groupPage=db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`);
   const groupCount=db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM equipment_documents d WHERE ${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?))) GROUP BY key)`);
@@ -319,7 +322,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       if(entry.source!==link.source||entry.kind!==link.kind||entry.sha256!==link.sha256)throw Error('Documento alterado; confirme a associação novamente');
       const metadata=await readEquipmentMetadata(dirname(entry.path));
       if(matchesDocument(metadata,entry)&&catalogEquipmentKey({...metadata.identity,identityStatus:'confirmed'},dirname(entry.path))!==link.equipmentKey)throw Error('Identidade confirmada divergente');
-      const doc={...await readDocument(physical.id,null),sha256:link.sha256};
+      const doc={...await readDocument(physical.id,null),sha256:link.sha256,revision:link.revision||''};
       const warnings=[],records=link.kind==='boardview'?await readTechnicalRecords(dirname(entry.path),link.sha256,warnings):[];
       return {identity:link,board:link.kind==='boardview'?doc:null,pdf:link.kind==='schematic'?doc:null,records,warnings};
     },
@@ -331,27 +334,32 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
         if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
         try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash)folders.add(dirname(current.path));}catch{}
       }
-      if(folders.size!==1)return null;
-      const path=join([...folders][0],'Registros_UPStation',hash,type+'.json');
-      try{
-        const info=await stat(path);
-        if(relative(path,await realpath(path))!==''||!info.isFile()||info.size>16*1024*1024)throw Error('Registro inválido');
-        const value=JSON.parse(await readFile(path,'utf8'));
-        if(value.board?.sha256!==hash)throw Error('Hash divergente');
-        return value;
-      }catch(error){if(error.code==='ENOENT')return null;throw error;}
+      let selected=null,serialized=null;
+      for(const folder of folders){
+        const path=join(folder,'Registros_UPStation',hash,type+'.json');
+        try{
+          const info=await stat(path);
+          if(relative(path,await realpath(path))!==''||!info.isFile()||info.size>16*1024*1024)throw Error('Registro inválido');
+          const value=JSON.parse(await readFile(path,'utf8'));
+          if(value.board?.sha256!==hash)throw Error('Hash divergente');
+          const current=JSON.stringify(value);
+          if(serialized!==null&&serialized!==current)throw Error('Registros espelhados conflitantes; preserve e revise as versões.');
+          selected=value;serialized=current;
+        }catch(error){if(error.code!=='ENOENT')throw error;}
+      }
+      return selected;
     },
     async mirrorRecord(hash,type,value){
       if(!/^[a-f0-9]{64}$/.test(hash)||!['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites'].includes(type))throw Error('Registro inválido');
       if(typeof value!=='string'||value.length>16*1024*1024||JSON.parse(value).board?.sha256!==hash)throw Error('Conteúdo inválido');
-      const roots=listSources(),folders=new Set();
+      const roots=listSources(),folders=new Set(),organized=new Set();
       for(const row of byHash.all(hash)){
         const entry=JSON.parse(row.data);
         if(entry.kind!=='boardview'||!roots.some(root=>root.id===entry.source&&root.type==='personal'))continue;
-        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash)folders.add(dirname(current.path));}catch{}
+        try{const current=await catalogEntry(row.id);if(await hashFile(current.path)!==hash)continue;const equipment=await readEquipment(current);if(equipment?.board?.sha256===hash){folders.add(dirname(current.path));if(equipment.identity.layout===2)organized.add(dirname(current.path));}}catch{}
       }
-      if(folders.size!==1)return false;
-      const folder=[...folders][0],target=join(folder,'Registros_UPStation',hash);
+      const candidates=organized.size?organized:folders;if(candidates.size!==1)return false;
+      const folder=[...candidates][0],target=join(folder,'Registros_UPStation',hash);
       for(const dir of [folder,join(folder,'Registros_UPStation'),target]){
         if(dir!==folder)await mkdir(dir).catch(e=>{if(e.code!=='EEXIST')throw e;});
         if(relative(dir,await realpath(dir))!=='')throw Error('Destino redirecionado');
@@ -422,10 +430,32 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       try{return await mutationTask;}finally{mutationTask=null;}
     },
     inspectBatch: paths => inspectBatch(paths, loadPdf),
+    async inspectCatalogBatch(selection){
+      if(!Array.isArray(selection)||!selection.length||selection.length>50||selection.some(r=>typeof r?.id!=='string'||!uuid.test(r.id)||!/^[a-f0-9]{64}$/.test(r.sha256)))throw Error('Selecione até 50 arquivos do catálogo');
+      const entries=[];
+      for(const {id,sha256} of selection){
+        const entry=await catalogEntry(id);
+        if(!documentKinds.has(entry.kind)||entry.sha256!==sha256||await hashFile(entry.path)!==sha256)throw Error('Documento alterado; atualize o catálogo');
+        const metadata=await readEquipmentMetadata(dirname(entry.path));
+        const doc=matchesDocument(metadata,entry);
+        entries.push({...entry,confirmed:doc?metadata.identity:null,confirmedRevision:doc?(metadata.identity.layout===2?doc.revision:metadata.identity.revision):''});
+      }
+      const result=await inspectBatch(entries.map(e=>e.path),loadPdf);
+      for(const entry of result.entries){
+        const selected=entries.find(e=>e.path===entry.path);
+        if(entry.sha256!==selected.sha256)throw Error('Documento alterado durante a análise');
+        if(selected.confirmed){entry.confirmed=selected.confirmed;entry.confirmedRevision=selected.confirmedRevision;}
+      }
+      const confirmed=entries.find(e=>e.confirmed?.layout===2)?.confirmed||entries.find(e=>e.confirmed)?.confirmed;
+      if(confirmed){
+        for(const k of ['manufacturer','family','boardCode','model','category'])if(confirmed[k])result[k]=confirmed[k];
+      }
+      return result;
+    },
     async inspectCatalogDocument(id){
       const entry=await catalogEntry(id);
       if(!documentKinds.has(entry.kind)||await hashFile(entry.path)!==entry.sha256)throw Error('Documento alterado ou inválido');
-      return inspectBatch([entry.path],loadPdf);
+      return this.inspectCatalogBatch([{id,sha256:entry.sha256}]);
     },
     async hasActiveHash(hash){
       if(!/^[a-f0-9]{64}$/.test(hash))return false;
@@ -440,9 +470,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     async planBatch(entries, identity, directory) {
       const root = await realpath(directory);
       const plan = planBatchImport(entries, identity, root);
+      for(const entry of entries)if(entry.confirmed?.layout===2&&!samePlate(entry.confirmed,plan.identity))throw Error('Arquivo já confirmado para outra placa: '+entry.name);
+      for(const entry of entries)if(entry.confirmedRevision&&!compatibleRevisions(entry.confirmedRevision,plan.identity.revision))throw Error('Revisão confirmada divergente: '+entry.name);
       if(listSources().some(source => source.type !== 'personal' && (source.path===root || contains(source.path,root) || contains(root,source.path))))throw Error('Destino sobrepõe uma fonte protegida');
       const candidates = [...new Set(entries.map(e=>e.sha256))].flatMap(hash=>byHash.all(hash).map(row=>JSON.parse(row.data)));
-      return {...await reconcileDuplicates(plan,candidates,root,listSources()),root};
+      return {...await reconcileDuplicates(plan,candidates,root,listSources()),...(plan.identity.layout===2?await planTechnicalCopies(entries,plan.folder):{}),root};
     },
     async copyBatch(entries, identity, root, approved) {
       if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
@@ -506,7 +538,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const groups=groupPage.all(...args,filter,30,offset).map(({key})=>{
         const documents=groupDocs.all(ids,key).map(row=>({...JSON.parse(row.data),id:row.id}));
         const first=documents[0],models=[...new Set(documents.flatMap(d=>(d.model||'').split(';').map(v=>v.trim()).filter(Boolean)))];
-        return {key,category:first.category,manufacturer:first.manufacturer,boardCode:first.boardCode,revision:first.revision,models,documents};
+        return {key,layout:first.layout,category:first.category,family:first.family,manufacturer:first.manufacturer,boardCode:first.boardCode,revision:first.layout===2?'':first.revision,revisions:[...new Set(documents.map(d=>d.revision).filter(Boolean))],models,documents};
       });
       return {total,groups,linkError};
     },

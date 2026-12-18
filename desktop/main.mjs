@@ -276,6 +276,17 @@ else app.whenReady().then(() => {
       return {...result,batchId:batch.id};
     }finally{inspecting=false;}
   });
+  handle('inspectCatalogBatch',async selection=>{
+    if(inspecting||organizing)throw Error('Importação em andamento');
+    inspecting=true;batch=null;
+    try{
+      const config=await libraryCall('libraryConfiguration');
+      if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
+      const result=await libraryCall('inspectCatalogBatch',selection);
+      batch={id:randomUUID(),entries:result.entries,activePath:config.activePath};
+      return {...result,batchId:batch.id};
+    }finally{inspecting=false;}
+  });
   handle('inspectBatch', async () => {
     if(inspecting||organizing)throw Error('Importação em andamento');
     inspecting=true;batch=null;
@@ -293,13 +304,12 @@ else app.whenReady().then(() => {
   handle('organizeBatch', async (fields,batchId) => {
     if(inspecting||organizing||!batch||batch.id!==batchId)throw Error('Lote alterado; selecione novamente os documentos');
     organizing=true;
-    const entries=batch.entries,originalRoot=batch.activePath;batch=null;
+    const entries=batch.entries,originalRoot=batch.activePath;
     try{
-    const keys=['category','manufacturer','model','boardCode','revision','observations'];
-    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=(k==='model'?25000:500))||!fields?.boardCode?.trim()||!fields?.category?.trim())throw Error('Informe a categoria e o código da placa');
+    const keys=['manufacturer','family','boardCode','category','model','revision','observations'];
+    if(!keys.every(k=>fields?.[k]==null||typeof fields[k]==='string'&&fields[k].length<=(k==='model'?25000:500))||!['manufacturer','family','boardCode'].every(k=>fields?.[k]?.trim()))throw Error('Informe fabricante, família e código da placa');
     const identity=Object.fromEntries(keys.map(k=>[k,(fields[k]||'').trim()]));
-    identity.manufacturer ||= 'Fabricante não informado';
-    identity.revision ||= 'Revisão não informada';
+    identity.layout=2;
     identity.models=[...new Set(identity.model.split(/[;\n]/).map(v=>v.trim()).filter(Boolean))];
     identity.model=identity.models.join('; ');
     identity.evidence=['Identificação confirmada manualmente pelo técnico'];identity.status='confirmed';
@@ -307,11 +317,11 @@ else app.whenReady().then(() => {
     if(!config.activePath)throw Error('Configure a pasta da biblioteca primeiro');
     if(originalRoot&&originalRoot!==config.activePath)throw Error('Pasta da biblioteca alterada; abra o documento novamente');
     const plan=await libraryCall('planBatch',entries,identity,config.activePath);
-    const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Já existe no destino: '+p.existing),...plan.catalogDuplicates.map(p=>'Cópia idêntica em outra pasta: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
-    const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar importação',message:plan.proposed.length+' novas cópias',detail,buttons:['Cancelar','Confirmar'],defaultId:0,cancelId:0});
-    if(answer.response!==1)return null;
+    const detail=[...plan.proposed.map(p=>p.source+' → '+p.destination),...(plan.technicalCopies||[]).map(p=>'Registro técnico: '+p.source+' → '+p.destination),...(plan.technicalWarnings||[]).map(v=>'Registro preservado na origem: '+v),...plan.existingDuplicates.map(p=>'Já existe no destino: '+p.existing),...plan.catalogDuplicates.map(p=>'Cópia idêntica em outra pasta: '+p.existing),...plan.duplicates.map(p=>'Duplicado no lote: '+p)].join('\n');
+    const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar importação',message:plan.proposed.length+' novas cópias em '+plan.folder,detail,buttons:['Cancelar','Confirmar'],defaultId:0,cancelId:0});
+    if(answer.response!==1){batch=null;return null;}
     if((await libraryCall('libraryConfiguration')).activePath!==config.activePath)throw Error('Pasta da biblioteca alterada; confirme novamente');
-    return await libraryCall('copyBatch',entries,identity,plan.root,plan);
+    const result=await libraryCall('copyBatch',entries,identity,plan.root,plan);batch=null;return result;
     }finally{organizing=false;}
   });
   createWindow();

@@ -5,7 +5,8 @@ import {identityHints,proposeAssociation} from './import-identity.mjs';
 import {planBatchImport,copyPlannedFile} from '../library/organize.mjs';
 import {indexDocument} from '../library/index-content.mjs';
 import {parseBoard} from '../formats.js';
-import {readEquipmentMetadata,writeCompatibleModels,identityFields} from '../library/workspace.mjs';
+import {compatibleRevisions} from '../library/plate-identity.mjs';
+import {readEquipmentMetadata,writeCompatibleModels,sameEquipmentIdentity} from '../library/workspace.mjs';
 const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
 export async function inspectBatch(paths,loadPdf){
  if(!Array.isArray(paths)||!paths.length||paths.length>50)throw Error('Selecione até 50 documentos do mesmo equipamento');
@@ -30,11 +31,11 @@ export async function executeBatch(plan,root){
  const manifest=join(plan.folder,'Identificacao.json');
  // Existing manifest must never be overwritten.
  const exists=async p=>{try{await stat(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}};
- for(const item of plan.proposed)if(await exists(item.destination))throw Error('Destino já existe: '+item.destination);
+ for(const item of [...plan.proposed,...(plan.technicalCopies||[])])if(await exists(item.destination))throw Error('Destino já existe: '+item.destination);
  let metadata=null;
  if(await exists(manifest)){
   metadata=await readEquipmentMetadata(plan.folder);
-  if(!metadata||identityFields.some(k=>metadata.identity[k]!==plan.identity[k]))throw Error('Identificação existente incompatível');
+  if(!metadata||!sameEquipmentIdentity(metadata.identity,plan.identity))throw Error('Identificação existente incompatível');
  }
  const prior=metadata?.primary,priorDocs=new Map(metadata?.docs),priorModels=new Set(metadata?.identity.models||[]);
  const collectModels=m=>{for(const v of [...(Array.isArray(m.models)?m.models:[]),...(typeof m.model==='string'?m.model.split(';'):[])])if(typeof v==='string'&&v.trim())priorModels.add(v.trim());};
@@ -42,15 +43,17 @@ export async function executeBatch(plan,root){
  if(priorModels.size>50||[...priorModels].some(v=>v.length>500))throw Error('Modelos inválidos');
  const copied=[];
  try{
-  for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
-  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source}));
+  const docs=[...plan.proposed,...(plan.existingDuplicates||[]).map(x=>({...x,destination:x.existing}))].map(x=>({name:basename(x.destination),kind:x.kind,sha256:x.sha256,source:x.source,...(plan.identity.layout===2?{revision:x.revision??plan.identity.revision}: {})}));
   let added=0;
   for(const d of docs){
    const prior=priorDocs.get(d.name.toLowerCase());
-   if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind))throw Error('Documento existente incompatível');
+   if(prior&&(prior.sha256!==d.sha256||prior.kind!==d.kind||plan.identity.layout===2&&!compatibleRevisions(prior.revision,d.revision)))throw Error('Documento existente incompatível; revise a identificação');
    if(!prior){priorDocs.set(d.name.toLowerCase(),d);added++;}
+   else if(plan.identity.layout===2&&!prior.revision&&d.revision){priorDocs.set(d.name.toLowerCase(),{...prior,revision:d.revision});added++;}
   }
-  if(added||prior&&!metadata.overridden&&priorModels.size>previousCount){
+  for(const item of plan.proposed){await copyPlannedFile(item,canonical);copied.push(item.destination);}
+  const newMetadata=plan.identity.layout===2&&prior&&((plan.identity.observations&&!metadata.identity.observationList?.includes(plan.identity.observations))||(plan.identity.category&&!metadata.identity.categories?.includes(plan.identity.category)));
+  if(added||newMetadata||prior&&!metadata.overridden&&priorModels.size>previousCount){
    const record={...prior,...plan.identity,evidence:[...new Set([...(prior?.evidence??[]),...plan.identity.evidence])],models:[...priorModels],model:[...priorModels].join('; '),documents:[...priorDocs.values()]};
    if(prior){
     // Preserve the original manifest; supplemental records are immutable.
@@ -58,8 +61,9 @@ export async function executeBatch(plan,root){
     await writeFile(join(plan.folder,'Identificacao-complemento-'+suffix+'.json'),JSON.stringify(record,null,2),{flag:'wx'});
    }else await writeFile(manifest,JSON.stringify(record,null,2),{flag:'wx'});
   }
+  for(const item of plan.technicalCopies||[])await copyPlannedFile(item,canonical);
   if(metadata?.overridden&&priorModels.size>previousCount)await writeCompatibleModels(plan.folder,metadata,[...priorModels]);
  }catch(e){throw Error(e.message+'; cópias concluídas: '+copied.join(', '));}
- return {folder:plan.folder,copied,duplicates:plan.duplicates};
+ return {folder:plan.folder,copied,duplicates:plan.duplicates,technicalCopied:(plan.technicalCopies||[]).map(x=>x.destination),technicalWarnings:plan.technicalWarnings||[]};
 }
 
