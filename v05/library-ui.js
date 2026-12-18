@@ -10,7 +10,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <button data-action="import">Importar material técnico</button><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
 <div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><input data-role="query" placeholder="Arquivo, placa, componente, NET ou texto"></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
-<div data-role="results"></div>`;
+<button data-action="review">Fila de revisão</button><div data-role="review" hidden></div><div data-role="results"></div>`;
 document.body.append(panel);
 const toggle = document.createElement('button');
 toggle.textContent = 'Biblioteca';
@@ -64,7 +64,7 @@ async function search() {
               panel.hidden = true;
             } catch (error) { status(error.message); }
           };
-          item.append(open);
+          item.append(open,previewButton(row));
           if(api.addCompatibleModels&&row.identityStatus==='confirmed'){
             const edit=document.createElement('button');edit.textContent='Editar modelos';
             edit.onclick=()=>{
@@ -125,10 +125,54 @@ action('folder').onclick = async () => {
   try { await api.addSource('personal'); await refresh(); }
   catch (error) { status(error.message); }
 };
+async function previewDocument(row){
+ const dialog=document.createElement('dialog'),title=line(row.name),close=document.createElement('button'),surface=document.createElement('canvas'),info=line('Carregando pré-visualização…');
+ close.textContent='Fechar';close.onclick=()=>dialog.close();surface.style.maxWidth='100%';surface.style.height='auto';dialog.style.maxWidth='90vw';dialog.append(title,close,info,surface);panel.append(dialog);
+ let task,worker,renderTask,rejectWorker,closed=false;
+ dialog.addEventListener('close',()=>{closed=true;renderTask?.cancel();worker?.terminate();rejectWorker?.(Error('Prévia encerrada'));if(task)void task.destroy().catch(()=>{});surface.width=surface.height=0;dialog.remove();},{once:true});
+ dialog.showModal();
+ try{
+ if(row.size>64*1024*1024)throw Error('Prévia limitada a 64 MB. Use Abrir para o documento completo.');
+ const doc=await api.openDocument(row.id,row.page??null);if(closed)return;
+ if(doc.kind==='schematic'){
+ const lib=await import('./vendor/pdfjs/pdf.mjs');if(closed)return;lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',import.meta.url).href;
+ task=lib.getDocument({data:new Uint8Array(doc.bytes),isEvalSupported:false,enableXfa:false,cMapUrl:new URL('./vendor/pdfjs/cmaps/',import.meta.url).href,cMapPacked:true,standardFontDataUrl:new URL('./vendor/pdfjs/standard_fonts/',import.meta.url).href});
+ const pdf=await task.promise;if(closed)return;const page=await pdf.getPage(Math.max(1,Math.min(pdf.numPages,doc.page||1)));if(closed)return;
+ const v=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(900/v.width,650/v.height,2)});surface.width=Math.ceil(viewport.width);surface.height=Math.ceil(viewport.height);renderTask=page.render({canvasContext:surface.getContext('2d'),viewport});await renderTask.promise;renderTask=null;if(!closed)info.textContent='Página '+page.pageNumber+' de '+pdf.numPages;
+ }else{
+ worker=new Worker('worker.js',{type:'module'});const bytes=new Uint8Array(doc.bytes);
+ const board=await new Promise((resolve,reject)=>{rejectWorker=reject;worker.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.board);worker.onerror=e=>reject(Error(e.message));worker.postMessage({bytes,name:doc.name},[bytes.buffer]);});worker.terminate();worker=null;rejectWorker=null;if(closed)return;
+ const b=board.bounds,w=b.maxX-b.minX,h=b.maxY-b.minY;if(!(w>0&&h>0))throw Error('Geometria indisponível');
+ const scale=Math.min(860/w,560/h);surface.width=Math.ceil(w*scale)+24;surface.height=Math.ceil(h*scale)+24;const ctx=surface.getContext('2d');ctx.fillStyle='#292e28';ctx.fillRect(0,0,surface.width,surface.height);ctx.fillStyle='#d6c18a';
+ for(const p of board.pins||[]){const x=12+(p.x-b.minX)*scale,y=12+(b.maxY-p.y)*scale;ctx.fillRect(x,y,Math.max(1,Math.min(6,(p.w||1)*scale)),Math.max(1,Math.min(6,(p.h||1)*scale)));}
+ info.textContent='Prévia dos pads · '+(board.parts?.length||0)+' componentes · '+(board.pins?.length||0)+' pads';
+ }
+ }catch(e){if(!closed)info.textContent=e.message;}finally{worker?.terminate();worker=null;rejectWorker=null;if(task){await task.destroy().catch(()=>{});task=null;}}
+}
+function previewButton(row){const b=document.createElement('button');b.textContent='Pré-visualizar';b.onclick=()=>void previewDocument(row);return b;}
+let reviewOffset=0;
+async function renderReview(){
+ const box=get('review');box.hidden=false;
+ try{
+ const data=await api.reviewQueue(reviewOffset);box.replaceChildren(line('Pendências: '+data.total));
+ for(const row of data.rows){
+ const item=document.createElement('div');item.append(line([row.name,row.identityStatus!=='confirmed'?'Identificação pendente':'',!row.indexed?'Conteúdo não indexado':'',row.change==='unavailable'?'Indisponível':'',row.indexError].filter(Boolean).join(' · ')));
+ const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Detalhes do documento';preview.append(summary,line(row.path),line([row.boardCode,row.revision,row.model].filter(Boolean).join(' · ')||'Identificação não confirmada'));item.append(preview);if(row.change!=='unavailable')item.append(previewButton(row));
+ if(row.change!=='unavailable'&&row.identityStatus!=='confirmed'){const b=document.createElement('button');b.textContent='Revisar identificação';b.onclick=async()=>{b.disabled=true;try{await importBatch(await api.inspectCatalogDocument(row.id));await renderReview();}catch(e){status(e.message);}finally{b.disabled=false;}};item.append(b);}
+ box.append(item);
+ }
+ for(const [label,delta,disabled] of [['Anterior',-100,reviewOffset===0],['Próxima',100,reviewOffset+100>=data.total]]){const b=document.createElement('button');b.textContent=label;b.disabled=disabled;b.onclick=()=>{reviewOffset+=delta;void renderReview();};box.append(b);}
+ }catch(e){status(e.message);}
+}
+action('review').disabled=!api?.reviewQueue;action('review').onclick=()=>{if(!get('review').hidden){get('review').hidden=true;return;}reviewOffset=0;void renderReview();};
+const scanPause=document.createElement('button');scanPause.textContent='Pausar indexação';scanPause.hidden=true;action('scan').after(scanPause);
+let scanPaused=false;scanPause.onclick=async()=>{try{scanPaused=await api.pauseScan(!scanPaused);scanPause.textContent=scanPaused?'Retomar indexação':'Pausar indexação';}catch(e){status(e.message);}};
 async function scan(force=false) {
+  let progress;
   try {
     action('scan').disabled = action('rehash').disabled = true;
     status('Atualizando catálogo local…');
+    if(api.pauseScan&&api.scanStatus){scanPause.hidden=false;scanPaused=false;scanPause.textContent='Pausar indexação';progress=setInterval(async()=>{try{const p=await api.scanStatus();status((p.paused?'Pausado · ':'')+(p.phase==='inventory'?'Varredura':'Indexação')+' · '+p.processed+(p.total?' / '+p.total:''));}catch{}},500);}
     const report = await api.scan(force);
     get('changes').replaceChildren(
       line(`${report.reused} hashes reaproveitados · ${report.hashed} calculados · ${report.added} novos · ${report.modified} alterados · ${report.removed} removidos · ${report.unavailable} indisponíveis · ${report.indexErrors} erros de indexação · ${report.errors} erros de leitura`),
@@ -137,7 +181,7 @@ async function scan(force=false) {
     );
     await refresh();
   } catch (error) { status(error.message); }
-  finally { action('scan').disabled = action('rehash').disabled = false; }
+  finally { clearInterval(progress);scanPause.hidden=true;action('scan').disabled = action('rehash').disabled = false; }
 };
 action('scan').onclick=()=>scan();
 action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};
@@ -265,7 +309,7 @@ window.addEventListener('upstation-board-ready',async()=>{
 /* Recent documents are local, independent of the optional library. */
 const recentButton=document.createElement('button');
 recentButton.type='button';recentButton.textContent='Recentes';
-document.getElementById('filename').after(recentButton);
+document.querySelector('header').append(recentButton);
 function recentDB(){return new Promise((resolve,reject)=>{
  const req=indexedDB.open('upstation-recent-documents',1);
  req.onupgradeneeded=()=>req.result.createObjectStore('files',{keyPath:'hash'});
