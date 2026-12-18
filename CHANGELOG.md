@@ -1,5 +1,10 @@
 # Histórico resumido
 
+## v0.5.8 — quinto lote (desenvolvimento)
+- Inspector de pads/NETs compacto e virtualizado, filtros/posição por contexto e navegação por teclado.
+- Navegação hierárquica somente para layout 3 disponível, mantendo pesquisa global de legados.
+- 78/79 local (decoder oficial omitido); validação Windows pendente. Sem build/publicação.
+
 ## v0.5.8 — quarto lote (desenvolvimento)
 - Corrigido módulo plate-identity.js bloqueado no Electron; lista de assets restritiva e teste do grafo de dependências.
 - Navegação por pastas confirmadas, contagem de placas, filtros indexados, paginação e ação Abrir pasta.

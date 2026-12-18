@@ -102,3 +102,18 @@ header>.archive-open{flex:0 0 auto;width:auto;margin:0;white-space:nowrap}
 @media(max-width:1100px) and (max-height:690px){
  body>header #filename{flex:1 1 75px;max-width:15vw}
 }
+
+/* v0.5.8: dense pad inspector. A single list replaces stacked cards. */
+.inspector-point-list{position:relative;overflow:auto;max-height:min(360px,46vh);border-block:1px solid var(--line);scrollbar-width:thin;overscroll-behavior:contain}
+.point-list-content{position:relative;min-height:28px}
+.inspector-pane .compact-point{position:absolute;left:0;right:0;display:grid;grid-template-columns:minmax(27px,auto) minmax(0,1fr) auto;align-items:center;gap:7px;width:100%;height:30px;padding:3px 5px;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;font-size:11px;text-align:left;white-space:nowrap;overflow:hidden}
+.inspector-pane .compact-point:hover{background:#414944}
+.inspector-pane .compact-point.point-selected{background:#57533a;box-shadow:inset 2px 0 var(--bv-selected,#ffe078);color:var(--bv-selected,#ffe078)}
+.compact-point .point-ref{max-width:100px;overflow:hidden;text-overflow:ellipsis}
+.compact-point .point-net-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.compact-point .point-face{font-size:10px;color:var(--muted)}
+.compact-point.point-other-face .point-face{font-style:italic}
+.compact-point:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.point-list-summary{font-size:11px;color:var(--muted);padding:2px 0}
+.point-list-summary[hidden]{display:none}
+#component-pads>input,#netpoints>input{padding:5px 7px;margin:4px 0}

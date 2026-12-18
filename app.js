@@ -4,7 +4,7 @@ import { openComparison } from './comparison.js';
 import {componentGeometry,explicitFirstPin,polygonContains} from './footprints.js';
 import {boardColors,pointTone,showLogical,logicalConnections,traceOpacity,visualTraceWidth,relatedNetCandidates,groundDisplayName} from './visualization.js';
 import { askText } from './ui-dialog.js';
-import {worldToScreen,screenToWorld,fitScale,anchoredZoom,screenBounds,buildSpatialIndex,lineBounds,pointBounds,buildBoardSearch} from './navigation.js';
+import {worldToScreen,screenToWorld,fitScale,anchoredZoom,screenBounds,buildSpatialIndex,lineBounds,pointBounds,buildBoardSearch,pointListWindow} from './navigation.js';
 const $=id=>document.getElementById(id), canvas=$('board'),ctx=canvas.getContext('2d'),vp=$('viewport');
 let visualColors={...boardColors};
 const palette=['#efaa52','#d379bd','#37cfbf','#5da0ec','#c8bd5d','#9f86e9','#f488c5','#9ad76b','#dda866','#70afe0','#8bd5ba','#d0a9ef','#b8c778','#9a9cea','#61b0ac','#f07b65'];
@@ -379,7 +379,7 @@ function renderFavorites(container){
 }
 const inspectorTabs=[...document.querySelectorAll('.inspector-tabs [role=tab]')];
 function showInspector(key,{focus=false}={}){
- for(const b of inspectorTabs){const active=b.id==='tab-'+key;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;$(b.getAttribute('aria-controls')).hidden=!active;if(active&&focus)b.focus();}
+ for(const b of inspectorTabs){const active=b.id==='tab-'+key;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;$(b.getAttribute('aria-controls')).hidden=!active;if(active&&focus)b.focus();} const pointList=$(key==='pads'?'component-pads':key==='nets'?'netpoints':'selection')?.querySelector('.inspector-point-list');pointList?.dispatchEvent(new Event('upstation-list-visible'));
  try{localStorage.setItem('upstation-inspector-tab',key);}catch{}
  if(board&&fingerprint)schedule();
 }
@@ -416,16 +416,60 @@ function renderRelatedNets(container){
  let shown=0;const list=el('div');function more(){const end=Math.min(shown+100,candidates.length);for(const item of candidates.slice(shown,end)){const button=btn(item.ref+' · '+netName(item.net),()=>{const p=locate(item.pointId);if(p)focusPoint(p);else selectNet(item.net);},'point');button.title='NET diferente · confira no esquema';list.append(button);}shown=end;next.hidden=shown>=candidates.length;}const next=btn('Mostrar mais',more);panel.append(list,next);more();
  container.append(panel);
 }
+// Only store small view state, not references to closed board data.
+const pointListStates=new Map();
 function appendPointList(container,points,isNet){
- const sorted=[...points].sort((a,b)=>Number(b.id===selected?.id)-Number(a.id===selected?.id)||Number(visible(b))-Number(visible(a)));
- const list=el('div',undefined,'inspector-point-list'),filter=el('input');filter.placeholder='Filtrar pontos';filter.setAttribute('aria-label',isNet?'Filtrar pads da NET':'Filtrar pads do componente');
- let limit=150,query='';
- function drawList(){list.replaceChildren();const rows=query?sorted.filter(a=>(pointLabel(a)+' '+netName(a.net)+' '+face(a)).toLowerCase().includes(query)):sorted;
- for(const a of rows.slice(0,limit)){let b=btn(pointLabel(a),()=>focusPoint(a),'point '+(a.id===selected?.id?'point-selected':!visible(a)?'point-other-face':isNet?'point-net':''));b.append(el('small',netName(a.net)+' · '+face(a)+(!visible(a)?' · outra face':'')));list.append(b);}
- if(rows.length>limit)list.append(btn('Mostrar mais ('+(rows.length-limit)+')',()=>{limit+=150;drawList();}));if(!rows.length)list.append(el('small','Nenhum ponto encontrado','muted'));}
- if(points.length>12){container.append(filter);filter.oninput=()=>{query=filter.value.trim().toLowerCase();limit=150;drawList();};}
- container.append(list);drawList();
+ const key=JSON.stringify([fingerprint,isNet?'net':'component',isNet?net:part]);
+ const state=pointListStates.get(key)||{query:'',scroll:0};pointListStates.delete(key);pointListStates.set(key,state);
+ while(pointListStates.size>64)pointListStates.delete(pointListStates.keys().next().value);
+ const visibleRows=[],otherRows=[];
+ for(const a of points)(visible(a)?visibleRows:otherRows).push(a);
+ const ordered=visibleRows.concat(otherRows);
+ const list=el('div',undefined,'inspector-point-list'),content=el('div',undefined,'point-list-content'),filter=el('input'),summary=el('div',undefined,'point-list-summary');
+ const rowHeight=30,maxHeight=360;let rows=ordered,start=-1,end=-1;
+ list.setAttribute('role','group');list.setAttribute('aria-label',isNet?'Pontos da NET':'Pads do componente');
+ filter.placeholder='Filtrar pontos';filter.maxLength=240;filter.value=state.query;filter.setAttribute('aria-label',isNet?'Filtrar pads da NET':'Filtrar pads do componente');
+ function draw(){
+  const range=pointListWindow(rows.length,list.scrollTop,maxHeight,rowHeight);
+  if(range.start===start&&range.end===end)return;
+  start=range.start;end=range.end;content.replaceChildren();
+  for(let i=start;i<end;i++){
+   const a=rows[i],active=a.id===selected?.id,shown=visible(a),label=pointLabel(a),netLabel=netName(a.net),sideLabel=face(a);
+   const b=btn('',()=>{const keyboard=b.matches(':focus-visible');focusPoint(a);if(keyboard)container.querySelector('.compact-point.point-selected')?.focus({preventScroll:true});},'point compact-point '+(active?'point-selected ':!shown?'point-other-face ':isNet?'point-net ':''));
+   b.style.top=(i*rowHeight)+'px';b.dataset.index=String(i);b.title=label+' · '+netLabel+' · '+sideLabel+(!shown?' · outra face':'');b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(active));
+   b.append(el('span',a.ref?(isNet?a.ref+'.'+a.pin:String(a.pin)):'Via','point-ref'),el('span',netLabel,'point-net-name'),el('span',sideLabel==='indefinido'?'—':sideLabel,'point-face'));content.append(b);
+  }
+  if(!rows.length)content.append(el('small','Nenhum ponto encontrado','muted'));
+ }
+ function apply(restore=false){
+  const q=state.query.trim().toLowerCase();
+  rows=q?ordered.filter(a=>(pointLabel(a)+' '+netName(a.net)+' '+face(a)).toLowerCase().includes(q)):ordered;
+  summary.textContent=q?rows.length+' / '+points.length+' pontos':'';
+  summary.hidden=!q;
+  const height=Math.max(28,rows.length*rowHeight);
+  list.style.height=Math.min(height,maxHeight)+'px';content.style.height=height+'px';
+  start=end=-1;
+  if(restore){
+   const i=rows.findIndex(a=>a.id===selected?.id),view=Math.min(maxHeight,list.clientHeight||Math.max(30,innerHeight*.46));
+   if(i>=0){const y=i*rowHeight;if(y<state.scroll)state.scroll=y;else if(y+rowHeight>state.scroll+view)state.scroll=y+rowHeight-view;}
+  }
+  list.scrollTop=restore?state.scroll:0;draw();
+ }
+ list.addEventListener('scroll',()=>{if(!list.clientHeight)return;state.scroll=list.scrollTop;draw();},{passive:true});
+ list.addEventListener('keydown',e=>{
+  const index=Number(e.target.dataset.index);if(!Number.isInteger(index))return;
+  const next=e.key==='ArrowDown'?index+1:e.key==='ArrowUp'?index-1:e.key==='Home'?0:e.key==='End'?rows.length-1:null;
+  if(next===null)return;e.preventDefault();const n=Math.max(0,Math.min(rows.length-1,next));
+  if(n*rowHeight<list.scrollTop)list.scrollTop=n*rowHeight;
+  else if((n+1)*rowHeight>list.scrollTop+list.clientHeight)list.scrollTop=(n+1)*rowHeight-list.clientHeight;
+  state.scroll=list.scrollTop;draw();content.querySelector('[data-index="'+n+'"]')?.focus({preventScroll:true});
+ });
+ if(points.length>12||state.query){container.append(filter,summary);filter.oninput=()=>{state.query=filter.value.slice(0,240);state.scroll=0;apply();};}
+ list.append(content);container.append(list);apply(true);
+ // Hidden tabs have no layout; restore their stored offset when opened.
+ list.addEventListener('upstation-list-visible',()=>{list.scrollTop=state.scroll;start=end=-1;draw();});
 }
+
 function setSide(s,reset=false){
  if(!['all','TOP','BOTTOM'].includes(s))return;
  const previous=side;side=s;

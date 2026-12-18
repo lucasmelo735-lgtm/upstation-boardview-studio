@@ -38,3 +38,12 @@ test('board search prioritizes exact references, retains ambiguous aliases and p
  assert.equal(first.total,220);assert.equal(first.rows.length,100);assert.equal(next.rows.length,100);
  assert.equal(new Set([...first.rows,...next.rows].map(r=>r.item.ref)).size,200);
 });
+
+test('pad inspector limits mounted rows and reaches the last pad',async()=>{
+ const {pointListWindow}=await import('../navigation.js');
+ assert.deepEqual(pointListWindow(10000,0,360),{start:0,end:15});
+ assert.deepEqual(pointListWindow(10000,3000,360),{start:97,end:115});
+ assert.deepEqual(pointListWindow(10000,299640,360),{start:9985,end:10000});
+ assert.deepEqual(pointListWindow(0,0,360),{start:0,end:0});
+ assert.deepEqual(pointListWindow(3,0,360),{start:0,end:3});
+});

@@ -21,11 +21,15 @@ test('lazy folder navigation counts physical equipment, applies filters before p
  const sony=await add('Videogame','Sony','PlayStation 5','EDM-010',true);
  await add('Videogame','Microsoft','Xbox 360','Corona V2');
  await Promise.all(Array.from({length:33},(_,i)=>add('Notebook','Dell','Inspiron','FIX-'+String(i).padStart(2,'0'))));
+ const legacy=join(root,'legacy');await mkdir(legacy);
+ await writeFile(join(legacy,'Boardview.bdv'),syntheticBoard);
+ await writeFile(join(legacy,'Identificacao.json'),JSON.stringify({layout:2,status:'confirmed',category:'Videogame',manufacturer:'Sony',family:'PlayStation 5',boardCode:'EDM-OLD',revision:'',evidence:['fixture'],documents:[{name:'Boardview.bdv',kind:'boardview',sha256:hash(syntheticBoard)}]}));
  await writeFile(join(root,'unconfirmed.bdv'),syntheticBoard);
  const api=openLibrary(join(profile,'index.sqlite'),{getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>{throw Error('fixture');}});
  t.after(async()=>{api.close();await rm(base,{recursive:true,force:true});});
  await api.scan();
  assert.equal(await api.readEquipmentRecordsByHash(hash(syntheticBoard)),null); // ambiguous exact copies
+ assert.equal(api.searchPlates('EDM-OLD').total,1);assert.equal(api.searchPlates('EDM-OLD',0,null,['Videogame']).total,0);
  assert.deepEqual(api.browsePlateFolders().folders.map(r=>({...r})),[{name:'Notebook',count:33},{name:'Videogame',count:2}]);
  assert.deepEqual(api.browsePlateFolders(['Videogame']).folders.map(r=>({...r})),[{name:'Microsoft',count:1},{name:'Sony',count:1}]);
  assert.equal(api.browsePlateFolders(['Videogame','Sony']).folders[0].name,'PlayStation 5');

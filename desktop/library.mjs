@@ -311,12 +311,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     if(!Array.isArray(branch)||branch.length>3||branch.some(v=>typeof v!=='string'||v.length>500))throw Error('Pasta de navegação inválida');
     return branch;
   }
+  const hierarchyEligible=eligible+" AND coalesce(json_extract(d.data,'$.layout'),0)=3 AND json_extract(d.data,'$.change')<>'unavailable'";
   const browseQueries=hierarchyExpr.map((field,depth)=>{
-    const sql=`SELECT ${field} AS name,count(DISTINCT ${groupKey}) AS count FROM documents d WHERE ${eligible} AND ${matchGroup}${branchClause(depth)} GROUP BY name`;
+    const sql=`SELECT ${field} AS name,count(DISTINCT ${groupKey}) AS count FROM documents d WHERE ${hierarchyEligible} AND ${matchGroup}${branchClause(depth)} GROUP BY name`;
     return {page:db.prepare(sql+' ORDER BY name COLLATE NOCASE,name LIMIT 50 OFFSET ?'),count:db.prepare('SELECT count(*) AS n FROM ('+sql+')')};
   });
   const groupQueries=Array.from({length:4},(_,depth)=>{
-    const predicate=`${eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?)))${branchClause(depth)}`;
+    const predicate=`${depth?hierarchyEligible:eligible} AND ${matchGroup} AND (? IS NULL OR ${groupKey} IN (SELECT value FROM json_each(?)))${branchClause(depth)}`;
     return {
       page:db.prepare(`SELECT * FROM (SELECT ${groupKey} AS key,min(json_extract(d.data,'$.boardCode')) AS code FROM documents d WHERE ${predicate} GROUP BY key) g ORDER BY coalesce((SELECT cast(j.key AS INTEGER) FROM json_each(?) j WHERE j.value=g.key),0),code COLLATE NOCASE,key LIMIT ? OFFSET ?`),
       count:db.prepare(`SELECT count(*) AS n FROM (SELECT ${groupKey} AS key FROM documents d WHERE ${predicate} GROUP BY key)`)

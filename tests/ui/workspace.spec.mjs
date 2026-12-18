@@ -969,3 +969,26 @@ test('v0.5.8 return after locating a PDF occurrence restores exact zoom, page an
  await pdfMenuAction(popup,'#pdf-detach');
  await expect.poll(()=>popup.isClosed()).toBe(true);
 });
+
+test('compact pad list mounts only a small visible window and preserves filter when selecting',async({page})=>{
+ const pins=Array.from({length:500},(_,i)=>`${i+1} P${i+1} ${0.1+(i%20)*0.04} ${0.1+Math.floor(i/20)*0.03} 1 ${i>=450?'VCC':'GND'} ${i>=450?2:1}\r\n`).join('');
+ const fixture=Buffer.from('<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart U99 (T)\r\n'+pins);
+ await page.setViewportSize({width:1200,height:800});await page.goto('/');
+ await page.locator('#file').setInputFiles(file('large-pads.bdv',fixture));
+ await expect(page.locator('#filename')).toHaveText('large-pads.bdv');
+ await page.locator('#search').fill('U99');await page.locator('#results button').first().click();
+ await page.locator('#tab-pads').click();
+ await expect(page.locator('#component-pads')).toContainText('500 pads');
+ const list=page.locator('#component-pads .inspector-point-list');
+ await expect.poll(()=>list.locator('.compact-point').count()).toBeLessThan(30);
+ await list.evaluate(e=>e.scrollTop=e.scrollHeight);
+ await expect(list.locator('.compact-point').last()).toHaveAttribute('aria-label',/pino 500/);
+ const filter=page.getByLabel('Filtrar pads do componente');
+ await filter.fill('VCC');await expect(page.locator('#component-pads .point-list-summary')).toHaveText('50 / 500 pontos');
+ await list.locator('.compact-point').first().click();
+ await expect(page.locator('#selection')).toContainText('pino 451');
+ await expect(filter).toHaveValue('VCC');
+ await expect(list.locator('.point-selected')).toHaveCount(1);
+ await page.locator('#tab-nets').click();
+ await page.locator('#tab-pads').click();await expect(filter).toHaveValue('VCC');
+});

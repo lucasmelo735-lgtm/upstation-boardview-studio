@@ -119,3 +119,6 @@ Segundo lote aprovado no CI 50343997300. Implementados layout 3 com presets edit
 
 ### Quarto lote (v0.5.8)
 Corrigido carregamento do módulo da biblioteca no Electron; teste estático da lista restritiva. Implementadas navegação preguiçosa por hierarquia física, contagem/paginação e filtro por ramo, detalhes com abertura da pasta física verificada. Recuperação de registros técnicos sem materializar boardview/PDF já ativos, transferência de buffers no worker. Lógica local 77/78; CI integrado pendente. Subsequentes: compactar/virtualizar inspector de pads, melhorar gerenciamento/espelhos e preferências de migração, medir desempenho e validar material real. Sem empacotamento/publicação.
+
+### Quinto lote (v0.5.8)
+Inspector de pads e NETs em linhas densas, janela de renderização limitada e preservação temporária de filtro/scroll por contexto; hierarquia restringe a navegação a layout 3. Lógica local 78/79. Restam gerenciar/reorganizar identificação e migração assistida de espelhos e preferências, revisão do desempenho e validação com documentos reais. Autorização separada para build/publicação.
