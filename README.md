@@ -200,3 +200,6 @@ Feedback da bancada orienta a próxima versão: navegação explícita placa→P
 **Sexto lote v0.5.8 (desenvolvimento):** em Documentos e alternativas, edite os modelos compatíveis ou organize a pasta completa para corrigir categoria e família (fabricante, código e revisões protegidos). Confirme o destino vazio; a origem permanece no catálogo até ser ocultada explicitamente, sem apagar arquivos. Registros e preferências compatíveis são preservados por hash, e divergências exigem revisão. Lote anterior aprovado (79 lógica + 27 UI); sexta etapa 81 testes locais aprovados e Windows pendente. Versão pública v0.5.7.
 
 **Validação do sexto lote:** [CI Windows 50351687202](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50351687202) — 109 testes aprovados, sem falhas nem omitidos. Build/publicação não executados. A v0.5.7 pública segue intacta.
+
+## Candidata v0.5.8 — lançamento autorizado
+A compilação v0.5.8 foi autorizada. O pacote portátil Windows x64 e o ZIP web serão publicados após aprovação da suíte e checksums; a v0.5.7 anterior fica disponível como rollback.

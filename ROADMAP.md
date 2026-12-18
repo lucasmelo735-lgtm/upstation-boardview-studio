@@ -129,3 +129,6 @@ Quarto lote: CI 50348798825 passou integralmente a lógica (78/78) e 25/26 UI; c
 CI 50349453904 aprovou 79/79 lógica e 27/27 UI do lote anterior. Implementados edição de modelos por placa, correção assistida de categoria/família de pasta completa copy-only, migração de espelhos por hash/recibo e preferências exatas. Leitura privada real de placa PS5/PDF concluída; regressão lógica local 81/82. Aguardar nova UI Windows, avaliar desempenho visual em monitor dividido/placas reais e verificar estabilidade/security final. Fabricante/código e revisão confirmada não são alterados nesta operação; conflitos exigem revisão e origem permanece disponível até exclusão reversível explícita.
 
 Sexto lote aprovado no CI 50351687202: 109 testes (82 lógica + 27 UI). Próximo: revisão visual e desempenho na bancada, segurança final e autorização específica para build/publicação. Nenhum novo empacotamento ou publicação.
+
+### v0.5.8 — lançamento autorizado
+Executar [build-v058], validar auditoria, lógica, UI, metadados, desktop empacotado e checksums. Somente após aprovação publicar os dois pacotes exatos e atualizar Pages, preservando rollback.

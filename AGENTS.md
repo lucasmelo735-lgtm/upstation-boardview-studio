@@ -13,3 +13,6 @@ Leia PROJECT_STATUS.md, ROADMAP.md, CHANGELOG.md e TESTING.md antes de continuar
 
 ## v0.5.8 — decisões do proprietário
 Desenvolver em lotes testados na branch develop-v0.5; manter v0.5.7 pública intacta. Clique normal não desloca PDF por padrão; Ctrl+clique e Mostrar no PDF fazem localização explícita, com centralização e realce temporário da ocorrência exata. Sincronização automática opcional e sem GND. Priorize hierarquia física Categoria/Fabricante/Família-modelo/Código, documentos na mesma pasta confirmada, migração assistida copy-only, exclusão do catálogo reversível e sem remover originais. Não alterar esquema de registros técnicos ou publicar/empacotar sem autorização específica. Consultar requisitos atualizados no fim do ROADMAP.md e LIBRARY_SPEC.md, que superam decisões anteriores de vínculo virtual e layout 2 para o novo ciclo; não apagar o histórico.
+
+## v0.5.8 — lançamento autorizado
+Em 18/12/2026, proprietário autorizou compilar e publicar v0.5.8 web/Windows. Gerar pacote a partir do commit versionado, repetir auditoria, testes e teste do desktop empacotado antes de publicar; usar somente artefato validado e verificar checksum. Preservar v0.5.7, main e branches anteriores para rollback. Não publicar material privado.
