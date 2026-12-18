@@ -175,3 +175,5 @@ Use **Abrir compactado** ou arraste o ZIP/RAR/7Z na área de trabalho. Escolha o
 ![Monograma UPStation BoardView Studio](assets/icon.png)
 
 A v0.5.7 recebe identidade visual minimalista aprovada pelo proprietário e consolida as melhorias documentadas. [Compilação/validação Windows e prévia web](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/workflows/validate-v05.yml) usa o marcador autorizado `[build-v057]`, gera artefatos e SHA-256 sem modificar a versão pública. O pacote é portátil, x64, sem assinatura digital; baixar pela seção Artifacts após aprovação dos testes, mediante autenticação GitHub se solicitada.
+
+**Compilação v0.5.7 validada:** [run 50308881869](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50308881869) · [artefato com executável, ZIP web e checksums](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50308881869/artifacts/17230529684). 71 testes de lógica, 23 de interface e 5 desktop empacotados aprovados. O artefato fica disponível por 30 dias e pode exigir login. A versão pública permanece inalterada.

@@ -96,3 +96,4 @@ Implementados reconhecimento exato da procedência consolidada, índices e busca
 
 ### Candidata de distribuição v0.5.7
 Proprietário autorizou compilar com a marca 01 (monograma UP). Executar workflow de build [build-v057] e validar pacote Windows portátil + ZIP web; registrar checksums e resultados antes de qualquer publicação. Preservar versão pública até autorização específica.
+- Compilação v0.5.7 aprovada no run 50308881869: 71 lógica, 23 UI, 5 com desktop empacotado. Artefato validado no Actions; próxima etapa é uso manual em bancada e autorização separada de publicação Windows/web. Main/Pages preservados.

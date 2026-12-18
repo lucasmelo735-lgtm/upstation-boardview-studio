@@ -48,3 +48,4 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 ### v0.5.7 — candidata à distribuição (18/12/2026)
 - Nova marca original aprovada: monograma UP vermelho minimalista, com PNG e ICO multirresolução, sem tipografia minúscula no ícone.
 - Versão 0.5.7 alinhada em pacote, lockfile, cabeçalho e nomes de artefatos. Compilação autorizada, publicação ainda separada.
+- Compilação Windows x64 portátil e ZIP web concluídos com sucesso (run 50308881869); 71/71 lógica, 23/23 UI e 5/5 desktop empacotado. Artefatos e checksums disponíveis no Actions, não publicados.
