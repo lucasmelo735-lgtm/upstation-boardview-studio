@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">UPStation BoardView Studio — monograma UP</title>
+  <rect x="5" y="5" width="246" height="246" rx="48" fill="#191b1e"/>
+  <g fill="#ef4044" transform="translate(26 40) scale(.72)">
+    <path d="M0 26H57V164c0 19 10 27 26 27h19v-73c0-21 15-36 36-36h74c10 0 16-6 16-16s-6-16-16-16H97V0h115c40 0 72 30 72 68s-32 68-72 68h-56v58c0 28-19 50-50 50H77C31 244 0 213 0 166Z"/>
+    <path d="M172 154h54v51c0 22-15 39-39 39h-38c15-13 23-30 23-51Z"/>
+  </g>
+</svg>

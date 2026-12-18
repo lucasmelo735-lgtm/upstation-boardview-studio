@@ -51,3 +51,7 @@
 - Revalidação oficial do sétimo lote: workflow exclusivo de testes Windows pendente. Não equivale à validação de instalador final; sem publicação.
 - Ensaio adicional com cópias temporárias reais: consolidar apenas boardview e esquema EDM-010, reindexar, pesquisar EDM010; 1 grupo, 2 documentos verificados e apenas fotografia não selecionada na fila. Abertura dos dois via backend com hash confirmado. Originais e cópias legadas intactos.
 - Validação oficial: https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50307189999 — commit 9e9d9f80afa2b7974d8e921be84d3151a12e0f02, 70/70 lógica, 23/23 UI Chromium/Electron Windows, zero omitidos. Runtime sem alertas; 11 moderados de desenvolvimento, 0 altos/críticos. Workflow de compilação 50307189898 ignorado.
+
+## v0.5.7 — identidade e empacotamento
+- Conferência visual do monograma em fundos claros e escuros nas dimensões usuais de ícones; teste de PNG RGBA 256×256, ICO com nove resoluções 16–256 px, integridade dos frames e versão do manifesto/lockfile. Playwright verifica cabeçalho, favicon, tela inicial e versão Electron.
+- Workflow [build-v057] repete auditoria (bloqueia alto/crítico), 7-Zip oficial fixado por SHA-256, lógica, Chromium/Electron, compilação portátil Windows x64, metadados do executável e teste do desktop empacotado. Artefato web e checksums ficam no Actions; nenhuma publicação automática.

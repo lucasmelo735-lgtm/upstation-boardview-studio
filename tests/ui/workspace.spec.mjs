@@ -94,6 +94,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.7');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.7');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -416,7 +418,10 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
 test('red branding, local attachments and unified technical search',async({page})=>{
  await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
- await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+ await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.7');
+ await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
+ await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#tab-notes').click();

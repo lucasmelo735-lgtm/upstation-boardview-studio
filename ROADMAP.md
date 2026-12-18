@@ -93,3 +93,6 @@ Revalidação integrada do sexto lote aprovada (50300449843: 68/68 lógica, 22/2
 ### Sétimo lote — estabilização final
 Implementados reconhecimento exato da procedência consolidada, índices e busca paginada, redução de recursos de PDFs/placas inativos, restauração isolada de abas/equipamentos, revisão compacta e ensaio com documentos reais EDM-010. Ver PROJECT_STATUS.md/TESTING.md para medidas e limites. Próxima etapa exclusiva após aprovação dos testes: autorização explícita para atualizar a versão do pacote, empacotar e validar o instalador Windows e publicar; manter a versão pública intacta até então. Overlay fotográfico, RAR/7Z web, acervo de 10 TB e teste prolongado não são promessas desta versão.
 - Sétimo lote aprovado no CI Windows (run 50307189999: 70/70 lógica, 23/23 UI, zero omitidos). Desenvolvimento estabilizado; aguardando autorização para preparar e validar pacote final v0.5.7. Versão pública inalterada.
+
+### Candidata de distribuição v0.5.7
+Proprietário autorizou compilar com a marca 01 (monograma UP). Executar workflow de build [build-v057] e validar pacote Windows portátil + ZIP web; registrar checksums e resultados antes de qualquer publicação. Preservar versão pública até autorização específica.

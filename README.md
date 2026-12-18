@@ -170,3 +170,8 @@ Use **Abrir compactado** ou arraste o ZIP/RAR/7Z na área de trabalho. Escolha o
 **Sessão e medições:** Fechar equipamento encerra os documentos do equipamento confirmado, sem apagar registros. Ao reabrir o mesmo par de hashes, recuperam-se também o modo boardview/PDF, divisão e painéis. No inspector, a aba e a etapa de diagnóstico são lembradas por placa; em Medições, filtre por seleção/referências ou expanda a lista. O backup técnico leva preferências válidas, não os arquivos da biblioteca.
 
 **Estabilização v0.5.7:** origens já consolidadas deixam a fila quando caminho, SHA-256 e destino confirmado continuam válidos; as demais continuam disponíveis para revisão. A pesquisa da placa apresenta coincidências exatas primeiro e resultados adicionais sob demanda. PDFs inativos liberam recursos e recuperam estado ao voltar à aba. Sessões recuperáveis têm limites locais (12 placas/250 MiB e 12 PDFs/512 MiB, arquivo ativo prioritário); isso não altera a biblioteca nem limita todos os recursos do processo. Em telas baixas, barras do leitor têm rolagem horizontal, sem excluir ações.
+
+## Candidata v0.5.7 — compilação autorizada
+![Monograma UPStation BoardView Studio](assets/icon.png)
+
+A v0.5.7 recebe identidade visual minimalista aprovada pelo proprietário e consolida as melhorias documentadas. [Compilação/validação Windows e prévia web](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/workflows/validate-v05.yml) usa o marcador autorizado `[build-v057]`, gera artefatos e SHA-256 sem modificar a versão pública. O pacote é portátil, x64, sem assinatura digital; baixar pela seção Artifacts após aprovação dos testes, mediante autenticação GitHub se solicitada.

@@ -11,7 +11,7 @@ concurrency:
 jobs:
   validate:
     # Only an explicitly authorized build commit or a manual dispatch runs.
-    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v056]'))
+    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v057]'))
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -24,10 +24,27 @@ jobs:
       - name: Reject high or critical dependency advisories
         run: npm audit --audit-level=high
       - run: npm run prepare:pdf
+      - name: Install pinned official 7-Zip for archive tests
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP "7z2606-x64.exe"
+          Invoke-WebRequest -Uri "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe" -OutFile $path
+          if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec') { throw "7-Zip SHA-256 mismatch" }
+          $p = Start-Process -FilePath $path -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "7-Zip installer failed" }
+          $exe = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          if (!(Test-Path $exe)) { throw "7-Zip not installed" }
+          "UPSTATION_TEST_7ZIP=$exe" >> $env:GITHUB_ENV
       - run: npm test
       - run: npx playwright install chromium
       - run: npm run test:ui
       - run: npm run build:win
+      - name: Verify Windows package metadata
+        shell: pwsh
+        run: |
+          $exe = Get-Item 'dist/win-unpacked/UPStation BoardView Studio.exe'
+          if ($exe.VersionInfo.ProductVersion -notmatch '^0\.5\.7($|\D)') { throw "Unexpected application version: $($exe.VersionInfo.ProductVersion)" }
+          if (!(Test-Path 'dist/UPStation-BoardView-Studio-0.5.7-Windows-x64-Portatil.exe')) { throw 'Portable executable missing' }
       - name: Test packaged desktop
         run: npm run test:ui -- --grep "desktop"
         env:
@@ -41,16 +58,16 @@ jobs:
           cp THIRD_PARTY.md LICENSE-* web-preview/
           printf '%s\n' "$GITHUB_SHA" > web-preview/build.txt
           cd web-preview
-          7z a ../UPStation-Web-v0.5.6.zip .
+          7z a ../UPStation-Web-v0.5.7.zip .
       - name: Record checksums
         shell: bash
-        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.6.zip > SHA256SUMS.txt
+        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.7.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: UPStation-BoardView-Studio-v0.5.6-validated
+          name: UPStation-BoardView-Studio-v0.5.7-validated
           path: |
             dist/*-Portatil.exe
-            UPStation-Web-v0.5.6.zip
+            UPStation-Web-v0.5.7.zip
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

@@ -44,3 +44,7 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - PDF ativo sob demanda, liberação dos demais transportes, cache de sessões limitado/prioritário e correção de corrida do PDF.js durante troca de abas; isolamento de contextos e documentos compartilhados.
 - Menos espaço vertical para controles em tela baixa; navegação/fechamento preservados; testes de múltiplas sessões e validação real EDM-010.
 - Nenhum empacotamento ou publicação neste lote.
+
+### v0.5.7 — candidata à distribuição (18/12/2026)
+- Nova marca original aprovada: monograma UP vermelho minimalista, com PNG e ICO multirresolução, sem tipografia minúscula no ícone.
+- Versão 0.5.7 alinhada em pacote, lockfile, cabeçalho e nomes de artefatos. Compilação autorizada, publicação ainda separada.
