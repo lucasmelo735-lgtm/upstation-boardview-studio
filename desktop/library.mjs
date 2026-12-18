@@ -754,13 +754,26 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
        }finally{await file.close();}
        if(!await unchanged())throw Error('Compactado alterado durante a leitura');
        const archiveSha256=createHash('sha256').update(bytes).digest('hex');
+       const describe=async(d,entryPath)=>{
+        const sha256=createHash('sha256').update(d.bytes).digest('hex');
+        let text='',warning='';
+        if(extname(d.name).toLowerCase()==='.pdf'){
+         if(d.bytes.length>100*1024*1024)warning='PDF acima do limite de análise de conteúdo';
+         else try{
+          const pdf=await loadPdf(d.bytes);
+          try{for(let page=1;page<=Math.min(6,pdf.numPages);page++){const p=await pdf.getPage(page);try{const t=await p.getTextContent();text+=' '+t.items.map(i=>i.str||'').join(' ').slice(0,32768);}finally{p.cleanup?.();}}}
+          finally{await pdf.destroy();}
+         }catch{warning='Não foi possível ler o texto nativo do PDF';}
+        }
+        return {name:d.name,entryPath,size:d.bytes.length,sha256,hints:identityHints({name:entryPath,text}),warning};
+       };
        if(selection!==null&&(!selection||selection.archiveSha256!==archiveSha256||!Array.isArray(selection.ids)))throw Error('Seleção desatualizada; revise novamente o compactado');
        if(zip){const result=inspectZip(bytes);
-        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const extracted=await extractZipEntries(result,selection.ids);const documents=extracted.map((d,i)=>({name:d.name,entryPath:docs[i].path,size:d.bytes.length,sha256:createHash('sha256').update(d.bytes).digest('hex'),hints:identityHints({name:docs[i].path})}));return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
+        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const extracted=await extractZipEntries(result,selection.ids);const documents=[];for(let i=0;i<extracted.length;i++)documents.push(await describe(extracted[i],docs[i].path));return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
         return {archiveSha256,entries:publicZipEntries(result.entries),skipped:result.skipped};}
        try{const result=await archiveService.inspect(bytes,entry.name);
         if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit),documents=[];
-         for(const doc of docs){const d=await archiveService.read(result.id,doc.id);documents.push({name:d.name,entryPath:doc.path,size:d.bytes.length,sha256:createHash('sha256').update(d.bytes).digest('hex'),hints:identityHints({name:doc.path})});}
+         for(const doc of docs){const d=await archiveService.read(result.id,doc.id);documents.push(await describe(d,doc.path));}
          return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
         return {archiveSha256,entries:result.entries,skipped:result.skipped};}
        finally{await archiveService.close(null);}
