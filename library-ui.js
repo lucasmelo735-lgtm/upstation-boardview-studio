@@ -1,5 +1,6 @@
+import {taxonomy,categoryName,plateIdentity,isPhysicalLayout} from './plate-identity.js';
 import { openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash,hasBoardTab } from './app.js';
-import { readPreferences,savePreference,preferenceKeys,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
+import { readPreferences,savePreference,preferenceKeys,migrateWorkspacePreference,migrateFolderPreferences,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
 import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose,hasPdfTab } from './pdf-reader.js';
 
 const panel = document.createElement('section');
@@ -8,8 +9,8 @@ panel.id = 'library-panel';
 panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action="close">Fechar</button></header>
 <p data-role="status" role="status"></p>
 <div><p data-role="library-location">Nenhuma pasta configurada</p>
-<div class="library-actions"><button data-action="import">Importar material técnico</button><details><summary>Gerenciar acervo</summary><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="quarantine">Quarentena</button>
-</details></div><div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><div class="library-search"><input data-role="query" placeholder="Pesquisar placa ou modelo (ex.: EDM010)" aria-label="Pesquisar biblioteca"><select data-role="scope" aria-label="Tipo de pesquisa"><option value="plates">Placas</option><option value="favorites">Favoritos</option><option value="recent">Recentes</option><option value="files">Arquivos e conteúdo</option></select></div><div data-role="link-tools" hidden><button data-action="organize-selected" class="primary">Organizar selecionados (0)</button><button data-action="link">Vincular selecionados (0)</button><button data-action="clear-links">Limpar seleção</button></div></div>
+<div class="library-actions"><button data-action="import">Importar material técnico</button><details><summary>Gerenciar acervo</summary><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="removed">Itens removidos do catálogo</button><button data-action="quarantine">Quarentena</button>
+</details></div><div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><div class="library-search"><input data-role="query" placeholder="Pesquisar placa ou modelo (ex.: EDM010)" aria-label="Pesquisar biblioteca"><select data-role="scope" aria-label="Tipo de pesquisa"><option value="plates">Placas</option><option value="favorites">Favoritos</option><option value="recent">Recentes</option><option value="files">Arquivos e conteúdo</option></select></div><div data-role="browse" hidden><nav data-role="breadcrumbs" aria-label="Caminho da biblioteca" hidden></nav><details data-role="folder-tree"><summary>Navegar por pastas</summary><div data-role="folder-children" aria-live="polite"></div></details></div><div data-role="link-tools" hidden><button data-action="organize-selected" class="primary">Organizar selecionados (0)</button><button data-action="clear-links">Limpar seleção</button></div></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <button data-action="review">Fila de revisão</button><div data-role="review" hidden></div><div data-role="results"></div><div data-role="pagination" class="library-pagination"></div>`;
 document.body.append(panel);
@@ -19,7 +20,7 @@ document.querySelector('header').append(toggle);
 const get = role => panel.querySelector('[data-role="' + role + '"]');
 const action = role => panel.querySelector('[data-action="' + role + '"]');
 const api = window.upstationLibrary;
-let sequence = 0,plateOffset=0;
+let sequence = 0,plateOffset=0,folderOffset=0,folderBranch=[],activeLibraryPath=null;
 const status = message => { get('status').textContent = message; };
 function line(text) {
   const p = document.createElement('p');
@@ -30,14 +31,67 @@ async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
     const roots = await api.listSources();
-    const config=await api.configuration();action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit'])action(key).disabled=!config.activePath;
+    const config=await api.configuration();if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=[];folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit'])action(key).disabled=!config.activePath;
     get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
     await search();
   } catch (error) { status(error.message); }
 }
 function itemButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
+const folderLabels=['Sem categoria','Fabricante não informado','Família/modelo não informado'];
+function setFolderBranch(next){
+ folderBranch=next;plateOffset=folderOffset=0;get('folder-children').replaceChildren(line('Carregando…'));void search();
+}
+function renderBreadcrumbs(){
+ const nav=get('breadcrumbs');nav.replaceChildren();nav.hidden=!folderBranch.length;
+ if(!folderBranch.length)return;
+ nav.append(itemButton('Todas as placas',()=>setFolderBranch([])));
+ folderBranch.forEach((value,index)=>{
+  const divider=document.createElement('span');divider.textContent='/';divider.setAttribute('aria-hidden','true');
+  const b=itemButton(value||folderLabels[index],()=>setFolderBranch(folderBranch.slice(0,index+1)));
+  if(index===folderBranch.length-1)b.setAttribute('aria-current','location');
+  nav.append(divider,b);
+ });
+}
+function renderFolderChildren(result){
+ const box=get('folder-children');box.replaceChildren();
+ if(folderBranch.length===3){box.append(line('As placas desta pasta aparecem na lista abaixo.'));return;}
+ for(const child of result.folders){
+  const name=child.name||folderLabels[folderBranch.length];
+  const b=itemButton(name+' ('+child.count+')',()=>setFolderBranch([...folderBranch,child.name]));
+  b.className='library-folder';box.append(b);
+ }
+ if(!result.total)box.append(line('Nenhuma pasta corresponde à pesquisa.'));
+ if(result.total>50){
+  const previous=itemButton('Pastas anteriores',()=>{folderOffset=Math.max(0,folderOffset-50);void search();}),next=itemButton('Mais pastas',()=>{folderOffset+=50;void search();});
+  previous.disabled=folderOffset===0;next.disabled=folderOffset+50>=result.total;
+  box.append(previous,next);
+ }
+}
+get('folder-tree').addEventListener('toggle',()=>{if(get('folder-tree').open&&!get('browse').hidden)void search();});
+// Keep confirmations in the same renderer, with cancellation as the default.
+function confirmLibrary(title,message,acceptLabel){
+ const d=document.createElement('dialog'),heading=document.createElement('h2'),detail=document.createElement('p'),row=document.createElement('div');
+ heading.textContent=title;heading.id='library-confirm-title';detail.textContent=message;
+ d.className='library-confirm';d.setAttribute('aria-labelledby',heading.id);
+ row.className='row';const cancel=itemButton('Cancelar',()=>d.close('cancel')),accept=itemButton(acceptLabel,()=>d.close('accept'));
+ row.append(cancel,accept);d.append(heading,detail,row);panel.append(d);
+ return new Promise(resolve=>{d.addEventListener('close',()=>{const accepted=d.returnValue==='accept';d.remove();resolve(accepted);},{once:true});d.showModal();cancel.focus();});
+}
+function removalButton(row,scope='document'){
+ const b=itemButton(scope==='folder'?'Remover equipamento do catálogo':'Remover do catálogo',async()=>{
+  if(!await confirmLibrary('Remover do catálogo?',scope==='folder'?'Ocultar os documentos desta pasta da biblioteca? Arquivos originais e registros serão preservados. Você poderá restaurar o equipamento.':'Remover este documento apenas do catálogo? O arquivo original será preservado e você poderá restaurá-lo.','Remover do catálogo'))return;
+  b.disabled=true;try{await api.excludeCatalog(row.id,row.sha256,scope);selectedLinks.delete(row.id);plateOffset=0;await search();if(!get('review').hidden)await renderReview();status('Removido do catálogo. Arquivos preservados.');}catch(e){status(e.message);b.disabled=false;}
+ });return b;
+}
+action('removed').disabled=!api?.listExclusions;
+action('removed').onclick=async()=>{
+ const d=document.createElement('dialog'),heading=document.createElement('h2');heading.textContent='Itens removidos do catálogo';const list=document.createElement('div');list.className='catalog-removed-list';
+ const error=line('');error.setAttribute('role','alert');
+ async function render(){try{const rows=await api.listExclusions();list.replaceChildren();if(!rows.length)list.append(line('Nenhum item removido desta biblioteca.'));for(const row of rows){const item=document.createElement('div');const b=itemButton('Restaurar',async()=>{b.disabled=true;try{await api.restoreCatalog(row.id);await render();await search();if(!get('review').hidden)await renderReview();}catch(e){error.textContent=e.message;b.disabled=false;}});item.append(line((row.scope==='folder'?'Equipamento · ':'Documento · ')+row.path),b);list.append(item);}}catch(e){error.textContent=e.message;}}
+ d.append(heading,list,error,itemButton('Fechar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();await render();
+};
 function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable'||prior.virtual&&!d.virtual&&d.change!=='unavailable')unique.set(d.sha256,d);}return [...unique.values()];}
-function preferredDocs(group){try{return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
+function preferredDocs(group){try{migrateWorkspacePreference(localStorage,group.legacyKey,group.key,group.documents);return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
 let openingPlate=false,activeWorkspace=null,pendingWorkspace=readActiveEquipment(localStorage);
 const closedContextKeys=new Set();
 function saveWorkspace(key,patch){try{return savePreference(localStorage,key,patch);}catch(error){status('Preferência não salva: '+error.message);}}
@@ -87,45 +141,47 @@ window.addEventListener('upstation-pdf-workspace',e=>{
  if(state?.hash===activeWorkspace.pdf&&activeWorkspace.contextBoard===board){const previous=readPreferences(localStorage).get(activeWorkspace.key)?.pdfState;if(JSON.stringify(previous)!==JSON.stringify(state))saveWorkspace(activeWorkspace.key,{pdfState:state});}
 });
 window.addEventListener('pagehide',()=>{if(!openingPlate){captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());}});
-// The same three required fields are used for every identification dialog.
-const brandOptions=['Sony','Microsoft','Nintendo','Dell','Lenovo','HP','Asus','Acer','Samsung','Apple','Avell'];
-const familyOptions=['PlayStation','Xbox','Switch','Inspiron','Latitude','ThinkPad','IdeaPad','XPS','MacBook','Pavilion','Aspire','VivoBook','ROG'];
+// The four physical path fields are selected in order; custom values remain possible.
 function identityForm(form,batch){
  form.classList.add('plate-identity-form');
  const model=(batch.model||'').toUpperCase(),code=(batch.boardCode||'').toUpperCase();
- let suggestedFamily=batch.family||familyOptions.find(v=>model.includes(v.toUpperCase()))||'',suggestedBrand=batch.manufacturer||'';
- if(!suggestedFamily){
-  if(/\b(?:PS[2345]|PLAYSTATION)\b/.test(model)||/^EDM[-_ ]?\d{3}$/.test(code))suggestedFamily='PlayStation';
-  else if(/\bXBOX\b/.test(model))suggestedFamily='Xbox';
-  else if(/\bSWITCH\b/.test(model)||/^(?:HEG|HAC|HDH)-?CPU/.test(code))suggestedFamily='Switch';
+ let family=batch.family||'',brand=batch.manufacturer||'',category=batch.category||'';
+ const ps=model.match(/\b(?:PS|PLAYSTATION\s*)([2345])\b/),xbox=model.match(/\bXBOX[ -](360|ONE|SERIES)\b/);
+ if(!family||family==='PlayStation'||family==='Xbox'){
+  if(ps||/^EDM[-_ ]?\d{3}$/.test(code))family='PlayStation '+(ps?.[1]||'5');
+  else if(xbox)family='Xbox '+({'360':'360',ONE:'One',SERIES:'Series'}[xbox[1]]);
+  else if(/\bSWITCH\b/.test(model)||/^(?:HEG|HAC|HDH)-?CPU/.test(code))family='Switch';
  }
- if(!suggestedBrand)suggestedBrand=({PlayStation:'Sony',Xbox:'Microsoft',Switch:'Nintendo'})[suggestedFamily]||'';
- const inputs={};
+ if(!brand)brand=family.startsWith('PlayStation')?'Sony':family.startsWith('Xbox')?'Microsoft':family==='Switch'?'Nintendo':'';
+ if(!category){if(['sony','microsoft','nintendo','sega'].includes(brand.toLowerCase())||/^(PlayStation|Xbox|Switch)/.test(family))category='Videogame';else if(Object.keys(taxonomy.Notebook).some(v=>v.toLowerCase()===brand.toLowerCase()))category='Notebook';}
+ try{if(category)category=categoryName(category);}catch{}
+ const inputs={},lists={};
  function add(parent,name,label,value,required=false,options=[]){
   const field=document.createElement('label'),input=document.createElement('input');
   input.name=name;input.value=value||'';input.required=required;input.maxLength=required?100:name==='model'?25000:500;
   field.append(label,input);parent.append(field);inputs[name]=input;
-  if(options.length){const list=document.createElement('datalist');list.id='plate-'+name+'-'+Math.random().toString(36).slice(2);for(const v of options)list.append(new Option(v));input.setAttribute('list',list.id);parent.append(list);}
+  if(required&&name!=='boardCode'){const list=document.createElement('datalist');list.id='plate-'+name+'-'+Math.random().toString(36).slice(2);lists[name]=list;for(const v of options)list.append(new Option(v));input.setAttribute('list',list.id);parent.append(list);}
  }
  const canonical=(s,options)=>options.find(v=>v.toLowerCase()===String(s).trim().toLowerCase())||String(s||'').trim();
- add(form,'manufacturer','Fabricante',canonical(suggestedBrand,brandOptions),true,brandOptions);
- add(form,'family','Família do equipamento',canonical(suggestedFamily,familyOptions),true,familyOptions);
+ add(form,'category','Categoria',category,true,Object.keys(taxonomy));
+ const brands=()=>{const c=canonical(inputs.category.value,Object.keys(taxonomy));return Object.hasOwn(taxonomy,c)?taxonomy[c]:{};};
+ add(form,'manufacturer','Fabricante',canonical(brand,Object.keys(brands())),true,Object.keys(brands()));
+ const families=()=>{const b=brands(),m=canonical(inputs.manufacturer.value,Object.keys(b));return Object.hasOwn(b,m)?b[m]:[];};
+ add(form,'family','Família / modelo do equipamento',canonical(family,families()),true,families());
  add(form,'boardCode','Código da placa',/^EDM[-_ ]?\d{3}$/.test(code)?'EDM-'+code.slice(-3):batch.boardCode,true);
  const preview=line('');preview.className='plate-destination';form.append(preview);
- const update=()=>{const raw=inputs.boardCode.value.trim(),board=/^EDM[-_ ]?\d{3}$/i.test(raw)?'EDM-'+raw.slice(-3):raw;preview.textContent='Biblioteca / '+[canonical(inputs.manufacturer.value,brandOptions)||'Fabricante',canonical(inputs.family.value,familyOptions)||'Família',board||'Código da placa'].join(' / ');};
- for(const k of ['manufacturer','family','boardCode'])inputs[k].addEventListener('input',update);update();
+ const update=()=>{lists.manufacturer.replaceChildren(...Object.keys(brands()).map(v=>new Option(v)));lists.family.replaceChildren(...families().map(v=>new Option(v)));const raw=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));let parts;try{const p=plateIdentity({...raw,layout:3});parts=[p.category,p.manufacturer,p.family,p.boardCode];}catch{parts=[raw.category||'Categoria',raw.manufacturer||'Fabricante',raw.family||'Família / modelo',raw.boardCode||'Código da placa'];}preview.textContent='Biblioteca / '+parts.join(' / ');};
+ for(const k of ['category','manufacturer','family','boardCode'])inputs[k].addEventListener('input',update);update();
  const optional=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Informações complementares (opcionais)';optional.append(summary);
  add(optional,'model','Modelos compatíveis (separados por ponto e vírgula)',batch.model);
  add(optional,'revision','Revisão',batch.revision);
- add(optional,'category','Categoria',batch.category,false,['Consoles','Notebooks','Outros']);
  add(optional,'observations','Observações e termos de pesquisa',batch.observations);
  form.append(optional);
  return inputs;
 }
 const selectedLinks=new Map();
 function updateLinkTools(){
- get('link-tools').hidden=!api?.linkEquipment||get('scope').value!=='files';
- action('link').textContent='Vincular selecionados ('+selectedLinks.size+')';action('link').disabled=!selectedLinks.size;
+ get('link-tools').hidden=!api?.inspectCatalogBatch||get('scope').value!=='files';
  action('organize-selected').textContent='Organizar selecionados ('+selectedLinks.size+')';action('organize-selected').disabled=!api?.inspectCatalogBatch||!selectedLinks.size||selectedLinks.size>50;
  action('clear-links').disabled=!selectedLinks.size;
 }
@@ -135,28 +191,12 @@ action('organize-selected').onclick=async()=>{
  try{action('organize-selected').disabled=true;status('Analisando documentos selecionados…');await importBatch(await api.inspectCatalogBatch(selected));}
  catch(e){status(e.message);}finally{updateLinkTools();}
 };
-action('link').title='Associação virtual auxiliar, sem reorganização física';
-action('link').onclick=()=>{
- const rows=[...selectedLinks.values()];if(!rows.length)return;
- const dialog=document.createElement('dialog'),form=document.createElement('form');
- form.append(line('Vincular sem copiar. Para manter os documentos na mesma pasta, use Organizar selecionados.'));
- const list=document.createElement('details'),summary=document.createElement('summary');summary.textContent=rows.length+' documentos selecionados';list.append(summary,...rows.map(r=>line(r.path)));form.append(list);
- const confirmed=rows.find(r=>r.identityStatus==='confirmed');
- const inputs=identityForm(form,confirmed||{});
- const save=document.createElement('button');save.textContent='Confirmar vínculo';const cancel=itemButton('Cancelar',()=>dialog.close());
- form.append(save,cancel);dialog.append(form);panel.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- const error=line('');error.setAttribute('role','alert');form.append(error);
- form.onsubmit=async e=>{e.preventDefault();save.disabled=cancel.disabled=true;try{
-  await api.linkEquipment(rows.map(r=>({id:r.id,sha256:r.sha256})),Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])));
-  selectedLinks.clear();dialog.close();get('scope').value='plates';get('query').value=inputs.boardCode.value;plateOffset=0;await search();
- }catch(e){status(e.message);error.textContent=e.message;}finally{save.disabled=cancel.disabled=false;}};
- dialog.showModal();
-};
 function compatibleDocs(board,pdf){return !board||!pdf||!board.revision||!pdf.revision||board.revision===pdf.revision||board.revision==='Revisão não informada'||pdf.revision==='Revisão não informada';}
 async function openPlate(group,boardDoc,pdfDoc){
  if(openingPlate)return;captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());openingPlate=true;const pref=preferredDocs(group);try{
+ if(boardDoc&&pdfDoc&&boardDoc.path.slice(0,boardDoc.path.length-boardDoc.name.length)!==pdfDoc.path.slice(0,pdfDoc.path.length-pdfDoc.name.length))throw Error('Documentos em pastas diferentes. Organize na mesma pasta.');
  const warnings=[];let hash=null,pdfOpened=false,identity=null;
- const matchesGroup=identity=>identity&&(group.layout===2?identity.layout===2&&['manufacturer','family','boardCode'].every(k=>identity[k]===group[k]):['category','manufacturer','boardCode','revision'].every(k=>identity[k]===group[k]));
+ const matchesGroup=identity=>identity&&(isPhysicalLayout(group.layout)?identity.layout===group.layout&&['manufacturer','family','boardCode',...(group.layout===3?['category']:[])].every(k=>identity[k]===group[k]):['category','manufacturer','boardCode','revision'].every(k=>identity[k]===group[k]));
  if(boardDoc)try{
   const workspace=await api.openEquipment(boardDoc.id,true);if(!workspace?.board||workspace.board.sha256!==boardDoc.sha256||!matchesGroup(workspace.identity)||(workspace.board.revision||'')!==(boardDoc.revision||''))throw Error('Identificação ou arquivo alterado');
   const opened=await openFile(new File([workspace.board.bytes],workspace.board.name),'',true);
@@ -192,25 +232,44 @@ function choosePlate(group,force=false){
  const bv=picker('Boardview',boards,board),pdfSelect=picker('Esquema',pdfs,compatibleDocs(board,pdf)?pdf:null);const warning=line('');warning.setAttribute('role','alert');d.append(warning);
  d.append(itemButton('Abrir',async()=>{const b=boards.find(r=>r.id===bv.value),p=pdfs.find(r=>r.id===pdfSelect.value);if(!b&&!p)return;if(!compatibleDocs(b,p)){warning.textContent='Revisões divergentes. Escolha documentos compatíveis ou abra apenas um.';return;}d.close();await openPlate(group,b,p);}),itemButton('Cancelar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
 }
+function editModelsButton(id,models){
+ return itemButton('Editar modelos',()=>{
+  const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input'),heading=document.createElement('h2'),error=line('');
+  heading.textContent='Modelos compatíveis';input.placeholder='Modelos separados por ponto e vírgula';input.value=models||'';input.maxLength=25000;input.setAttribute('aria-label','Modelos compatíveis');error.setAttribute('role','alert');
+  const save=document.createElement('button');save.textContent='Salvar';const cancel=itemButton('Cancelar',()=>d.close());
+  form.append(heading,line('Deixe vazio para remover todos.'),input,error,cancel,save);d.append(form);panel.append(d);
+  d.addEventListener('close',()=>d.remove(),{once:true});
+  form.onsubmit=async e=>{e.preventDefault();save.disabled=cancel.disabled=true;try{await api.addCompatibleModels(id,input.value.split(';').map(v=>v.trim()).filter(Boolean));d.close();await search();}catch(e){error.textContent=e.message;}finally{save.disabled=cancel.disabled=false;}};
+  d.showModal();input.focus();
+ });
+}
 function renderPlates(result,seq){
  const box=get('results');box.replaceChildren();get('pagination').replaceChildren();
  for(const group of result.groups){
   const item=document.createElement('article');item.className='equipment-card';
   const title=document.createElement('strong');title.textContent=[group.boardCode,group.revision].filter(Boolean).join(' · ');
-  const info=line([group.manufacturer,group.family,group.models.join('; ')].filter(Boolean).join(' · '));info.className='muted';
+  const info=line([group.category,group.manufacturer,group.family,group.models.join('; ')].filter(Boolean).join(' · '));info.className='muted';info.title=group.folder||'';
   const boards=distinctDocs(group.documents,'boardview'),pdfs=distinctDocs(group.documents,'schematic');
   const badges=line([boards.length?boards.length+' boardview(s)':'Sem boardview',pdfs.length?pdfs.length+' esquema(s)':'Sem esquema'].join(' · '));badges.className='equipment-docs';
   const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Documentos e alternativas';detail.append(summary);
   for(const row of group.documents){const l=line(row.name+(row.revision?' · rev. '+row.revision:'')+(row.virtual?' · vínculo local':'')+(row.change==='unavailable'?' · indisponível':''));l.title=row.path;
-   if(row.virtual&&api.unlinkEquipment)l.append(' ',itemButton('Remover vínculo',async()=>{if(!confirm('Remover somente esta associação? O arquivo original será preservado.'))return;try{await api.unlinkEquipment(row.id);await search();}catch(e){status(e.message);}}));
+   if(api.excludeCatalog&&row.change!=='unavailable')l.append(' ',removalButton(row));
    detail.append(l);
   }
   detail.append(itemButton('Escolher documentos',()=>choosePlate(group,true)));
+  const available=group.documents.find(d=>d.change!=='unavailable');
+  if(api.openEquipmentFolder&&available)detail.append(itemButton('Abrir pasta',async()=>{try{await api.openEquipmentFolder(available.id,available.sha256);}catch(e){status(e.message);}}));
+  if(api.addCompatibleModels&&available)detail.append(editModelsButton(available.id,group.models.join('; ')));
+  if(api.inspectCatalogBatch&&available&&group.documents.length<=50&&group.documents.every(d=>d.change!=='unavailable')){
+   const organize=itemButton('Organizar pasta completa',async()=>{organize.disabled=true;try{await importBatch(await api.inspectCatalogBatch(group.documents.map(({id,sha256})=>({id,sha256})),true));}catch(e){status(e.message);}finally{organize.disabled=false;}});
+   detail.append(organize);
+  }
+  if(api.excludeCatalog&&available)detail.append(removalButton(available,'folder'));
   const primary=itemButton('Abrir equipamento',async()=>{primary.disabled=true;try{await choosePlate(group);}catch(e){status(e.message);}finally{primary.disabled=false;}});primary.disabled=!group.documents.some(d=>d.change!=='unavailable');primary.className='primary';
   const fav=itemButton(preferredDocs(group).favorite?'★':'☆',()=>{saveWorkspace(group.key,{favorite:!preferredDocs(group).favorite});void search();});fav.className='equipment-favorite';fav.title=fav.textContent==='★'?'Remover dos favoritos':'Adicionar aos favoritos';fav.setAttribute('aria-label',fav.title);fav.setAttribute('aria-pressed',String(fav.textContent==='★'));
   item.append(title,fav,info,badges,primary,detail);box.append(item);
  }
- if(!result.groups.length)box.append(line(get('scope').value==='favorites'?'Nenhum favorito nesta busca.':get('scope').value==='recent'?'Nenhum equipamento recente nesta busca.':'Nenhuma placa confirmada. Use Arquivos e conteúdo para vincular ou catalogar documentos.'));
+ if(!result.groups.length)box.append(line(get('scope').value==='favorites'?'Nenhum favorito nesta busca.':get('scope').value==='recent'?'Nenhum equipamento recente nesta busca.':'Nenhuma placa confirmada. Use Arquivos e conteúdo para organizar os documentos na mesma pasta.'));
  const previous=itemButton('Anterior',()=>{plateOffset=Math.max(0,plateOffset-30);void search();}),next=itemButton('Próxima',()=>{plateOffset+=30;void search();});previous.disabled=plateOffset===0;next.disabled=plateOffset+30>=result.total;
  if(result.total>30)get('pagination').append(previous,line((plateOffset+1)+'–'+Math.min(plateOffset+30,result.total)+' de '+result.total),next);
  status(result.total+' placas confirmadas'+(result.linkError?' · '+result.linkError:''));
@@ -220,7 +279,24 @@ async function search() {
   const seq = ++sequence;
   try {
     updateLinkTools();
-    if(api.searchPlates&&get('scope').value!=='files'){const filter=get('scope').value,keys=preferenceKeys(localStorage,filter==='plates'?'all':filter);const result=await api.searchPlates(get('query').value.trim(),plateOffset,keys);if(seq===sequence)renderPlates(result,seq);return;}
+    const scope=get('scope').value,query=get('query').value.trim().slice(0,240);
+    get('browse').hidden=scope!=='plates'||!api.browsePlateFolders;
+    if(api.searchPlates&&scope!=='files'){
+     const branch=scope==='plates'?folderBranch:[],keys=preferenceKeys(localStorage,scope==='plates'?'all':scope);
+     renderBreadcrumbs();
+     get('query').placeholder=branch.length?'Pesquisar nesta pasta':'Pesquisar placa ou modelo (ex.: EDM010)';
+     const result=await api.searchPlates(query,plateOffset,keys,branch);
+     if(seq!==sequence)return;
+     if(plateOffset>=result.total&&plateOffset>0){plateOffset=Math.max(0,Math.floor((result.total-1)/30)*30);void search();return;}
+     renderPlates(result,seq);
+     if(!get('browse').hidden&&get('folder-tree').open){
+      const folders=await api.browsePlateFolders(branch,folderOffset,query);
+      if(seq!==sequence||!get('folder-tree').open)return;
+      if(folderOffset>=folders.total&&folderOffset>0){folderOffset=Math.max(0,Math.floor((folders.total-1)/50)*50);void search();return;}
+      renderFolderChildren(folders);
+     }
+     return;
+    }
     get('pagination').replaceChildren();
     const rows = await api.search(get('query').value.trim());
     if (seq !== sequence) return;
@@ -237,8 +313,8 @@ async function search() {
       item.append(label);
       if (row.change !== 'unavailable') {
         if (['schematic', 'boardview'].includes(row.kind)) {
-          if(api.linkEquipment){
-           const check=document.createElement('input');check.type='checkbox';check.className='link-checkbox';check.setAttribute('aria-label','Selecionar '+row.name+' para vincular');check.checked=selectedLinks.has(row.id);
+          if(api.inspectCatalogBatch){
+           const check=document.createElement('input');check.type='checkbox';check.className='link-checkbox';check.setAttribute('aria-label','Selecionar '+row.name+' para organizar');check.checked=selectedLinks.has(row.id);
            check.onchange=()=>{if(check.checked){if(selectedLinks.size>=100){check.checked=false;status('Selecione até 100 documentos.');return;}selectedLinks.set(row.id,row);}else selectedLinks.delete(row.id);for(const other of box.querySelectorAll('.link-checkbox'))if(other.dataset.id===row.id)other.checked=check.checked;updateLinkTools();};check.dataset.id=row.id;item.prepend(check);
           }
           const open = document.createElement('button');
@@ -253,19 +329,8 @@ async function search() {
             } catch (error) { status(error.message); }
           };
           item.append(open,previewButton(row));
-          if(api.addCompatibleModels&&row.identityStatus==='confirmed'){
-            const edit=document.createElement('button');edit.textContent='Editar modelos';
-            edit.onclick=()=>{
-              const d=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input');
-              input.placeholder='Modelos separados por ponto e vírgula';input.value=row.model||'';input.required=false;input.maxLength=25000;
-              const save=document.createElement('button');save.textContent='Salvar';
-              const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>d.close();
-              form.append(line('Edite os modelos compatíveis. Deixe vazio para remover todos.'),input,save,cancel);d.append(form);panel.append(d);
-              d.addEventListener('close',()=>d.remove(),{once:true});
-              form.onsubmit=async e=>{e.preventDefault();save.disabled=true;cancel.disabled=true;try{await api.addCompatibleModels(row.id,input.value.split(';').map(v=>v.trim()).filter(Boolean));d.close();await search();}catch(error){status(error.message);}finally{save.disabled=false;cancel.disabled=false;}};
-              d.showModal();
-            };item.append(edit);
-          }
+          if(api.excludeCatalog)item.append(removalButton(row));
+          if(api.addCompatibleModels&&row.identityStatus==='confirmed')item.append(editModelsButton(row.id,row.model));
           if(api.openEquipment&&row.identityStatus==='confirmed'){
            const equipment=document.createElement('button');
            equipment.textContent='Abrir equipamento';
@@ -357,7 +422,7 @@ async function reviewCandidates(seed){
    for(const row of data.rows){
     const item=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(row.id);
     check.setAttribute('aria-label','Selecionar '+row.name);
-    const text=document.createElement('span');text.textContent=[row.name,row.kind==='boardview'?'Boardview':'PDF',row.revision?'rev. '+row.revision:'revisão não informada',row.identityStatus==='confirmed'?[row.manufacturer,row.family,row.layout===2?'Confirmado':'Legado'].filter(Boolean).join(' / '):'A confirmar'].join(' · ');
+    const text=document.createElement('span');text.textContent=[row.name,row.kind==='boardview'?'Boardview':'PDF',row.revision?'rev. '+row.revision:'revisão não informada',row.identityStatus==='confirmed'?[row.manufacturer,row.family,row.layout===3?'Confirmado':'Legado'].filter(Boolean).join(' / '):'A confirmar'].join(' · ');
     check.onchange=()=>{if(check.checked){if(selected.size>=50){check.checked=false;error.textContent='Selecione até 50 documentos.';return;}selected.set(row.id,row);}else selected.delete(row.id);update();};label.append(check,text);const path=line(row.path);path.className='muted';item.append(label,path,previewButton(row));list.append(item);
    }
    const previous=itemButton('Anterior',()=>{offset-=50;void show();}),next=itemButton('Próxima',()=>{offset+=50;void show();});previous.disabled=offset===0;next.disabled=offset+50>=total;
@@ -379,12 +444,13 @@ async function renderReview(){
  if(reviewOffset&&reviewOffset>=data.total){reviewOffset=Math.max(0,Math.floor((data.total-1)/100)*100);void renderReview();return;}
  list.replaceChildren(line('Pendências: '+data.total));
  for(const row of data.rows){
- const item=document.createElement('div');item.append(line([row.name,row.identityStatus!=='confirmed'?'Identificação pendente':row.layout!==2?'Estrutura legada':'',!row.indexed?'Conteúdo não indexado':'',row.change==='unavailable'?'Indisponível':'',row.indexError].filter(Boolean).join(' · ')));
+ const item=document.createElement('div');item.append(line([row.name,row.identityStatus!=='confirmed'?'Identificação pendente':row.layout!==3?'Estrutura legada':'',!row.indexed?'Conteúdo não indexado':'',row.change==='unavailable'?'Indisponível':'',row.indexError].filter(Boolean).join(' · ')));
  const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Detalhes do documento';preview.append(summary,line(row.path),line([row.manufacturer,row.family,row.boardCode,row.revision,row.model].filter(Boolean).join(' · ')||'Identificação não confirmada'));item.append(preview);
  if(row.change!=='unavailable'){
   item.append(previewButton(row));
+  if(api.excludeCatalog)item.append(removalButton(row));
   if(row.boardCode&&api.reviewCandidates)item.append(itemButton('Ver candidatos',()=>reviewCandidates(row)));
-  if(row.identityStatus!=='confirmed'||row.layout!==2){const b=itemButton('Revisar identificação',async()=>{b.disabled=true;try{await importBatch(await api.inspectCatalogDocument(row.id));await renderReview();}catch(e){status(e.message);}finally{b.disabled=false;}});item.append(b);}
+  if(row.identityStatus!=='confirmed'||row.layout!==3){const b=itemButton('Revisar identificação',async()=>{b.disabled=true;try{await importBatch(await api.inspectCatalogDocument(row.id));await renderReview();}catch(e){status(e.message);}finally{b.disabled=false;}});item.append(b);}
  }
  list.append(item);
  }
@@ -425,11 +491,11 @@ async function scan(force=false) {
   finally { finished=true;clearInterval(progress);scanRunningUI=false;scanControls.hidden=true;action('folder').disabled=false;try{const config=await api.configuration();for(const key of ['scan','rehash','disable'])action(key).disabled=!config.activePath;}catch{} }
 };
 action('scan').onclick=()=>scan();
-action('rehash').onclick=()=>{if(confirm('Ler novamente todos os arquivos? Em grandes acervos pode levar horas.'))void scan(true);};
+action('rehash').onclick=async()=>{if(await confirmLibrary('Revalidar SHA-256?','Ler novamente todos os arquivos pode levar horas em grandes acervos.','Revalidar'))void scan(true);};
 action('folder').disabled = action('scan').disabled = action('rehash').disabled = !api;
 let timer;
-get('query').oninput = () => { plateOffset=0;sequence++;clearTimeout(timer); timer = setTimeout(search, 200); };
-get('scope').onchange=()=>{plateOffset=0;get('query').placeholder=get('scope').value!=='files'?'Pesquisar placa ou modelo (ex.: EDM010)':'Arquivo, componente, NET ou texto';void search();};
+get('query').oninput = () => { plateOffset=folderOffset=0;sequence++;clearTimeout(timer); timer = setTimeout(search, 200); };
+get('scope').onchange=()=>{plateOffset=folderOffset=0;folderBranch=[];get('query').placeholder=get('scope').value!=='files'?'Pesquisar placa ou modelo (ex.: EDM010)':'Arquivo, componente, NET ou texto';void search();};
 
 action('import').disabled=!api?.inspectBatch;
 async function importBatch(inspected=null){
@@ -438,16 +504,26 @@ async function importBatch(inspected=null){
   status('Analisando documentos…');
   const batch=inspected??await api.inspectBatch();if(!batch){status('Importação cancelada');return;}
   const dialog=document.createElement('dialog'),form=document.createElement('form');
-  const title=document.createElement('h2');title.textContent='Identificar placa';form.append(title);
+  const title=document.createElement('h2');title.textContent=batch.completeFolder?'Organizar pasta completa':'Identificar placa';form.append(title);
   const list=document.createElement('details'),summary=document.createElement('summary');summary.textContent=batch.entries.length+' documento(s) selecionado(s)';list.append(summary,...batch.entries.map(entry=>line(entry.name+(entry.confirmedRevision?' · rev. '+entry.confirmedRevision:'')+(entry.warning?' · '+entry.warning:''))));form.append(list);
   if(batch.warning)form.append(line(batch.warning));
-  identityForm(form,batch);
+  const inputs=identityForm(form,batch);
+  if(batch.completeFolder&&batch.entries.every(e=>e.confirmed?.layout===3)){
+   for(const k of ['manufacturer','boardCode','revision'])inputs[k].readOnly=true;
+   form.append(line('Você pode corrigir a categoria ou família/modelo. A pasta original continua no catálogo; após conferir a nova, você pode ocultar a antiga sem apagar arquivos.'));
+  }
   form.append(line('Os documentos serão copiados para a pasta da placa. Os arquivos originais permanecem intactos.'));
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
   const submit=document.createElement('button');submit.textContent='Revisar destino';const errorLine=line('');errorLine.setAttribute('role','alert');form.append(errorLine,cancel,submit);
   let finish;const finished=new Promise(resolve=>finish=resolve);let submitting=false;
   form.onsubmit=async e=>{e.preventDefault();if(submitting)return;submitting=true;submit.disabled=true;cancel.disabled=true;const fields=Object.fromEntries(new FormData(form));button.disabled=true;
-   try{const result=await api.organizeBatch(fields,batch.batchId);if(result){selectedLinks.clear();get('scope').value='plates';get('query').value=fields.boardCode;plateOffset=0;await refresh();}if(result){const warnings=[...(result.indexWarnings||[]),...(result.technicalWarnings||[])];if(warnings.length)alert(warnings.join('\n'));}status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder:'Importação cancelada');}
+   try{if(activeWorkspace){captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());}const result=await api.organizeBatch(fields,batch.batchId);if(result){
+    try{
+     const migrated=migrateFolderPreferences(localStorage,result.workspaceMigration);
+     if(migrated&&activeWorkspace?.key===migrated.source){const pointer=readActiveEquipment(localStorage);if(pointer?.key===migrated.key)setActiveWorkspace(pointer);}
+     if(migrated&&pendingWorkspace?.key===migrated.source)pendingWorkspace=readActiveEquipment(localStorage);
+    }catch(e){console.warn('Preferências preservadas na origem:',e.message);}
+    selectedLinks.clear();get('scope').value='plates';get('query').value=fields.boardCode;folderBranch=[];plateOffset=folderOffset=0;await refresh();}const migrationWarnings=result?[...(result.indexWarnings||[]),...(result.technicalWarnings||[])]:[];status(result?result.copied.length+' cópias · '+(result.existingDuplicates.length+result.duplicates.length)+' duplicados no destino · '+(result.catalogDuplicates?.length||0)+' em outras pastas · '+result.folder+(result.reorganizedFrom?' · Origem mantida no catálogo; confira a nova pasta antes de ocultá-la.':'')+(migrationWarnings.length?' · Avisos: '+migrationWarnings.join('; '):''):'Importação cancelada');}
    catch(error){status(error.message);errorLine.textContent=error.message;submitting=false;submit.disabled=cancel.disabled=false;return;}
    dialog.close();finish();
   };
@@ -531,13 +607,13 @@ action('quarantine').onclick=async()=>{
 let recoveredHash=null,recoverySequence=0;
 window.addEventListener('upstation-board-ready',async()=>{
  const hash=activeBoardHash();
- if(!hash||hash===recoveredHash||!api?.openEquipmentByHash)return;
+ if(!hash||hash===recoveredHash||!api?.equipmentRecordsByHash)return;
  recoveredHash=hash;const seq=++recoverySequence;
  try{
-  const workspace=await api.openEquipmentByHash(hash);
-  if(seq!==recoverySequence||activeBoardHash()!==hash||!workspace||workspace.board?.sha256!==hash)return;
+  const workspace=await api.equipmentRecordsByHash(hash);
+  if(seq!==recoverySequence||activeBoardHash()!==hash||!workspace||workspace.sha256!==hash)return;
   const result=importEquipmentRecords(hash,workspace.records);
-  status(result.imported+' registros técnicos recuperados'+(result.warnings.length?' · '+result.warnings.join('; '):''));
+  const warnings=[...workspace.warnings,...result.warnings];status(result.imported+' registros técnicos recuperados'+(warnings.length?' · '+warnings.join('; '):''));
  }catch(error){console.warn('Recuperação técnica:',error.message);}
 });
 

@@ -65,3 +65,31 @@ export function validWorkspacePreferences(rows){
   return true;
  });
 }
+
+// Migrate a pre-v0.5.8 key only if the catalogue resolved exactly one folder and
+// saved documents still match. Ambiguous history is retained untouched.
+export function migrateWorkspacePreference(storage,legacyKey,key,documents){
+ if(!legacyKey||legacyKey===key)return false;
+ const map=readPreferences(storage),prior=map.get(legacyKey);
+ if(!prior||['board','pdf'].some(k=>prior[k]&&!documents.some(d=>d.kind===(k==='board'?'boardview':'schematic')&&d.sha256===prior[k]&&d.change!=='unavailable')))return false;
+ map.set(key,{...prior,...map.get(key)});map.delete(legacyKey);
+ storage.setItem(storageKey,JSON.stringify([...map]));return true;
+}
+
+// Explicit full-folder migration: do not combine two different sessions or
+// replace an existing destination preference. Keep origin history intact.
+export function migrateFolderPreferences(storage,migration){
+ if(!migration||typeof migration.key!=='string'||!Array.isArray(migration.sources)||!Array.isArray(migration.documents))return null;
+ const map=readPreferences(storage),matches=v=>['board','pdf'].every(k=>!v[k]||migration.documents.some(d=>d.kind===(k==='board'?'boardview':'schematic')&&d.sha256===v[k]));
+ if(map.has(migration.key))return null;
+ const candidates=[...new Set(migration.sources)].filter(k=>k!==migration.key&&map.has(k));
+ if(candidates.length!==1)return null;
+ const source=candidates[0],prior=map.get(source);
+ if(!validWorkspacePreferences([[source,prior]])||!matches(prior)||map.size>=2000)return null;
+ // A copy is reversible; leave source preference available if original returns.
+ map.set(migration.key,{...prior});
+ storage.setItem(storageKey,JSON.stringify([...map]));
+ const pointer=readActiveEquipment(storage);
+ if(pointer?.key===source&&matches(pointer))writeActiveEquipment(storage,{...pointer,key:migration.key});
+ return {source,key:migration.key};
+}

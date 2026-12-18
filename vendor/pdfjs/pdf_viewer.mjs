@@ -945,6 +945,7 @@ class PDFFindController {
       left: selectedLeft + MATCH_SCROLL_OFFSET_LEFT
     };
     scrollIntoView(element, spot, true);
+    this._eventBus.dispatch("upstationfindtarget", { source: this, element, pageIndex, matchIndex });
   }
   #reset() {
     this._highlightMatches = false;

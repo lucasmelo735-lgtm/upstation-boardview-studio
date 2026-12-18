@@ -74,3 +74,10 @@ export function buildBoardSearch(board,aliases={}){
  }
  return {search,exactMatches};
 }
+
+// Fixed-height inspector rows: mount only the visible window with small overscan.
+export function pointListWindow(count,scrollTop,viewportHeight,rowHeight=30,overscan=3){
+ const start=Math.max(0,Math.min(count,Math.floor(scrollTop/rowHeight)-overscan));
+ const end=Math.max(start,Math.min(count,Math.ceil((scrollTop+viewportHeight)/rowHeight)+overscan));
+ return {start,end};
+}

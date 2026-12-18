@@ -135,3 +135,84 @@ body[data-pdf-window] header .brand small{display:none}
 @media(max-width:1100px) and (max-height:690px){
  #pdf-panel #pdf-close{position:sticky;right:0;z-index:2;background:#353a37}
 }
+
+/* Temporary native search highlight: separate from user annotations. */
+#pdf-pages .textLayer .highlight.selected{background-color:#ffdc40b8!important;outline:2px solid #cc8b00;outline-offset:1px;border-radius:2px}
+#pdf-results:not(:empty){display:flex;justify-content:flex-end;padding:1px 5px}
+#pdf-results button{width:auto;font-size:11px}
+
+/* v0.5.8 — two permanent rows. Tools are a single viewport-clamped menu,
+   search is on demand, and the document is never covered by invisible controls. */
+#pdf-panel{container-type:inline-size;background:#171d22}
+#pdf-chrome{flex:none;border-bottom:1px solid var(--line)}
+#pdf-panel .pdf-tabstrip,#pdf-panel .pdf-primary{display:flex;align-items:center;flex-wrap:nowrap;gap:3px;padding:3px 5px;min-width:0;overflow:visible}
+#pdf-panel .pdf-tabstrip{background:#202725;min-height:32px}
+#pdf-panel #pdf-tabs{flex:1 1 0;min-width:0;max-width:100%;padding:0;gap:3px;overflow-x:auto;scrollbar-width:none}
+#pdf-tabs::-webkit-scrollbar{display:none}
+#pdf-panel #pdf-tabs .pdf-tab{max-width:175px;min-width:0;align-items:center;border-bottom-width:1px;background:#252c2a;border-radius:4px 4px 0 0}
+#pdf-panel #pdf-tabs .pdf-tab button:first-child{min-width:0;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+#pdf-panel #pdf-tabs .pdf-tab button{background:transparent;border:0;padding:4px 6px}
+#pdf-panel #pdf-tabs .pdf-tab button:hover{background:#39433e}
+#pdf-panel #pdf-tabs .pdf-tab.active{background:#34403a}
+#pdf-panel #pdf-tabs .pdf-tab button+button{margin:0;padding:3px 5px}
+#pdf-panel .pdf-icon,#pdf-panel .pdf-extra-tools summary{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:24px;width:24px;height:25px;min-height:25px;font-size:15px;line-height:1;padding:0;margin:0;border-color:transparent;background:transparent;color:var(--text);border-radius:4px}
+#pdf-panel .pdf-icon:hover,#pdf-panel .pdf-extra-tools summary:hover{background:#414a43;border-color:var(--line)}
+#pdf-panel .pdf-icon:focus-visible,#pdf-panel .pdf-extra-tools summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#pdf-panel .pdf-extra-tools summary{list-style:none;font-weight:700;letter-spacing:0}
+#pdf-panel .pdf-extra-tools summary::-webkit-details-marker{display:none}
+#pdf-panel .pdf-extra-tools-body{position:fixed;left:6px;top:6px;z-index:150;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(320px,calc(100vw - 12px));min-width:0;max-width:none;max-height:calc(100dvh - 12px);overflow:auto;padding:8px;gap:8px}
+#pdf-panel .pdf-extra-tools-body section{display:flex;flex-direction:column;gap:3px;min-width:0}
+#pdf-panel .pdf-extra-tools-body h3{font-size:11px;color:var(--muted);margin:0 0 2px;padding:0 3px}
+#pdf-panel .pdf-extra-tools-body button,#pdf-panel .pdf-extra-tools-body select{font-size:11px;padding:5px 6px;margin:0;min-height:25px;text-align:left;white-space:normal;width:100%}
+#pdf-panel .pdf-extra-tools-body label{display:flex;align-items:center;gap:5px;padding:2px 4px;margin:0;font-size:11px;color:var(--text)}
+#pdf-panel .pdf-extra-tools-body input[type=checkbox]{width:auto;margin:0;padding:0;accent-color:var(--accent)}
+#pdf-panel .pdf-nav-group,#pdf-panel .pdf-primary-actions{display:flex;align-items:center;gap:2px;min-width:0;flex:none}
+#pdf-panel .pdf-primary-actions{margin-left:auto}
+#pdf-panel #pdf-page{width:38px;min-height:25px;padding:2px 3px;text-align:center;appearance:textfield;-moz-appearance:textfield}
+#pdf-panel #pdf-page::-webkit-inner-spin-button,#pdf-panel #pdf-page::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#pdf-panel #pdf-count,#pdf-panel #pdf-zoom{font-size:11px;white-space:nowrap}
+#pdf-panel #pdf-sync[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#263d30}
+#pdf-panel .pdf-search-icon span{width:11px;height:11px;border:1.6px solid currentColor;border-radius:50%;position:relative;transform:translate(-2px,-2px)}
+#pdf-panel .pdf-search-icon span:after{content:"";position:absolute;width:6px;height:1.6px;background:currentColor;transform:rotate(45deg);transform-origin:left center;left:8px;top:8px}
+#pdf-panel #pdf-return-inline:disabled{display:none}
+#pdf-panel #pdf-close{position:static;color:#e1a0a0;border-color:transparent;background:transparent}
+#pdf-panel #pdf-close:hover{background:#583436}
+#pdf-panel #pdf-searchbar{display:flex;align-items:center;flex:none;flex-wrap:nowrap;overflow:visible;gap:3px;padding:3px 5px;min-width:0;background:#232b29;border-bottom:1px solid var(--line)}
+#pdf-panel #pdf-searchbar #pdf-query{flex:1 1 0;min-width:42px;max-width:none;min-height:26px;width:0}
+#pdf-panel #pdf-searchbar #pdf-find,#pdf-panel #pdf-occurrences{flex:none;padding:3px 5px;min-height:25px;font-size:11px}
+#pdf-panel #pdf-occurrences{min-width:34px}
+#pdf-panel #pdf-find-count{font-variant-numeric:tabular-nums;white-space:nowrap}
+#pdf-panel #pdf-find-count:empty:before{content:"—"}
+#pdf-panel #pdf-results{padding:0;display:flex;flex:none;overflow:visible}
+#pdf-panel #pdf-results:empty{display:none}
+#pdf-panel #pdf-results button{width:24px;min-width:24px;padding:0;text-align:center;font-size:14px}
+#pdf-panel #pdf-match-term{min-width:0;max-width:150px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding:0 4px}
+#pdf-panel #pdf-occurrence-popover{position:absolute;right:6px;top:100px;z-index:51;width:min(236px,calc(100% - 12px));max-height:min(260px,50%);overflow:auto;display:grid;gap:2px;background:var(--panel);padding:6px;border:1px solid var(--line);border-radius:5px;box-shadow:0 5px 14px #0008;font-size:12px}
+#pdf-panel #pdf-occurrence-popover button{text-align:left;font-size:11px;padding:5px 7px}
+#pdf-panel .pdf-quiet{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;padding:0!important;border:0!important}
+#pdf-panel #pdf-status:not(.pdf-quiet){position:absolute;bottom:8px;left:6px;right:6px;z-index:45;background:#1a2329ee;border:1px solid var(--line);border-radius:4px;padding:5px 7px;white-space:normal;overflow-wrap:anywhere;max-height:24%;overflow:auto;pointer-events:none}
+#pdf-panel #pdf-cache-notice{flex:none}
+#pdf-panel #pdf-show-tools{position:absolute;right:6px;top:6px;z-index:55;background:#232d2be8;border:1px solid #68756d;box-shadow:0 2px 7px #0004}
+#pdf-panel.pdf-clean #pdf-searchbar{position:absolute;top:6px;right:36px;left:auto;width:min(410px,calc(100% - 42px));z-index:54;border:1px solid #53625b;border-radius:5px;box-shadow:0 2px 8px #0005}
+#pdf-panel.pdf-clean #pdf-searchbar.pdf-compact-search{width:auto;max-width:calc(100% - 42px)}
+#pdf-panel.pdf-clean #pdf-occurrence-popover{top:39px;right:36px}
+#pdf-panel.pdf-clean #pdf-cache-notice{position:absolute;bottom:42px;left:6px;right:6px;z-index:45;background:#1a2329e8;border-radius:4px}
+#pdf-pages .textLayer .highlight.selected.pdf-match-arrival{animation:pdf-match-pulse .36s ease-in-out 2}
+@keyframes pdf-match-pulse{50%{outline-color:#ff8c00;outline-width:4px;background-color:#ffae35d9}}
+@media(prefers-reduced-motion:reduce){#pdf-pages .textLayer .highlight.selected.pdf-match-arrival{animation:none}}
+@container (max-width:360px){
+ #pdf-panel .pdf-tabstrip,#pdf-panel .pdf-primary{gap:1px;padding:3px}
+ #pdf-panel .pdf-nav-group,#pdf-panel .pdf-primary-actions{gap:0}
+ #pdf-panel .pdf-primary .pdf-icon{min-width:20px;width:20px}
+ #pdf-panel #pdf-page{width:32px}
+ #pdf-panel .pdf-primary #pdf-return-inline{display:none}
+ #pdf-panel #pdf-tabs .pdf-tab{max-width:125px}
+}
+@container (max-width:260px){
+ #pdf-panel .pdf-primary .pdf-icon{min-width:17px;width:17px}
+}
+
+#pdf-panel .pdf-extra-tools-body[popover]{margin:0;right:auto;bottom:auto;color:var(--text)}
+#pdf-panel .pdf-extra-tools-body[popover]:not(:popover-open){display:none}
+
+#pdf-panel[data-linked=true] #pdf-tabs .pdf-tab.active:before{content:'';width:5px;height:5px;flex:none;margin-left:5px;border-radius:50%;background:var(--accent)}

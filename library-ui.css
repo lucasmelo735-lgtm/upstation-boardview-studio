@@ -41,3 +41,25 @@
 .legacy-candidates p{overflow-wrap:anywhere;margin:3px 0;color:var(--muted)}
 .legacy-review-dialog>.library-pagination{margin:8px 0}
 #library-panel [data-review-list]>div{padding:8px 0;border-bottom:1px solid var(--line)}
+
+#library-panel .catalog-removed-list{max-height:52vh;overflow:auto}
+#library-panel .catalog-removed-list>div{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+#library-panel .catalog-removed-list p{flex:1;overflow-wrap:anywhere;margin:0}
+#library-panel .equipment-card details button{margin:3px 4px 3px 0}
+
+#library-panel [data-role=browse]{margin:4px 0 8px}
+#library-panel [data-role=breadcrumbs]{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#library-panel [data-role=breadcrumbs][hidden]{display:none}
+#library-panel [data-role=breadcrumbs] button{padding:3px 6px;font-size:12px}
+#library-panel [aria-current=location]{color:var(--accent);border-color:var(--accent)}
+#library-panel [data-role=folder-tree]{padding:5px 0}
+#library-panel [data-role=folder-tree] summary{cursor:pointer;color:var(--muted);font-size:12px}
+#library-panel [data-role=folder-children]{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0;max-height:160px;overflow:auto}
+#library-panel .library-folder{font-size:12px;max-width:100%;overflow-wrap:anywhere}
+
+#library-panel .library-confirm{width:min(440px,90vw);padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+#library-panel .library-confirm::backdrop{background:#0009}
+#library-panel .library-confirm h2{font-size:16px}
+#library-panel .library-confirm p{margin:8px 0 18px}
+#library-panel .library-confirm .row{justify-content:flex-end}
+#library-panel .library-confirm .row>*{flex:0 1 auto}

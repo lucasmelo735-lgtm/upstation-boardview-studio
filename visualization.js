@@ -18,8 +18,13 @@ export function pointTone(point,selection,{measured=false,pending=false,via=fals
  if(active)return {role,color:via?colors.neutralVia:colors.neutral};
  return {role:pending?'pending':measured?'measured':'normal',color:pending?colors.pending:measured?colors.measured:via?colors.via:colors.normal};
 }
-export function showLogical(mode,segmentCount,net){
- return net!=null&&net!==0&&(mode==='constellation'||mode==='netweb'||mode==='always'||mode==='auto'&&segmentCount===0);
+// Name-based presentation preference only; never merge nets or classify electrical function.
+export function groundDisplayName(name){
+ const label=String(name??'').trim().toUpperCase();
+ return /^(?:(?:A|D|P|S|CHASSIS|EARTH)?GND|GROUND|VSS)(?:[_.-](?:[0-9]+|[A-D]|ANALOG|DIGITAL|POWER|CHASSIS|EARTH)|[0-9]+)*$/.test(label);
+}
+export function showLogical(mode,segmentCount,net,netLabel=''){
+ return !groundDisplayName(netLabel)&&net!=null&&net!==0&&(mode==='constellation'||mode==='netweb'||mode==='always'||mode==='auto'&&segmentCount===0);
 }
 // Straight dashed links indicate known common NET membership, not wire geometry.
 // The selected point is an anchor when visible, otherwise deterministic first pad.
