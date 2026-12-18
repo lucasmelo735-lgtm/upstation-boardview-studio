@@ -17,8 +17,8 @@ import { planTechnicalCopies } from '../library/organize-records.mjs';
 import { mirrorTypes,mirrorPath,readMirror,readMirrorReceipts,planMirrorMigration } from '../library/mirror-migration.mjs';
 import { samePlate,isPhysicalLayout,compatibleRevisions } from '../library/plate-identity.mjs';
 import { loadExclusions,saveExclusions,isExcluded } from '../library/catalog-exclusions.mjs';
-import { inspectZip,publicZipEntries } from '../archive-zip.js';
-import { archiveLimit,nativeArchiveLimit } from '../archive-utils.js';
+import { inspectZip,publicZipEntries,extractZipEntries } from '../archive-zip.js';
+import { archiveLimit,nativeArchiveLimit,validateArchiveSelection,archiveOutputLimit } from '../archive-utils.js';
 import { createArchiveService } from './archives.mjs';
 import { bulkReviewProposal } from '../library/bulk-review.mjs';
 import { identityHints } from './import-identity.mjs';
@@ -737,7 +737,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const rows=db.prepare('SELECT id,data,available FROM archive_inventory WHERE '+filter+' ORDER BY available DESC,path LIMIT 50 OFFSET ?').all(ids,q,q,offset);
       return {total,rows:rows.map(r=>({...JSON.parse(r.data),id:r.id,available:!!r.available}))};
     },
-    async inspectCatalogArchive(id){
+    async inspectCatalogArchive(id,selection=null){
       if(this.isBusy())throw Error('Aguarde a operação da biblioteca em andamento');
       if(typeof id!=='string'||!uuid.test(id))throw Error('Compactado inválido');
       const row=archiveGet.get(id),entry=row&&JSON.parse(row.data);
@@ -754,8 +754,15 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
        }finally{await file.close();}
        if(!await unchanged())throw Error('Compactado alterado durante a leitura');
        const archiveSha256=createHash('sha256').update(bytes).digest('hex');
-       if(zip){const result=inspectZip(bytes);return {archiveSha256,entries:publicZipEntries(result.entries),skipped:result.skipped};}
-       try{const result=await archiveService.inspect(bytes,entry.name);return {archiveSha256,entries:result.entries,skipped:result.skipped};}
+       if(selection!==null&&(!selection||selection.archiveSha256!==archiveSha256||!Array.isArray(selection.ids)))throw Error('Seleção desatualizada; revise novamente o compactado');
+       if(zip){const result=inspectZip(bytes);
+        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const extracted=await extractZipEntries(result,selection.ids);return {archiveSha256,documents:extracted.map((d,i)=>({...d,entryPath:docs[i].path,sha256:createHash('sha256').update(d.bytes).digest('hex')}))};}
+        return {archiveSha256,entries:publicZipEntries(result.entries),skipped:result.skipped};}
+       try{const result=await archiveService.inspect(bytes,entry.name);
+        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit),documents=[];
+         for(const doc of docs){const d=await archiveService.read(result.id,doc.id);documents.push({...d,entryPath:doc.path,sha256:createHash('sha256').update(d.bytes).digest('hex')});}
+         return {archiveSha256,documents};}
+        return {archiveSha256,entries:result.entries,skipped:result.skipped};}
        finally{await archiveService.close(null);}
       })();
       mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
