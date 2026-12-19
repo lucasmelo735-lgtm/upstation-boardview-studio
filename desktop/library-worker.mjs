@@ -14,8 +14,12 @@ try {
 const activeConfig=join(workerData,'active-library.json');
 let activePath;
 try{activePath=JSON.parse(await readFile(activeConfig,'utf8')).path;}catch(e){if(e.code!=='ENOENT')throw e;activePath=sources.length===1?sources[0].path:null;}
+const evidenceConfig=join(workerData,'evidence-library.json');
+let evidenceRoot=null;
+try{evidenceRoot=JSON.parse(await readFile(evidenceConfig,'utf8')).path||null;}catch(e){if(e.code!=='ENOENT')console.warn('Pasta de fichas técnicas:',e.message);}
 let saving = Promise.resolve();
 const api = openLibrary(join(workerData, 'catalog.sqlite'), {
+  getEvidenceRoot:()=>evidenceRoot,
   getSources: () => structuredClone(sources.filter(root=>root.path===activePath)),
   saveSources(roots) {
     saving = saving.catch(() => {}).then(async () => {
@@ -39,7 +43,12 @@ const api = openLibrary(join(workerData, 'catalog.sqlite'), {
 parentPort.on('message', async ({ id, method, args }) => {
   try {
     let result;
-    if(method==='libraryConfiguration')result={activePath,legacy:sources.map(s=>s.path)};
+    if(method==='libraryConfiguration')result={activePath,evidenceRoot,legacy:sources.map(s=>s.path)};
+    else if(method==='setEvidenceRoot'){
+      const path=args[0];let next=null;
+      if(path!==null){const {realpath,stat}=await import('node:fs/promises');next=await realpath(path);if(!(await stat(next)).isDirectory())throw Error('Pasta inválida');}
+      await writeFile(evidenceConfig+'.tmp',JSON.stringify({path:next}),{mode:0o600});await rename(evidenceConfig+'.tmp',evidenceConfig);evidenceRoot=next;result={evidenceRoot};
+    }
     else if(method==='setActiveLibrary'){
       if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');
       const path=args[0];if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');if(!sources.some(s=>s.path===resolved))await api.addSources([resolved],'personal');if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');activePath=resolved;}else activePath=null;

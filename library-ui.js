@@ -1,7 +1,8 @@
+import {schematicEvidence} from './schematic-evidence.js';
 import {taxonomy,categoryName,plateIdentity,isPhysicalLayout,filterSuggestedModels} from './plate-identity.js';
-import { openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash,hasBoardTab } from './app.js';
+import { boardStartup,openFile,importEquipmentRecords,activeBoardHash,closeBoardByHash,hasBoardTab } from './app.js';
 import { readPreferences,savePreference,preferenceKeys,migrateWorkspacePreference,migrateFolderPreferences,verifiedWorkspaceLayout,readActiveEquipment,writeActiveEquipment } from './workspace-preferences.js';
-import { openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose,hasPdfTab } from './pdf-reader.js';
+import { forgetPdfAssociation,pdfStartup,openPdf,showEquipmentMode,restoreEquipmentPdf,captureEquipmentPdf,captureEquipmentLayout,restoreEquipmentLayout,closePdfByHash,finishEquipmentClose,hasPdfTab } from './pdf-reader.js';
 
 const panel = document.createElement('section');
 panel.hidden = true;
@@ -10,7 +11,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <p data-role="status" role="status"></p>
 <div><p data-role="library-location">Nenhuma pasta configurada</p>
 <div class="library-actions"><button data-action="import">Importar material técnico</button><details><summary>Gerenciar acervo</summary><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="removed">Itens removidos do catálogo</button><button data-action="quarantine">Quarentena</button>
-</details></div><div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><div class="library-search"><input data-role="query" placeholder="Pesquisar placa ou modelo (ex.: EDM010)" aria-label="Pesquisar biblioteca"><select data-role="scope" aria-label="Tipo de pesquisa"><option value="plates">Placas</option><option value="favorites">Favoritos</option><option value="recent">Recentes</option><option value="files">Arquivos e conteúdo</option></select></div><div data-role="browse" hidden><nav data-role="breadcrumbs" aria-label="Caminho da biblioteca" hidden></nav><details data-role="folder-tree"><summary>Navegar por pastas</summary><div data-role="folder-children" aria-live="polite"></div></details></div><div data-role="link-tools" hidden><button data-action="organize-selected" class="primary">Organizar selecionados (0)</button><button data-action="clear-links">Limpar seleção</button></div></div>
+</details></div><div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><div class="library-search"><input data-role="query" placeholder="Pesquisar placa ou modelo (ex.: EDM010)" aria-label="Pesquisar biblioteca"><select data-role="scope" aria-label="Tipo de pesquisa"><option value="plates">Placas</option><option value="favorites">Favoritos</option><option value="recent">Recentes</option><option value="files">Arquivos e conteúdo</option></select></div><div data-role="browse" hidden><nav data-role="breadcrumbs" aria-label="Caminho da biblioteca" hidden></nav><details data-role="folder-tree" open><summary>Navegar por pastas</summary><div data-role="folder-children" aria-live="polite"></div></details></div><div data-role="link-tools" hidden><button data-action="organize-selected" class="primary">Organizar selecionados (0)</button><button data-action="clear-links">Limpar seleção</button></div></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
 <div class="row library-mass-actions"><button data-action="bulk-review">Organização em massa</button><button data-action="archives">Compactados</button><button data-action="archive-mass">Analisar compactados em massa</button><button data-action="organization-queue">Fila de organização</button><button data-action="review">Fila de revisão</button></div><div data-role="review" hidden></div><div data-role="results"></div><div data-role="pagination" class="library-pagination"></div>`;
 document.body.append(panel);
@@ -20,7 +21,21 @@ document.querySelector('header').append(toggle);
 const get = role => panel.querySelector('[data-role="' + role + '"]');
 const action = role => panel.querySelector('[data-action="' + role + '"]');
 const api = window.upstationLibrary;
+const management=panel.querySelector('.library-actions details');
+management.className='library-management';
+management.append(get('library-location'),get('import-drop'),panel.querySelector(':scope > details'),panel.querySelector('.library-mass-actions'));
+const toolbar=panel.querySelector('.library-search');panel.querySelector('header').after(toolbar);
+const actions=panel.querySelector('.library-actions');panel.querySelector('header').insertBefore(actions,action('close'));
+const filters=document.createElement('div');filters.className='library-document-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar documentos');
+let documentType='all';
+for(const [value,label] of [['all','Todos'],['boardview','Com BV'],['schematic','Com esquema'],['both','Com ambos']]){
+ const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.documentType=value;b.setAttribute('aria-pressed',String(value==='all'));filters.append(b);
+ b.onclick=()=>{documentType=value;for(const c of filters.children)c.setAttribute('aria-pressed',String(c===b));plateOffset=folderOffset=0;void search();};
+}
+toolbar.after(filters);
+
 let sequence = 0,plateOffset=0,folderOffset=0,folderBranch=[],activeLibraryPath=null;
+const evidenceLocation=api?.selectEvidenceRoot?line('Fichas técnicas: pasta adicional não configurada'):null;
 const friendlyError=message=>String(message||'').replace(/^Error invoking remote method '[^']+':\s*/i,'').replace(/^Error:\s*/i,'');
 const status = message => { get('status').textContent = friendlyError(message); };
 function line(text) {
@@ -32,7 +47,7 @@ async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
     const roots = await api.listSources();
-    const config=await api.configuration();if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=[];folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit','bulk-review','archives','archive-mass','organization-queue'])action(key).disabled=!config.activePath;
+    const config=await api.configuration();if(evidenceLocation)evidenceLocation.textContent=config.evidenceRoot?'Fichas técnicas: '+config.evidenceRoot:'Fichas técnicas: pasta adicional não configurada';if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=[];folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit','bulk-review','archives','archive-mass','organization-queue'])action(key).disabled=!config.activePath;
     get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
     await search();
   } catch (error) { status(error.message); }
@@ -91,7 +106,9 @@ action('removed').onclick=async()=>{
  async function render(){try{const rows=await api.listExclusions();list.replaceChildren();if(!rows.length)list.append(line('Nenhum item removido desta biblioteca.'));for(const row of rows){const item=document.createElement('div');const b=itemButton('Restaurar',async()=>{b.disabled=true;try{await api.restoreCatalog(row.id);await render();await search();if(!get('review').hidden)await renderReview();}catch(e){error.textContent=e.message;b.disabled=false;}});item.append(line((row.scope==='folder'?'Equipamento · ':'Documento · ')+row.path),b);list.append(item);}}catch(e){error.textContent=e.message;}}
  d.append(heading,list,error,itemButton('Fechar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();await render();
 };
-function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable'||prior.virtual&&!d.virtual&&d.change!=='unavailable')unique.set(d.sha256,d);}return [...unique.values()];}
+const displayName=d=>d.candidate?.titles?.[0]||d.name;
+const availableDoc=d=>d.change!=='unavailable'&&!(d.kind==='boardview'&&d.indexError);
+function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind||kind==='schematic'&&d.candidate?.staticBoard)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable'||prior.virtual&&!d.virtual&&d.change!=='unavailable'||prior.candidate&&!d.candidate&&availableDoc(d))unique.set(d.sha256,d);}return [...unique.values()];}
 function preferredDocs(group){try{migrateWorkspacePreference(localStorage,group.legacyKey,group.key,group.documents);return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
 let openingPlate=false,activeWorkspace=null,pendingWorkspace=readActiveEquipment(localStorage);
 const closedContextKeys=new Set();
@@ -225,14 +242,70 @@ async function openPlate(group,boardDoc,pdfDoc){
  if(warnings.length){status(warnings.join(' · '));document.getElementById('status').textContent=warnings.join(' · ');}
  }finally{openingPlate=false;}
 }
+// Candidate choice opens exact bytes, not a fabricated confirmed manifest.
+async function openCandidatePlate(group,boardDoc,pdfDoc,confirmed=false){
+ if(openingPlate)return;openingPlate=true;const pref=preferredDocs(group);
+ try{
+  captureEquipmentPdf();saveCurrentLayout(captureEquipmentLayout());
+  let hash=null,pdfOpened=false;const warnings=[];
+  if(boardDoc)try{
+   if(boardDoc.identityStatus==='confirmed'){
+    const w=await api.openEquipment(boardDoc.id,true);
+    if(w.board?.sha256!==boardDoc.sha256)throw Error('Boardview alterado');
+    hash=await openFile(new File([w.board.bytes],w.board.name),'',true);
+    if(hash!==boardDoc.sha256)throw Error('Não foi possível abrir o boardview');
+    warnings.push(...w.warnings,...importEquipmentRecords(hash,w.records).warnings);
+   }else{
+    const d=await api.openDocument(boardDoc.id);
+    if(d.sha256!==boardDoc.sha256)throw Error('Boardview alterado');
+    hash=await openFile(new File([d.bytes],d.name),'',true);
+    if(hash!==boardDoc.sha256)throw Error('Não foi possível abrir o boardview');
+   }
+  }catch(e){hash=null;warnings.push('Boardview: '+e.message);}
+  if(pdfDoc)try{
+   const d=await api.openDocument(pdfDoc.id);
+   if(d.sha256!==pdfDoc.sha256)throw Error('PDF alterado');
+   await openPdf(new File([d.bytes],d.name),null,false,1.25,false);pdfOpened=true;
+   await restoreEquipmentPdf(pref.pdfState,d.sha256);
+  }catch(e){warnings.push('PDF: '+e.message);}
+  if(hash||pdfOpened){
+   showEquipmentMode(hash&&pdfOpened?'both':hash?'board':'pdf',confirmed&&hash&&pdfOpened?hash:false);
+   if(hash&&pdfOpened&&!confirmed)warnings.push('Documentos abertos para comparação; compatibilidade não confirmada.');
+   const context={key:group.key,contextBoard:activeBoardHash(),board:hash,pdf:pdfOpened?pdfDoc.sha256:null};
+   const layout=verifiedWorkspaceLayout(pref.layout,context.board,context.pdf);if(layout)restoreEquipmentLayout(layout);setActiveWorkspace(context);closedContextKeys.delete(group.key);
+   const pair=confirmed&&hash&&pdfOpened?{board:hash,pdf:pdfDoc.sha256,confirmedAt:Date.now(),boardRevision:boardDoc.revision||'',pdfRevision:pdfDoc.revision||'',source:'manual'}:null;
+   const pairs=pair?[pair,...(pref.confirmedPairs||[]).filter(v=>v.board!==pair.board||v.pdf!==pair.pdf)].slice(0,50):pref.confirmedPairs||[];
+   saveWorkspace(group.key,{board:context.board,pdf:context.pdf,opened:Date.now(),confirmedPair:pair||pref.confirmedPair||null,confirmedPairs:pairs,pdfState:pref.pdf===context.pdf?pref.pdfState:null,layout:verifiedWorkspaceLayout({...captureEquipmentLayout(),board:context.board,pdf:context.pdf},context.board,context.pdf)});
+   panel.hidden=true;
+  }
+  if(warnings.length){status(warnings.join(' · '));document.getElementById('status').textContent=warnings.join(' · ');}
+ }finally{openingPlate=false;}
+}
 function choosePlate(group,force=false){
- const boards=distinctDocs(group.documents,'boardview').filter(d=>d.change!=='unavailable'),pdfs=distinctDocs(group.documents,'schematic').filter(d=>d.change!=='unavailable'),pref=preferredDocs(group);
+ const boards=distinctDocs(group.documents,'boardview').filter(availableDoc),pdfs=distinctDocs(group.documents,'schematic').filter(availableDoc),pref=preferredDocs(group);
+ if(group.candidateGroup)return chooseCandidatePlate(group,force,boards,pdfs,pref);
  const board=boards.find(d=>d.sha256===pref.board)||(boards.length===1?boards[0]:null),pdf=pdfs.find(d=>d.sha256===pref.pdf)||(pdfs.length===1?pdfs[0]:null);
  if(!force&&compatibleDocs(board,pdf)&&(board||boards.length===0)&&(pdf||pdfs.length===0))return openPlate(group,board,pdf);
  const d=document.createElement('dialog'),title=document.createElement('h2');title.textContent=group.boardCode+' · escolher documentos';d.append(title);
  function picker(label,rows,selected){const l=document.createElement('label'),select=document.createElement('select');l.textContent=label;select.add(new Option(rows.length?'Não abrir':'Indisponível',''));for(const r of rows)select.add(new Option(r.name+(r.revision?' · rev. '+r.revision:'')+' · '+r.path,r.id));select.value=selected?.id||'';l.append(select);d.append(l);return select;}
  const bv=picker('Boardview',boards,board),pdfSelect=picker('Esquema',pdfs,compatibleDocs(board,pdf)?pdf:null);const warning=line('');warning.setAttribute('role','alert');d.append(warning);
  d.append(itemButton('Abrir',async()=>{const b=boards.find(r=>r.id===bv.value),p=pdfs.find(r=>r.id===pdfSelect.value);if(!b&&!p)return;if(!compatibleDocs(b,p)){warning.textContent='Revisões divergentes. Escolha documentos compatíveis ou abra apenas um.';return;}d.close();await openPlate(group,b,p);}),itemButton('Cancelar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
+}
+function chooseCandidatePlate(group,force,boards,pdfs,pref){
+ const pair=pref.confirmedPair,b=boards.find(d=>d.sha256===pair?.board),p=pdfs.find(d=>d.sha256===pair?.pdf);
+ if(!force&&b&&p&&compatibleDocs(b,p)&&(pair.boardRevision??'')===(b.revision||'')&&(pair.pdfRevision??'')===(p.revision||''))return openCandidatePlate(group,b,p,true);
+ if(!force&&!group.identityConflict&&boards.length===1&&!pdfs.length&&!group.documents.some(d=>d.candidate?.staticBoard))return openCandidatePlate(group,boards[0],null);
+ if(!force&&pdfs.length===1&&!boards.length&&!group.documents.some(d=>d.candidate?.staticBoard))return openCandidatePlate(group,null,pdfs[0]);
+ const d=document.createElement('dialog'),title=document.createElement('h2');title.textContent=group.boardCode+' · escolher documentos';d.append(title,line('Compare as revisões. O mesmo código não garante compatibilidade elétrica.'));
+ const staticPdfs=group.documents.filter(r=>r.candidate?.staticBoard&&availableDoc(r));
+ function picker(label,rows,selected){const l=document.createElement('label'),select=document.createElement('select');l.textContent=label;select.setAttribute('aria-label',label);select.add(new Option('Não abrir',''));for(const r of rows)select.add(new Option(displayName(r)+(r.revision?' · rev. '+r.revision:'')+(r.candidate?' · candidato':' · confirmado'),r.id));select.value=selected?.id||'';l.append(select);d.append(l);return select;}
+ const bv=picker('Boardview',boards,b||boards.find(x=>x.sha256===pref.board)||(boards.length===1?boards[0]:null));
+ const pdf=picker('Esquema ou visualização PDF',[...pdfs,...staticPdfs],p||pdfs.find(x=>x.sha256===pref.pdf)||(pdfs.length===1?pdfs[0]:null));
+ const check=document.createElement('input');check.type='checkbox';const label=document.createElement('label');label.className='candidate-confirm';label.append(check,' Confirmei a compatibilidade elétrica deste par; lembrar para os próximos acessos.');d.append(label);
+ const warning=line('');warning.setAttribute('role','alert');d.append(warning);
+ const update=()=>{check.checked=false;const board=boards.find(r=>r.id===bv.value),scheme=pdfs.find(r=>r.id===pdf.value);check.disabled=!board||!scheme;warning.textContent=board&&scheme&&!compatibleDocs(board,scheme)?'Revisões divergentes: confira a placa antes de confirmar.':'';};bv.onchange=pdf.onchange=update;update();
+ d.append(itemButton('Abrir',async()=>{const board=boards.find(r=>r.id===bv.value),scheme=[...pdfs,...staticPdfs].find(r=>r.id===pdf.value);if(!board&&!scheme){warning.textContent='Escolha pelo menos um documento.';return;}const known=(pref.confirmedPairs||[]).some(v=>v.board===board?.sha256&&v.pdf===scheme?.sha256&&(v.boardRevision||'')===(board?.revision||'')&&(v.pdfRevision||'')===(scheme?.revision||''));const remember=(check.checked||known)&&!check.disabled;if(remember&&!compatibleDocs(board,scheme)){warning.textContent='Não é possível memorizar revisões divergentes. Abra para comparar.';return;}d.close();await openCandidatePlate(group,board,scheme,remember);}),...(pair?[itemButton('Esquecer associação',()=>{saveWorkspace(group.key,{confirmedPair:null,confirmedPairs:(pref.confirmedPairs||[]).filter(v=>v.board!==pair.board||v.pdf!==pair.pdf)});forgetPdfAssociation(pair.pdf,pair.board);d.close();void search();})]:[]),itemButton('Cancelar',()=>d.close()));
+ panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
 }
 function editModelsButton(id,models){
  return itemButton('Editar modelos',()=>{
@@ -245,6 +318,21 @@ function editModelsButton(id,models){
   d.showModal();input.focus();
  });
 }
+async function viewSchematicEvidence(row){
+ const d=document.createElement('dialog'),title=document.createElement('h2'),body=document.createElement('div'),input=document.createElement('input'),feedback=line('Consultando referências…');
+ title.textContent='Referências do esquema';input.type='file';input.accept='.json';input.setAttribute('aria-label','Selecionar ficha de referências JSON');input.disabled=true;
+ function render(fichas){body.replaceChildren();if(!fichas.length){body.append(line('Nenhuma ficha correspondente ao SHA-256 deste PDF na pasta. Escolha uma ficha JSON do acervo de triagem.'));return;}
+ for(const ficha of fichas){const section=document.createElement('section');section.append(line(ficha.title||displayName(row)));
+ for(const v of ficha.voltage)section.append(line(v.label+' · '+v.expected+' · pág. '+v.page+(v.states?' · '+v.states:'')+(v.source?' — '+v.source:'')));
+ for(const v of ficha.explicitOrder)if(v.excerpt)section.append(line('Trecho documental · pág. '+v.page+' · '+v.excerpt));
+ for(const v of ficha.pages)section.append(line('Pág. '+v.page+' · '+[v.markers,v.transitions].filter(Boolean).join(' · ')));
+ body.append(section);}
+ }
+ input.onchange=async()=>{try{const f=input.files[0];if(!f||f.size>8*1024*1024)throw Error('Ficha ausente ou acima de 8 MB');const values=schematicEvidence(JSON.parse(await f.text()),row.sha256);if(!values.length)throw Error('Ficha não corresponde ao SHA-256 do esquema');render(values);feedback.textContent='Ficha correspondente ao PDF.';}catch(e){feedback.textContent=e.message;}};
+ d.append(title,line(displayName(row)),line('Evidência documental; não é uma sequência validada nem um vínculo de geometria com o boardview.'),feedback,body,input,itemButton('Abrir esquema',async()=>{d.close();try{const doc=await api.openDocument(row.id);if(doc.sha256!==row.sha256)throw Error('Esquema alterado');await openPdf(new File([doc.bytes],doc.name),null,false,1.25,false);panel.hidden=true;}catch(e){status(e.message);}}),itemButton('Fechar',()=>d.close()));
+ panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
+ try{const fichas=await api.readSchematicEvidence(row.id,row.sha256);if(d.open){render(fichas);feedback.textContent='';input.disabled=false;}}catch(e){feedback.textContent=e.message;}
+}
 function renderPlates(result,seq){
  const box=get('results');box.replaceChildren();get('pagination').replaceChildren();
  for(const group of result.groups){
@@ -252,29 +340,33 @@ function renderPlates(result,seq){
   const title=document.createElement('strong');title.textContent=[group.boardCode,group.revision].filter(Boolean).join(' · ');
   const info=line([group.category,group.manufacturer,group.family,group.models.join('; ')].filter(Boolean).join(' · '));info.className='muted';info.title=group.folder||'';
   const boards=distinctDocs(group.documents,'boardview'),pdfs=distinctDocs(group.documents,'schematic');
-  const badges=line([boards.length?boards.length+' boardview(s)':'Sem boardview',pdfs.length?pdfs.length+' esquema(s)':'Sem esquema'].join(' · '));badges.className='equipment-docs';
+  const readable=boards.filter(availableDoc).length,staticCount=group.documents.filter(d=>d.candidate?.staticBoard).length;
+  const badges=line([readable?readable+' boardview(s)':'Sem BV legível',pdfs.length?pdfs.length+' esquema(s)':'Sem esquema',staticCount?staticCount+' visualização(ões) PDF':'',group.candidateGroup?'Candidatos para revisão':''].filter(Boolean).join(' · '));badges.className='equipment-docs';
   const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Documentos e alternativas';detail.append(summary);
-  for(const row of group.documents){const l=line(row.name+(row.revision?' · rev. '+row.revision:'')+(row.virtual?' · vínculo local':'')+(row.change==='unavailable'?' · indisponível':''));l.title=row.path;
+  for(const row of group.documents){const l=line(displayName(row)+(row.revision?' · rev. '+row.revision:'')+(row.candidate?' · candidato':'')+(row.indexError?' · falha de leitura':'')+(row.candidate?.staticBoard?' · PDF estático':'')+(row.virtual?' · vínculo local':'')+(row.change==='unavailable'?' · indisponível':''));l.title=[row.path,...(row.candidate?.origins||[]).map(o=>o.archive+' / '+o.entry)].join('\n');
+   if(group.candidateGroup&&row.change!=='unavailable')l.append(' ',itemButton('Abrir',()=>openCandidatePlate(group,row.kind==='boardview'?row:null,row.kind==='schematic'?row:null)));
+   if(api.readSchematicEvidence&&row.kind==='schematic'&&!row.candidate?.staticBoard&&row.change!=='unavailable')l.append(' ',itemButton('Referências',()=>viewSchematicEvidence(row)));
    if(api.excludeCatalog&&row.change!=='unavailable')l.append(' ',removalButton(row));
    detail.append(l);
   }
   detail.append(itemButton('Escolher documentos',()=>choosePlate(group,true)));
-  const available=group.documents.find(d=>d.change!=='unavailable');
-  if(api.openEquipmentFolder&&available)detail.append(itemButton('Abrir pasta',async()=>{try{await api.openEquipmentFolder(available.id,available.sha256);}catch(e){status(e.message);}}));
+  const available=group.documents.find(d=>d.identityStatus==='confirmed'&&d.change!=='unavailable');
+  const folderDoc=available||group.documents.find(d=>d.candidate&&d.change!=='unavailable');
+  if(api.openEquipmentFolder&&folderDoc)detail.append(itemButton('Abrir pasta',async()=>{try{await api.openEquipmentFolder(folderDoc.id,folderDoc.sha256);}catch(e){status(e.message);}}));
   if(api.addCompatibleModels&&available)detail.append(editModelsButton(available.id,group.models.join('; ')));
-  if(api.inspectCatalogBatch&&available&&group.documents.length<=50&&group.documents.every(d=>d.change!=='unavailable')){
+  if(!group.candidateGroup&&api.inspectCatalogBatch&&available&&group.documents.length<=50&&group.documents.every(d=>d.change!=='unavailable')){
    const organize=itemButton('Organizar pasta completa',async()=>{organize.disabled=true;try{await importBatch(await api.inspectCatalogBatch(group.documents.map(({id,sha256})=>({id,sha256})),true));}catch(e){status(e.message);}finally{organize.disabled=false;}});
    detail.append(organize);
   }
   if(api.excludeCatalog&&available)detail.append(removalButton(available,'folder'));
-  const primary=itemButton('Abrir equipamento',async()=>{primary.disabled=true;try{await choosePlate(group);}catch(e){status(e.message);}finally{primary.disabled=false;}});primary.disabled=!group.documents.some(d=>d.change!=='unavailable');primary.className='primary';
+  const primary=itemButton('Abrir equipamento',async()=>{primary.disabled=true;try{await choosePlate(group);}catch(e){status(e.message);}finally{primary.disabled=false;}});primary.disabled=!group.documents.some(availableDoc);primary.className='primary';
   const fav=itemButton(preferredDocs(group).favorite?'★':'☆',()=>{saveWorkspace(group.key,{favorite:!preferredDocs(group).favorite});void search();});fav.className='equipment-favorite';fav.title=fav.textContent==='★'?'Remover dos favoritos':'Adicionar aos favoritos';fav.setAttribute('aria-label',fav.title);fav.setAttribute('aria-pressed',String(fav.textContent==='★'));
   item.append(title,fav,info,badges,primary,detail);box.append(item);
  }
- if(!result.groups.length)box.append(line(get('scope').value==='favorites'?'Nenhum favorito nesta busca.':get('scope').value==='recent'?'Nenhum equipamento recente nesta busca.':'Nenhuma placa confirmada. Use Arquivos e conteúdo para organizar os documentos na mesma pasta.'));
+ if(!result.groups.length)box.append(line(get('scope').value==='favorites'?'Nenhum favorito nesta busca.':get('scope').value==='recent'?'Nenhum equipamento recente nesta busca.':'Nenhuma placa corresponde à busca e aos filtros.'));
  const previous=itemButton('Anterior',()=>{plateOffset=Math.max(0,plateOffset-30);void search();}),next=itemButton('Próxima',()=>{plateOffset+=30;void search();});previous.disabled=plateOffset===0;next.disabled=plateOffset+30>=result.total;
  if(result.total>30)get('pagination').append(previous,line((plateOffset+1)+'–'+Math.min(plateOffset+30,result.total)+' de '+result.total),next);
- status(result.total+' placas confirmadas'+(result.linkError?' · '+result.linkError:''));
+ status(result.total+' placas encontradas'+(result.linkError?' · '+result.linkError:''));
 }
 async function search() {
   if (!api) return;
@@ -282,17 +374,17 @@ async function search() {
   try {
     updateLinkTools();
     const scope=get('scope').value,query=get('query').value.trim().slice(0,240);
-    get('browse').hidden=scope!=='plates'||!api.browsePlateFolders;
+    get('browse').hidden=scope!=='plates'||!api.browsePlateFolders;filters.hidden=scope==='files';
     if(api.searchPlates&&scope!=='files'){
      const branch=scope==='plates'?folderBranch:[],keys=preferenceKeys(localStorage,scope==='plates'?'all':scope);
      renderBreadcrumbs();
      get('query').placeholder=branch.length?'Pesquisar nesta pasta':'Pesquisar placa ou modelo (ex.: EDM010)';
-     const result=await api.searchPlates(query,plateOffset,keys,branch);
+     const result=await api.searchPlates(query,plateOffset,keys,branch,documentType);
      if(seq!==sequence)return;
      if(plateOffset>=result.total&&plateOffset>0){plateOffset=Math.max(0,Math.floor((result.total-1)/30)*30);void search();return;}
      renderPlates(result,seq);
      if(!get('browse').hidden&&get('folder-tree').open){
-      const folders=await api.browsePlateFolders(branch,folderOffset,query);
+      const folders=await api.browsePlateFolders(branch,folderOffset,query,documentType);
       if(seq!==sequence||!get('folder-tree').open)return;
       if(folderOffset>=folders.total&&folderOffset>0){folderOffset=Math.max(0,Math.floor((folders.total-1)/50)*50);void search();return;}
       renderFolderChildren(folders);
@@ -874,3 +966,15 @@ recentButton.onclick=async()=>{
   dialog.append(clear,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
  }catch(error){status(error.message);}
 };
+
+if(api?.takeShellFile){
+ let drainingShell=false;
+ async function drainShell(){
+  if(drainingShell)return;drainingShell=true;
+  try{await Promise.all([boardStartup,pdfStartup]);for(let i=0;i<24;i++){const doc=await api.takeShellFile();if(!doc)break;if(doc.error){document.getElementById('status').textContent=doc.error;continue;}try{const file=new File([doc.bytes],doc.name);if(doc.kind==='schematic')await openPdf(file,null,false,1.25,false);else await openFile(file,'',true);}catch(e){document.getElementById('status').textContent=e.message;}}}finally{drainingShell=false;}
+ }
+ window.addEventListener('upstation-shell-files',()=>void drainShell());void drainShell();
+}
+if(api?.openDataFolder)management.append(itemButton('Abrir pasta de dados do Studio',async()=>{try{await api.openDataFolder();}catch(e){status(e.message);}}));
+
+if(evidenceLocation){management.append(evidenceLocation,itemButton('Selecionar pasta de fichas técnicas',async()=>{try{await api.selectEvidenceRoot();await refresh();}catch(e){status(e.message);}}),itemButton('Desativar fichas adicionais',async()=>{try{await api.disableEvidenceRoot();await refresh();}catch(e){status(e.message);}}));}

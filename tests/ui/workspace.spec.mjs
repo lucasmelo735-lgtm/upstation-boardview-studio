@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { syntheticBoard, syntheticPdf, multipagePdf } from '../fixtures.mjs';
 import { zipFixture, rar5 } from '../archive-fixtures.mjs';
 
+
+
 const hash = createHash('sha256').update(syntheticBoard).digest('hex');
 const file = (name, buffer, mimeType = 'application/octet-stream') => ({ name, buffer, mimeType });
 const json = (name, data) => file(name, Buffer.from(JSON.stringify(data)), 'application/json');
@@ -77,7 +79,7 @@ async function recovered(page) {
 test('Chromium offline workspace, measurements, aliases, routes, PDF search and recovery', async ({ page }) => {
   await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:8127/') ? route.continue() : route.abort());
   await page.setViewportSize({ width: 1000, height: 768 });
-  await page.goto('/');
+  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('#library-panel [data-role="status"]')).toContainText('versão desktop');
   await page.locator('#library-panel [data-action="close"]').click();
@@ -107,8 +109,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.9');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.9');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.10');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.10');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -234,7 +236,7 @@ test('board navigation anchors zoom, preserves camera on orientation and separat
   const {parseBoard}=await import('../../formats.js');
   const {worldToScreen,screenToWorld}=await import('../../navigation.js');
   await page.setViewportSize({width:1280,height:820});
-  await page.goto('/');
+  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
   await page.locator('#file').setInputFiles(file('navigation-test.bdv',syntheticBoard));
   await expect(page.locator('#filename')).toHaveText('navigation-test.bdv');
   const c=page.locator('#board'),getView=()=>page.evaluate(hash=>JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}').view,hash);
@@ -291,7 +293,7 @@ test('net visualization isolates selected pin and navigates other faces: '+netLa
   const geometry=parseBoard(syntheticNetBoard,'net-visual.bdv');
   const fp=createHash('sha256').update(syntheticNetBoard).digest('hex');
   await page.setViewportSize({width:1600,height:1000});
-  await page.goto('/');
+  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
   await page.locator('#file').setInputFiles(file('net-visual.bdv',syntheticNetBoard));
   await expect(page.locator('#filename')).toHaveText('net-visual.bdv');
   await page.locator('[data-side="TOP"]').click();
@@ -350,7 +352,7 @@ test('component bodies are visible independently of pads and select components w
   const geometry=parseBoard(syntheticPackageBoard,'package.bdv');
   const fp=createHash('sha256').update(syntheticPackageBoard).digest('hex');
   await page.setViewportSize({width:1440,height:900});
-  await page.goto('/');
+  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
   await page.locator('#file').setInputFiles(file('package.bdv',syntheticPackageBoard));
   await expect(page.locator('#filename')).toHaveText('package.bdv');
   await page.locator('#board-settings').click();
@@ -384,7 +386,7 @@ test('component bodies are visible independently of pads and select components w
 
 test('visual settings drawer leaves canvas width unchanged and saves custom colors',async({page})=>{
  await page.setViewportSize({width:1280,height:820});
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const canvas=page.locator('#board'),menu=page.locator('#board-options');
  await expect(menu).toBeHidden();
  const width=(await canvas.boundingBox()).width;
@@ -405,7 +407,7 @@ test('visual settings drawer leaves canvas width unchanged and saves custom colo
 
 test('multiple board tabs, comparison, manual route progress and restoration',async({page})=>{
  const {syntheticNetBoard}=await import('../fixtures.mjs');
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('first.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('first.bdv');
  await page.locator('#import').setInputFiles(json('route.json',{board:{sha256:hash},requests:[{net:'GND',instruction:'Verificar GND',stage:'standby'}]}));
@@ -434,10 +436,10 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
 });
 
 test('red branding, local attachments and unified technical search',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.9');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.10');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -457,7 +459,7 @@ test('red branding, local attachments and unified technical search',async({page}
 });
 
 test('technical backup restores missing local records and attachments without replacing conflicts',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const result=await page.evaluate(async hash=>{
   const {saveAttachment,deleteAttachment,getAttachments,createTechnicalBackup,readTechnicalBackup,restoreTechnicalBackup}=await import('/technical-store.js');
   const noteKey='upstation-notes:'+hash,pdfKey='upstation-pdf-notes:'+hash;
@@ -484,7 +486,7 @@ test('technical backup restores missing local records and attachments without re
 });
 
 test('PDF drag and drop, continuous pages, text selection, zoom and detached window',async({page,context})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const bytes=[...multipagePdf()];
  const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'multipage.pdf',{type:'application/pdf'}));return dt;},bytes);
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
@@ -511,7 +513,7 @@ test('PDF drag and drop, continuous pages, text selection, zoom and detached win
 });
 
 test('combined drop opens synthetic board and PDF together',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  page.on('dialog',dialog=>dialog.accept());
  const transfer=await page.evaluateHandle(({board,pdf})=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(board)],'combined.bdv'));dt.items.add(new File([new Uint8Array(pdf)],'combined.pdf',{type:'application/pdf'}));return dt;},{board:[...syntheticBoard],pdf:[...syntheticPdf()]});
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
@@ -521,7 +523,7 @@ test('combined drop opens synthetic board and PDF together',async({page})=>{
  await expect(page.locator('#pdf-association')).toHaveText('PDF vinculado à placa atual');
 });
 test('corrupt ZIP reports failure without opening a document',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const transfer=await page.evaluateHandle(()=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([80,75,3,4,0,0])],'corrupt.zip'));return dt;});
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
  await expect(page.locator('#status')).toBeVisible();
@@ -539,7 +541,7 @@ function storedZip(name,bytes,corrupt=false){
  return Buffer.concat([local,n,data,central,n,end]);
 }
 for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incorrect CRC':'opens valid document'),async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const bytes=[...storedZip('inside.pdf',syntheticPdf(),corrupt)];
  const transfer=await page.evaluateHandle(bytes=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],'fixture.zip'));return dt;},bytes);
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
@@ -548,7 +550,7 @@ for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incor
 });
 
 test('ZIP picker selects entries before extraction and can cancel',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const bytes=zipFixture([{name:'clean.pdf',bytes:syntheticPdf(),method:8},{name:'corrupt.pdf',bytes:syntheticPdf(),corrupt:true},{name:'ignored.exe',bytes:Buffer.from('not executable')}]);
  const input=page.getByLabel('Abrir compactado');
  await input.setInputFiles(file('fixture.zip',bytes));
@@ -582,7 +584,7 @@ test('desktop archive selection with official RAR5 decoder',async({},testInfo)=>
 });
 
 test('repair case OS and before/after measurements survive reload',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#tab-repairs').click();
@@ -614,7 +616,7 @@ test('repair case OS and before/after measurements survive reload',async({page})
 });
 
 test('v0.5.8 inspector keeps selection while switching tabs and closes PDF separately from hiding',async({page})=>{
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
@@ -640,7 +642,7 @@ test('v0.5.8 inspector keeps selection while switching tabs and closes PDF separ
 
 test('compact split workspace keeps measurement buttons reachable',async({page})=>{
  await page.setViewportSize({width:900,height:560});
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('compact.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('compact.bdv');
  await page.getByLabel('Área de trabalho').selectOption('both');
@@ -696,6 +698,7 @@ test('desktop consolidated folders, favorites, recents and PDF position recovery
  let app=await launch();
  try{
   let page=await app.firstWindow();
+  await page.locator('#board-settings').click();await page.locator('.save-controls summary').click();await page.getByLabel('Modo de salvamento').selectOption('complete');await page.locator('#close-settings').click();
   await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});dialog.showMessageBox=async()=>({response:1});},source);
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await page.getByText('Gerenciar acervo',{exact:true}).click();
@@ -799,7 +802,7 @@ test('desktop physical library uses four required identification fields and cons
   expect(await readFile(join(dest,'Esquema.pdf'))).toEqual(syntheticPdf());
   expect(await readFile(join(boards,'EDM010_fixture.bdv'))).toEqual(syntheticBoard);
   expect(await readFile(join(pdfs,'EDM-010_manual.pdf'))).toEqual(syntheticPdf());
-  await page.getByText('Navegar por pastas',{exact:true}).click();
+  if(!await page.locator('[data-role=folder-tree]').evaluate(d=>d.open))await page.getByText('Navegar por pastas',{exact:true}).click();
   await page.getByRole('button',{name:'Videogame (1)',exact:true}).click();
   await page.getByRole('button',{name:'Sony (1)',exact:true}).click();
   await page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).click();
@@ -861,7 +864,7 @@ test('desktop physical library uses four required identification fields and cons
 });
 
 test('multiple board and PDF sessions recover independent selections and pages',async({page})=>{
- await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ await page.setViewportSize({width:1440,height:900});await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
  const boardB=Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2'));
  const openBoard=async(name,buffer)=>{await page.locator('#file').setInputFiles(file(name,buffer));await expect(page.locator('#filename')).toHaveText(name);};
@@ -886,7 +889,7 @@ test('multiple board and PDF sessions recover independent selections and pages',
 test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manual zoom',async({page})=>{
  await page.setViewportSize({width:1400,height:850});
  await page.addInitScript(()=>localStorage.setItem('upstation-pdf-sync','true'));
- await page.goto('/');
+ await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.getByLabel('Área de trabalho').selectOption('both');
@@ -940,7 +943,7 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
 });
 
 test('v0.5.8 compact PDF retains controls in one menu, clean mode and search work at 900x560',async({page})=>{
- await page.setViewportSize({width:900,height:560});await page.goto('/');
+ await page.setViewportSize({width:900,height:560});await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.getByLabel('Área de trabalho').selectOption('both');
@@ -985,7 +988,7 @@ test('v0.5.8 compact PDF retains controls in one menu, clean mode and search wor
 });
 
 test('v0.5.8 return after locating a PDF occurrence restores exact zoom, page and scroll',async({page,context})=>{
- await page.setViewportSize({width:1200,height:800});await page.goto('/');
+ await page.setViewportSize({width:1200,height:800});await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.getByLabel('Área de trabalho').selectOption('pdf');
  await page.locator('#pdf-files').setInputFiles(file('history.pdf',multipagePdf(4),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('history.pdf');
@@ -1022,7 +1025,7 @@ test('v0.5.8 return after locating a PDF occurrence restores exact zoom, page an
 test('compact pad list mounts only a small visible window and preserves filter when selecting',async({page})=>{
  const pins=Array.from({length:500},(_,i)=>`${i+1} P${i+1} ${0.1+(i%20)*0.04} ${0.1+Math.floor(i/20)*0.03} 1 ${i>=450?'VCC':'GND'} ${i>=450?2:1}\r\n`).join('');
  const fixture=Buffer.from('<<format.asc>>\r\n0 0\r\n1 0\r\n1 1\r\n0 1\r\n<<pins.asc>>\r\nPart U99 (T)\r\n'+pins);
- await page.setViewportSize({width:1200,height:800});await page.goto('/');
+ await page.setViewportSize({width:1200,height:800});await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('large-pads.bdv',fixture));
  await expect(page.locator('#filename')).toHaveText('large-pads.bdv');
  await page.locator('#search').fill('U99');await page.locator('#results button').first().click();
@@ -1190,4 +1193,73 @@ test('desktop reviews several archives, saves approved plans and resumes the per
    expect(JSON.parse(await readFile(join(dest,'Identificacao.json'),'utf8')).documents.length).toBe(2);
   }
  }finally{await app.close().catch(()=>{});}
+});
+
+test('v0.5.10 technical-only default, stable idle renderer, manual save and complete mode',async({page})=>{
+ await page.setViewportSize({width:1200,height:820});await page.goto('/');
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.locator('#file').setInputFiles(file('stable.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('stable.bdv');
+ await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
+ await page.locator('#tab-measurements').click();await page.locator('#value').fill('3.3');await page.locator('#save').click();
+ const state=()=>page.evaluate(hash=>JSON.parse(localStorage.getItem('upstation-bv:'+hash)||'{}'),hash);
+ await expect.poll(async()=>(await state()).measures?.length).toBe(1);expect((await state()).view).toBeUndefined();
+ const canvas=page.locator('#board');const bounds=await canvas.boundingBox();
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.wheel(0,-200);
+ await page.waitForTimeout(500);const size=await canvas.evaluate(c=>[c.width,c.height]);
+ const before=await canvas.evaluate(c=>c.toDataURL());await page.waitForTimeout(1200);
+ expect(await canvas.evaluate(c=>[c.width,c.height])).toEqual(size);expect(await canvas.evaluate(c=>c.toDataURL())).toBe(before);
+ expect((await state()).view).toBeUndefined();
+ await page.locator('#board-settings').click();await page.locator('.save-controls summary').click();
+ await page.getByLabel('Modo de salvamento').selectOption('manual');await page.locator('#close-settings').click();
+ await page.locator('#value').fill('5');await page.locator('#save').click();
+ await expect(page.locator('#history')).toContainText('5 V');expect((await state()).measures.length).toBe(1);
+ await page.keyboard.press('Control+s');await expect.poll(async()=>(await state()).measures.length).toBe(2);expect((await state()).view.zoom).toBeGreaterThan(0);
+ await page.locator('#board-settings').click();if(!await page.locator('.save-controls').evaluate(d=>d.open))await page.locator('.save-controls summary').click();
+ await page.getByLabel('Modo de salvamento').selectOption('complete');await page.locator('#close-settings').click();
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);const old=(await state()).view.zoom;await page.mouse.wheel(0,-120);
+ await expect.poll(async()=>(await state()).view.zoom).toBeGreaterThan(old);expect(errors).toEqual([]);
+});
+
+test('v0.5.10 desktop candidate search and explicit remembered pair; management is collapsed',async({},testInfo)=>{
+ test.skip(process.platform!=='win32'&&!process.env.UPSTATION_TEST_EXECUTABLE,'Windows Electron validation');
+ const root=testInfo.outputPath('candidate-materials'),profile=testInfo.outputPath('candidate-profile'),folder=join(root,'Notebook','Acer','Nitro','LA-K181P'),candidate=join(folder,'Candidatos');
+ await mkdir(candidate,{recursive:true});await mkdir(profile,{recursive:true});
+ const pdf=syntheticPdf(),pdfHash=createHash('sha256').update(pdf).digest('hex');
+ await writeFile(join(candidate,'board.bdv'),syntheticBoard);await writeFile(join(candidate,'schematic.pdf'),pdf);
+ await writeFile(join(folder,'Documentos_Candidatos.json'),JSON.stringify({schemaVersion:1,category:'Notebook',groupKey:'LAK181P',displayCode:'LA-K181P',manufacturerFolder:'Acer',modelFolder:'Nitro',candidateDocuments:[{path:'Candidatos/board.bdv',sizeBytes:syntheticBoard.length,sha256:hash,originalName:'Acer Nitro original boardview.bdv',kinds:['boardview'],revisions:['1.0']},{path:'Candidatos/schematic.pdf',sizeBytes:pdf.length,sha256:pdfHash,originalName:'Acer Nitro original esquema.pdf',kinds:['esquema'],revisions:['1.0']}]}));
+ await writeFile(join(profile,'sources.json'),JSON.stringify([{id:'fixture',path:root,type:'personal'}]));await writeFile(join(profile,'active-library.json'),JSON.stringify({path:root}));
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
+ try{
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.10');
+  await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
+  await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
+  const card=page.locator('.equipment-card');await expect(card).toHaveCount(1);await expect(card).toContainText('1 boardview');
+  await card.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+  const picker=page.locator('#library-panel dialog[open]');await expect(picker).toContainText('compatibilidade elétrica');
+  await picker.getByRole('checkbox').check();await picker.getByRole('button',{name:'Abrir',exact:true}).click();
+  await expect(page.locator('#filename')).toHaveText('board.bdv');await expect(page.locator('#pdf-status')).toHaveText('schematic.pdf');
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await card.getByRole('button',{name:'Abrir equipamento',exact:true}).click();await expect(page.locator('#library-panel')).toBeHidden();
+ }finally{await app.close();}
+});
+
+test('v0.5.10 desktop opens Windows shell files on cold start and second instance',async({},testInfo)=>{
+ test.skip(process.platform!=='win32'&&!process.env.UPSTATION_TEST_EXECUTABLE,'Windows Electron validation');
+ const {spawn}=await import('node:child_process');
+ const profile=testInfo.outputPath('shell-profile'),root=testInfo.outputPath('shell-files');await mkdir(root,{recursive:true});
+ const first=join(root,'Primeira revisão 1.bdv.bdv'),second=join(root,'Segunda revisão 2.bdv');
+ await writeFile(first,syntheticBoard);await writeFile(second,Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2')));
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const args=[...(executablePath?[]:['.']),'--user-data-dir='+profile];
+ const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...args,first]});
+ try{
+  const page=await app.firstWindow();await expect(page.locator('#filename')).toHaveText('Primeira revisão 1.bdv.bdv');
+  const exe=await app.evaluate(({app})=>app.getPath('exe'));
+  const child=spawn(exe,[...args,second],{cwd:process.cwd(),stdio:'ignore',windowsHide:true});child.unref();
+  await expect(page.locator('#filename')).toHaveText('Segunda revisão 2.bdv');
+  await expect(page.locator('#board-tabs')).toContainText('Primeira revisão 1.bdv.bdv');
+ }finally{await app.close();}
 });

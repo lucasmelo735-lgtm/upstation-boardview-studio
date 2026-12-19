@@ -25,3 +25,6 @@ Desenvolvimento autorizado em lotes, v0.5.8 permanece pública. Sincronização 
 
 ## v0.5.9 — compilação autorizada
 Em 18/12/2026, proprietário autorizou compilar v0.5.9; publicação ainda separada. Usar [build-v059], repetir auditoria, testes e testes do pacote Windows, gerar ZIP web e checksums, manter v0.5.8 pública. NC e variantes explícitas destacam pads sem ligações lógicas, sem alterar geometria, paleta ou layout.
+
+## v0.5.10 — desenvolvimento autorizado em 19/12/2026
+Integrar fichas de candidatos somente como descoberta por código/categoria e hashes, seleção manual explícita; preservar manifestos confirmados e registros técnicos. Não copiar/modificar acervo do proprietário. Priorizar biblioteca compacta, estabilidade e funcionamento offline; modo técnico por padrão, modo completo opcional, sessão manual e Ctrl+S; ações de gravação técnica explícitas e preferências protegidas. Não publicar/compilar esta versão sem autorização específica. Usar workflow exclusivo de testes [test-v056]. Dados privados e amostras reais nunca entram no Git.

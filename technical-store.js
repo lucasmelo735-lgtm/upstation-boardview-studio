@@ -30,7 +30,7 @@ export async function saveAttachment(boardHash,file,caption,target=''){
 }
 export function saveDownload(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 const recordKey=/^upstation-(bv|notes|markers|injection|knowledge|repair-history|repair-cases|repair-session|favorites|alias|highlights|pdf-notes|pdf-links):([a-f0-9]{64})$/;
-const preferenceKeys=new Set([workspaceStorageKey,'upstation-bv:colors','upstation-bv:intensity','upstation-hover-visible','upstation-markers-visible','upstation-note-indicators','upstation-board-panels','upstation-reader-split','upstation-view','upstation-multi-links']);
+const preferenceKeys=new Set([workspaceStorageKey,'upstation-bv:colors','upstation-bv:intensity','upstation-hover-visible','upstation-markers-visible','upstation-note-indicators','upstation-board-panels','upstation-reader-split','upstation-view','upstation-multi-links','upstation-save-mode']);
 const textFields=(x,fields)=>object(x)&&fields.every(k=>isText(x[k]));
 const optionalText=(x,fields)=>fields.every(k=>x[k]===undefined||isText(x[k]));
 const validMeasurement=m=>object(m)&&id(m.id)&&id(m.pointId)&&textFields(m,['ref','type','unit','condition'])&&(isText(m.pin)||Number.isFinite(m.pin))&&(isText(m.value)||Number.isFinite(m.value))&&optionalText(m,['notes','source','time'])&&(!m.kind||['observed','reference'].includes(m.kind));
@@ -64,7 +64,7 @@ const statuses=new Set(['inferred','documented','repair-observed','validated']);
 const validKnowledge=(v,hash)=>object(v)&&v.version===1&&v.board?.sha256===hash&&id(v.title)&&['start-sequence','reference-measurements','repair-history','ic-diagnostic'].includes(v.kind)&&arr(v.entries,e=>object(e)&&isText(e.instruction)&&statuses.has(e.status)&&arr(e.evidence,s=>isText(s))&&(e.status==='inferred'||e.evidence.length>0)&&optionalText(e,['reference','net','condition','stage','expected','observed']));
 function safeRecord(key,v){
  const m=recordKey.exec(key);
- if(!m){if(!preferenceKeys.has(key))return false;if(key===workspaceStorageKey)return validWorkspacePreferences(v);if(key==='upstation-bv:colors')return object(v)&&Object.values(v).every(c=>typeof c==='string'&&/^#[a-f0-9]{6}$/i.test(c));if(key==='upstation-bv:intensity')return object(v)&&Object.values(v).every(n=>Number.isFinite(n)&&n>=0&&n<=1);if(key==='upstation-reader-split')return Number.isFinite(v)&&v>=20&&v<=80;if(key==='upstation-view')return ['board','pdf','both'].includes(v);return typeof v==='boolean';}
+ if(!m){if(!preferenceKeys.has(key))return false;if(key===workspaceStorageKey)return validWorkspacePreferences(v);if(key==='upstation-bv:colors')return object(v)&&Object.values(v).every(c=>typeof c==='string'&&/^#[a-f0-9]{6}$/i.test(c));if(key==='upstation-bv:intensity')return object(v)&&Object.values(v).every(n=>Number.isFinite(n)&&n>=0&&n<=1);if(key==='upstation-reader-split')return Number.isFinite(v)&&v>=20&&v<=80;if(key==='upstation-save-mode')return ['technical','complete','manual'].includes(v);if(key==='upstation-view')return ['board','pdf','both'].includes(v);return typeof v==='boolean';}
  const [,kind,hash]=m;
  switch(kind){
   case 'bv':return object(v)&&arr(v.measures||[],validMeasurement)&&arr(v.requests||[],validRequest)&&optionalText(v,['symptom'])&&(!v.view||object(v.view)&&Number.isFinite(v.view.zoom)&&v.view.zoom>0&&Number.isFinite(v.view.cx)&&Number.isFinite(v.view.cy)&&(!v.view.enabled||arr(v.view.enabled,x=>Number.isFinite(x)||isText(x,200))));

@@ -11,6 +11,8 @@ export const taxonomy={
  'Videogame':{'Sony':['PlayStation','PlayStation 2','PlayStation 3','PlayStation 4','PlayStation 5','PSP','PS Vita'],'Microsoft':['Xbox','Xbox 360','Xbox One','Xbox Series'],'Nintendo':['Switch','Switch 2','Wii','Wii U','GameCube','Nintendo 64','Super Nintendo','Nintendo DS','Nintendo 3DS'],'Sega':['Mega Drive','Saturn','Dreamcast']},
  'Notebook':{'Dell':['Inspiron','Latitude','XPS','Alienware','Vostro'],'Samsung':['Galaxy Book','Notebook'],'Avell':[],'Lenovo':['ThinkPad','IdeaPad','Legion','Yoga'],'HP':['Pavilion','EliteBook','ProBook','Victus'],'Asus':['VivoBook','ROG','TUF','ZenBook'],'Acer':['Aspire','Nitro','Predator'],'Apple':['MacBook','MacBook Air','MacBook Pro'],'MSI':[]},
  'Desktop':{'Dell':[],'HP':[],'Lenovo':[],'Asus':[],'Gigabyte':[],'MSI':[],'ASRock':[]},
+ 'Monitor':{'Dell':[],'LG':[],'Samsung':[],'Acer':[],'Asus':[],'AOC':[]},
+ 'Placa de vídeo':{'Asus':[],'Gigabyte':[],'MSI':[],'Sapphire':[],'PowerColor':[],'Zotac':[]},
  'Outros':{}
 };
 export function categoryName(value){

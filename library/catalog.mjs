@@ -2,7 +2,7 @@ import {readdir,stat,realpath} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join,extname,resolve,relative} from 'node:path';
-const formats={pdf:'schematic',pcb:'boardview',brd:'boardview',bvr:'boardview',bv:'boardview',cad:'boardview',bdv:'boardview',fz:'boardview',tvw:'boardview',cae:'boardview',bin:'binary',rom:'binary',fd:'binary',zip:'archive',rar:'archive','7z':'archive'};
+const formats={pdf:'schematic',pcb:'boardview',brd:'boardview',bvr:'boardview',bv:'boardview',cad:'boardview',bdv:'boardview',fz:'boardview',tvw:'boardview',cae:'boardview',gr:'boardview',f2b:'boardview',bin:'binary',rom:'binary',fd:'binary',zip:'archive',rar:'archive','7z':'archive'};
 export const documentKind=name=>{const kind=formats[extname(name).slice(1).toLowerCase()];return ['schematic','boardview'].includes(kind)?kind:null;};
 const stamp=s=>[s.size,s.mtimeMs,s.ctimeMs,s.dev,s.ino];
 const unchanged=(a,b)=>stamp(a).every((v,i)=>v===stamp(b)[i]);

@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 import { isRendererAsset } from './renderer-assets.mjs';
 import { createArchiveService } from './archives.mjs';
+import { shellFileArguments,readShellFile } from './shell-open.mjs';
 import { openRecords } from './records.mjs';
 import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -14,6 +15,12 @@ protocol.registerSchemesAsPrivileged([{
 }]);
 
 let window;
+const shellQueue=[];
+function enqueueShell(argv,cwd){
+ for(const path of shellFileArguments(argv,cwd,{development:!app.isPackaged}))if(!shellQueue.includes(path)&&shellQueue.length<24)shellQueue.push(path);
+ if(window&&!window.isDestroyed())window.webContents.send('library:shellFilesPending');
+}
+
 let library;
 let nextCall = 0;
 const archives=createArchiveService();
@@ -100,12 +107,19 @@ function createWindow() {
   window.on('unmaximize',recoverWindowBounds);
   window.on('leave-full-screen',recoverWindowBounds);
   window.on('close', () => { window.webContents.session.flushStorageData(); });
+  window.webContents.on('will-prevent-unload',event=>{
+    const response=dialog.showMessageBoxSync(window,{type:'warning',message:'Há alterações de sessão não salvas. Fechar mesmo assim?',buttons:['Continuar no Studio','Fechar sem salvar'],defaultId:0,cancelId:0});
+    if(response===1)event.preventDefault();
+  });
   window.on('closed', () => { window = null; });
   void window.loadURL(home);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(() => {
+  enqueueShell(process.argv,process.cwd());
+  handle('takeShellFile',async()=>{const path=shellQueue.shift();if(!path)return null;try{return await readShellFile(path);}catch(e){return {error:e.message};}});
+  handle('openDataFolder',async()=>{const err=await shell.openPath(app.getPath('userData'));if(err)throw Error(err);return true;});
   screen.on('display-removed',recoverWindowBounds);
   screen.on('display-metrics-changed',recoverWindowBounds);
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, reply) => reply({ cancel: true }));
@@ -172,6 +186,8 @@ else app.whenReady().then(() => {
   handle('closeArchive',id=>{if(id!==null&&typeof id!=='string')throw Error('Sessão inválida');return archives.close(id);});
   handle('list', () => libraryCall('listSources'));
   handle('configuration',()=>libraryCall('libraryConfiguration'));
+  handle('selectEvidenceRoot',async()=>{const {canceled,filePaths}=await dialog.showOpenDialog(window,{title:'Selecionar pasta de fichas técnicas (Candidatos_UPStation)',properties:['openDirectory']});return canceled?null:libraryCall('setEvidenceRoot',filePaths[0]);});
+  handle('disableEvidenceRoot',()=>libraryCall('setEvidenceRoot',null));
   handle('disable',()=>{if(organizing||inspecting)throw Error('Aguarde a operação de organização');return libraryCall('setActiveLibrary',null);});
   handle('folders', async type => {
     if(organizing||inspecting)throw Error('Aguarde a operação de organização');
@@ -209,8 +225,9 @@ else app.whenReady().then(() => {
   handle('listCatalogArchives',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('listCatalogArchives',offset,query);});
   handle('inspectCatalogArchive',(id,selection=null)=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Compactado inválido');if(selection!==null&&(!selection||typeof selection.archiveSha256!=='string'||!/^[a-f0-9]{64}$/.test(selection.archiveSha256)||!Array.isArray(selection.ids)||selection.ids.length<1||selection.ids.length>100||selection.ids.some(v=>!Number.isSafeInteger(v)||v<0)||new Set(selection.ids).size!==selection.ids.length))throw Error('Seleção de compactado inválida');return libraryCall('inspectCatalogArchive',id,selection);});
   handle('bulkProposals',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('bulkProposals',offset,query);});
-  handle('searchPlates',(query,offset,keys=null,branch=[])=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch);});
-  handle('browsePlateFolders',(branch,offset,query)=>libraryCall('browsePlateFolders',branch,offset,query));
+  handle('searchPlates',(query,offset,keys=null,branch=[],documentType='all')=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch,documentType);});
+  handle('browsePlateFolders',(branch,offset,query,documentType='all')=>libraryCall('browsePlateFolders',branch,offset,query,documentType));
+  handle('readSchematicEvidence',(id,hash)=>libraryCall('readSchematicEvidence',id,hash));
   handle('openEquipmentFolder',async(id,sha256)=>{
     const folder=await libraryCall('equipmentFolder',id,sha256);
     const error=await shell.openPath(folder);if(error)throw Error(error);return true;
@@ -441,7 +458,7 @@ else app.whenReady().then(() => {
   });
   createWindow();
 });
-app.on('second-instance', () => { if(!window){createWindow();return;} if (window.isMinimized()) window.restore(); window.focus(); });
+app.on('second-instance', (_event,argv,cwd) => { enqueueShell(argv,cwd);if(!window){if(app.isReady())createWindow();return;} if (window.isMinimized()) window.restore(); window.focus(); });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit',event=>{
  if(archiveQuit)return;

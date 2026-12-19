@@ -1,5 +1,13 @@
 # Histórico resumido
 
+## v0.5.10 — desenvolvimento (não publicada)
+- Biblioteca: fichas candidatas na pesquisa de placas, códigos normalizados, títulos originais, filtro BV legível/esquema/ambos, alternativas e visualizações estáticas, gestão recolhida, associação explícita por hashes e revogações.
+- Referências de esquema independentes, por hash exato, com seleção de ficha JSON local; conhecimento oficial confirmado segue separado.
+- Renderização desacoplada de resize e salvamento, indicador estável; modos técnico, completo e sessão manual. Ctrl+S; cache de documentos e ações explícitas preservadas.
+- Abertura de documentos pelo argumento de linha de comando do Explorer, inclusive segunda instância; pasta de dados, backup técnico e preferências da associação.
+- Extensões candidatas GR/F2B inventariadas por sniffing, sem garantia de decodificação de variantes desconhecidas.
+- Testes novos de integração, segurança, evidência, modos de salvamento e abertura Shell; aguardando validação integrada e bancada. Nenhuma compilação ou publicação.
+
 ## v0.5.9 — primeiro lote (em desenvolvimento)
 - Controle explícito Auto: sim/não e checkbox de sincronização persistente; padrão desligado, sem alterar a localização explícita por Ctrl+clique.
 - Sugestões de modelos filtradas por marca; erros de identidade mostram origem/destino. Corrigir identificação de pasta completa por cópia, revisões protegidas; originais preservados.

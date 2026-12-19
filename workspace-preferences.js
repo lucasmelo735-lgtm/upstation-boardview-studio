@@ -1,6 +1,7 @@
 // Only UI preferences, never document bytes or technical records.
 const storageKey='upstation-equipment-workspaces-v1';
 const sha=/^[a-f0-9]{64}$/;
+const objectPair=v=>v&&Object.keys(v).every(k=>['board','pdf','confirmedAt','boardRevision','pdfRevision','source'].includes(k))&&typeof v.board==='string'&&typeof v.pdf==='string'&&sha.test(v.board)&&sha.test(v.pdf)&&Number.isFinite(v.confirmedAt)&&v.confirmedAt>0&&['boardRevision','pdfRevision'].every(k=>v[k]===undefined||typeof v[k]==='string'&&v[k].length<=500)&&(v.source===undefined||v.source==='manual');
 export function readPreferences(storage){
  try{
   const rows=JSON.parse(storage.getItem(storageKey)||'[]');
@@ -51,9 +52,11 @@ export function validWorkspacePreferences(rows){
  return rows.every(row=>{
   if(!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!row[0]||row[0].length>2500||keys.has(row[0]))return false;
   keys.add(row[0]);const v=row[1];
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['favorite','opened','board','pdf','pdfState','layout'].includes(k)))return false;
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['favorite','opened','board','pdf','pdfState','layout','confirmedPair','confirmedPairs'].includes(k)))return false;
   if(v.favorite!==undefined&&typeof v.favorite!=='boolean'||v.opened!==undefined&&(!Number.isFinite(v.opened)||v.opened<0))return false;
   for(const k of ['board','pdf'])if(v[k]!==undefined&&v[k]!==null&&(typeof v[k]!=='string'||!sha.test(v[k])))return false;
+  if(v.confirmedPairs!==undefined&&(!Array.isArray(v.confirmedPairs)||v.confirmedPairs.length>50||v.confirmedPairs.some(p=>!objectPair(p))))return false;
+  if(v.confirmedPair!==undefined&&v.confirmedPair!==null&&(!objectPair(v.confirmedPair)))return false;
   if(v.pdfState!=null){
    const safe=verifiedPdfState(v.pdfState,v.pdf);
    if(!safe||Object.keys(v.pdfState).some(k=>!Object.hasOwn(safe,k))||Object.keys(safe).some(k=>JSON.stringify(safe[k])!==JSON.stringify(v.pdfState[k])))return false;

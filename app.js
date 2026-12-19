@@ -16,8 +16,27 @@ const layerKey=l=>JSON.stringify([board?.format||'',l,board?.layerNames?.[l]||''
 function saveLayerColors(){try{localStorage.setItem('upstation-layer-colors',JSON.stringify(Object.fromEntries(layerColors)));}catch{}}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function btn(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
-let saveTimer; function schedule(){if(typeof queueNavigation==='function')queueNavigation();clearTimeout(saveTimer);saveScheduled=!!fingerprint;updateSaveIndicator();saveTimer=setTimeout(persist,350);if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
-function resize(){let r=vp.getBoundingClientRect();if(r.width<2||r.height<2)return;const oldFit=fitZoom;W=r.width;H=r.height;dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(16777216/(W*H)));const width=Math.max(1,Math.round(W*dpr)),height=Math.max(1,Math.round(H*dpr));if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}if(board){updateFitScale();if(Math.abs(zoom/oldFit-1)<.0001)zoom=fitZoom;}schedule();}
+let saveTimer;
+function renderFrame(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
+function schedule(){
+ if(typeof queueNavigation==='function')queueNavigation();
+ renderFrame();
+ if(!fingerprint||recoveryInProgress)return;
+ clearTimeout(saveTimer);
+ // Navigation and resizing never cause disk writes in technical-only mode
+ // unless the technical snapshot actually changed.
+ saveTimer=setTimeout(()=>persist(),350);
+}
+function resize(){
+ const r=vp.getBoundingClientRect();if(r.width<2||r.height<2)return;
+ const nextDpr=Math.min(devicePixelRatio||1,2,Math.sqrt(16777216/(r.width*r.height)));
+ const width=Math.max(1,Math.round(r.width*nextDpr)),height=Math.max(1,Math.round(r.height*nextDpr));
+ if(W===r.width&&H===r.height&&dpr===nextDpr&&canvas.width===width&&canvas.height===height)return;
+ const oldFit=fitZoom;W=r.width;H=r.height;dpr=nextDpr;
+ if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+ if(board){updateFitScale();if(Math.abs(zoom/oldFit-1)<.0001)zoom=fitZoom;}
+ renderFrame();
+}
 new ResizeObserver(resize).observe(vp);
 function face(p){if(board?.aligned)return p.side||'indefinido';if(!board?.split)return 'indefinido';const s=board.split;return (p[s.axis]<s.cut)===s.topLow?'TOP':'BOTTOM';}
 function visible(p){return side==='all'||(board.aligned?['AMBOS','indefinido',side].includes(face(p)):!board.split||face(p)===side);}
@@ -695,10 +714,35 @@ for(const [key,palette] of Object.entries({surface:['#292e28','#181818','#eeeeee
  input.parentElement.after(row);
 }
 
-const saveIndicator=el('small','Sem alterações','muted');saveIndicator.setAttribute('role','status');shortcutsButton.after(saveIndicator);
+const saveIndicator=el('small','Sem alterações','muted');saveIndicator.setAttribute('role','status');saveIndicator.id='save-indicator';shortcutsButton.after(saveIndicator);
 let pendingWrites=0,saveFailed=false,saveScheduled=false,recoveryInProgress=false;
 const failedRecords=new Set(),pendingRecordWrites=new Set();
-function updateSaveIndicator(){saveIndicator.textContent=(saveFailed||failedRecords.size)?'Falha ao salvar':(pendingWrites||saveScheduled||recoveryInProgress)?'Salvando…':'Salvo localmente';}
+const saveModes=['technical','complete','manual'];
+let saveMode='technical';try{const mode=localStorage.getItem('upstation-save-mode');if(saveModes.includes(mode))saveMode=mode;}catch{}
+const manualSessions=new Map();
+function sessionSnapshot(hash){return manualSessions.get(hash)||localStorage.getItem('upstation-bv:'+hash)||'{}';}
+const saveControls=el('details',undefined,'save-controls'),saveMenu=el('summary','Salvamento'),modeLabel=el('label','Modo de salvamento '),saveSelect=el('select');
+saveControls.append(saveMenu);saveSelect.setAttribute('aria-label','Modo de salvamento');
+for(const [v,label] of [['technical','Automático: dados técnicos'],['complete','Automático: sessão completa'],['manual','Manual: sessão']]){const option=el('option',label);option.value=v;saveSelect.append(option);}saveSelect.value=saveMode;
+modeLabel.append(saveSelect);saveControls.append(modeLabel,el('small','No modo manual, medições e roteiro aguardam Ctrl+S. Notas, anexos e associações salvas explicitamente continuam protegidos.'),btn('Salvar sessão agora (Ctrl+S)',()=>saveAllSessions()));
+saveSelect.onchange=()=>{if(manualSessions.size&&saveSelect.value!=='manual')saveAllSessions();saveMode=saveSelect.value;localStorage.setItem('upstation-save-mode',saveMode);updateSaveIndicator();};
+settings.append(saveControls);
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();saveAllSessions();}});
+window.addEventListener('beforeunload',e=>{if(saveMode==='manual'){persist();if(manualSessions.size){e.preventDefault();e.returnValue='';}}});
+function saveAllSessions(){
+ clearTimeout(saveTimer);
+ try{
+  for(const [hash,value] of manualSessions){
+   localStorage.setItem('upstation-bv:'+hash,value);
+   const x=JSON.parse(value),api=window.upstationLibrary;
+   if(api&&hash!==fingerprint){for(const [type,fields] of [['measurements',{measurements:x.measures}],['diagnostic',{requests:x.requests,symptom:x.symptom}]])api.writeRecord(hash,type,JSON.stringify({board:{sha256:hash,name:x.name},...fields})).catch(e=>{saveFailed=true;status('Falha ao salvar registro técnico: '+e.message);updateSaveIndicator();});}
+   manualSessions.delete(hash);
+  }
+  persist(true);window.dispatchEvent(new Event('upstation-save-session'));if(!saveFailed)status('Sessão salva localmente.');
+ }catch(e){saveFailed=true;status(e.message);updateSaveIndicator();}
+}
+
+function updateSaveIndicator(){const next=(saveFailed||failedRecords.size)?'Falha ao salvar':(pendingWrites||recoveryInProgress)?'Salvando…':saveMode==='manual'&&manualSessions.size?'Não salvo':saveMode==='manual'?'Modo manual':'Salvo localmente';if(saveIndicator.textContent!==next)saveIndicator.textContent=next;}
 const recorded = new Map();
 applyColors();
 function backupRecord(type, fields){
@@ -741,16 +785,26 @@ async function recoverRecords(hash){
  }
 }
 const optionalRecords={'repair-cases':'upstation-repair-cases:',favorites:'upstation-favorites:','repair-session':'upstation-repair-session:',notes:'upstation-notes:',markers:'upstation-markers:',injection:'upstation-injection:',knowledge:'upstation-knowledge:','repair-history':'upstation-repair-history:',highlights:'upstation-highlights:'};
-function persist(){
+function persist(forceFull=false){
  if(!fingerprint||recoveryInProgress)return;
  saveScheduled=false;saveFailed=false;
- try{localStorage.setItem('upstation-highlights:'+fingerprint,JSON.stringify([...activeHighlights()]));}catch{saveFailed=true;}
+ const key='upstation-bv:'+fingerprint;
+ const view={zoom,cx,cy,angle,mirror,side,enabled:[...enabled],pointId:selected?.id,net,part,inspector:inspectorTabs.find(b=>b.getAttribute('aria-selected')==='true')?.id.slice(4),routeStage};
+ let prior={};try{prior=JSON.parse(sessionSnapshot(fingerprint));}catch{}
+ const full=forceFull===true||saveMode==='complete'||saveMode==='manual';
+ const value=JSON.stringify({name,measures,requests,symptom:$('symptom').value,...(full?{view}:prior.view?{view:prior.view}:{})});
+ if(saveMode==='manual'&&forceFull!==true){
+  if(value!==localStorage.getItem(key))manualSessions.set(fingerprint,value);else manualSessions.delete(fingerprint);
+  // Explicitly stored notes and other records are never discarded.
+  updateSaveIndicator();return;
+ }
+ try{const key='upstation-highlights:'+fingerprint,value=JSON.stringify([...activeHighlights()]);if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);}catch{saveFailed=true;}
  for(const [type,prefix] of Object.entries(optionalRecords)){
   try{const raw=localStorage.getItem(prefix+fingerprint);if(raw!==null)backupRecord(type,{data:JSON.parse(raw)});}catch(error){saveFailed=true;console.warn('Registro opcional:',error.message);}
  }
  const symptom=$('symptom').value;
  try{if(localStorage.getItem('upstation-alias:'+fingerprint)!==null)backupRecord('mapping',aliases);}catch{saveFailed=true;}
- try{localStorage.setItem('upstation-bv:'+fingerprint,JSON.stringify({name,measures,requests,symptom,view:{zoom,cx,cy,angle,mirror,side,enabled:[...enabled],pointId:selected?.id,net,part,inspector:inspectorTabs.find(b=>b.getAttribute('aria-selected')==='true')?.id.slice(4),routeStage}}));}
+ try{if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);manualSessions.delete(fingerprint);}
  catch{saveFailed=true;status('Armazenamento local indisponível; exporte a sessão.');}
  backupRecord('measurements',{measurements:measures});
  backupRecord('diagnostic',{requests,symptom});
@@ -986,7 +1040,7 @@ export async function openFile(f,key='',switching=false){
   persist();clearTimeout(saveTimer);clearTimeout(navTimer);hideHover();
   board=decoded.board;surfaceBoard=null;surfaceLoops=[];boardSearchIndex=null;searchAliases=null;worker=null;buildIndexes();name=f.name;fingerprint=fp;loadAliases();renderKnowledge();
   $('value').value='';$('notes').value='';referenceSource.value='';recordKind.value='observed';referenceLabel.hidden=true;for(const id of ['injection-voltage','injection-limit','injection-polarity'])$(id).value='';
-  routeStage='standby';measurementFilter='all';measurementLimit=50;selected=null;net=null;part=null;angle=0;mirror=1;side='all';$('mirror').setAttribute('aria-pressed','false');enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}');measures=Array.isArray(m.measures)?m.measures.filter(x=>{const p=x&&locate(x.pointId);return p&&p.net===x.netId&&String(p.ref||'VIA')===String(x.ref)&&String(p.pin||p.id)===String(x.pin);}):[];requests=Array.isArray(m.requests)?m.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];if(stages.some(([k])=>k===m.view?.routeStage))routeStage=m.view.routeStage;else if(!requests.some(r=>requestStage(r)===routeStage))routeStage=requestStage(requests[0]||{});if(inspectorTabs.some(b=>b.id==='tab-'+m.view?.inspector))showInspector(m.view.inspector);$('symptom').value=typeof m.symptom==='string'?m.symptom:'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all',true);try{const v=JSON.parse(localStorage.getItem('upstation-bv:'+fp)||'{}').view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=[0,90,180,270].includes(v.angle)?v.angle:0;mirror=v.mirror===-1?-1:1;$('mirror').setAttribute('aria-pressed',String(mirror===-1));updateFitScale();enabled=new Set((Array.isArray(v.enabled)?v.enabled:board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;if(selected){net=board.nets.has(selected.net)?selected.net:null;part=board.parts.some(p=>p.ref===selected.ref)?selected.ref:null;}layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
+  routeStage='standby';measurementFilter='all';measurementLimit=50;selected=null;net=null;part=null;angle=0;mirror=1;side='all';$('mirror').setAttribute('aria-pressed','false');enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(sessionSnapshot(fp));measures=Array.isArray(m.measures)?m.measures.filter(x=>{const p=x&&locate(x.pointId);return p&&p.net===x.netId&&String(p.ref||'VIA')===String(x.ref)&&String(p.pin||p.id)===String(x.pin);}):[];requests=Array.isArray(m.requests)?m.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];if(stages.some(([k])=>k===m.view?.routeStage))routeStage=m.view.routeStage;else if(!requests.some(r=>requestStage(r)===routeStage))routeStage=requestStage(requests[0]||{});if(inspectorTabs.some(b=>b.id==='tab-'+m.view?.inspector))showInspector(m.view.inspector);$('symptom').value=typeof m.symptom==='string'?m.symptom:'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all',true);try{const v=JSON.parse(sessionSnapshot(fp)).view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=[0,90,180,270].includes(v.angle)?v.angle:0;mirror=v.mirror===-1?-1:1;$('mirror').setAttribute('aria-pressed',String(mirror===-1));updateFitScale();enabled=new Set((Array.isArray(v.enabled)?v.enabled:board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;if(selected){net=board.nets.has(selected.net)?selected.net:null;part=board.parts.some(p=>p.ref===selected.ref)?selected.ref:null;}layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
  window.dispatchEvent(new Event('upstation-board-ready'));
  boardTabs.set(fp,f);if(key)encryptedTabs.add(fp);else encryptedTabs.delete(fp);renderBoardTabs();queueTabCache();
  if(!switching&&!new URLSearchParams(location.search).has('demo'))window.dispatchEvent(new CustomEvent('upstation-document-opened',{detail:f}));
@@ -1055,7 +1109,7 @@ function importMapping(d,automatic=false){
 mappingInput.id='mapping-input';
 mappingInput.onchange=async()=>{try{const hash=fingerprint;const d=JSON.parse(await mappingInput.files[0].text());if(hash!==fingerprint)throw Error('A placa mudou durante a importação');importMapping(d);status('Mapeamento local importado');}catch(e){status(e.message);}finally{mappingInput.value='';}};
 
-if(!new URLSearchParams(location.search).has('demo'))restoreBoard().catch(()=>status('Não foi possível recuperar o último arquivo local.'));
+export const boardStartup=new URLSearchParams(location.search).has('demo')?Promise.resolve():restoreBoard().catch(()=>status('Não foi possível recuperar o último arquivo local.'));
 
 const knowledgeInput=el('input');knowledgeInput.type='file';knowledgeInput.accept='.json';knowledgeInput.hidden=true;
 const knowledgePanel=el('div');const knowledgeButton=btn('Importar conhecimento técnico',()=>knowledgeInput.click());
@@ -1220,7 +1274,7 @@ async function previewLocalBackups(){
 }
 const backupButton=btn('Backup técnico',()=>{
  const dialog=el('dialog'),feedback=el('p'),input=el('input');input.type='file';input.accept='.json';dialog.className='technical-dialog';
- const exportButton=btn('Exportar backup',async()=>{exportButton.disabled=true;try{persist();const backup=await createTechnicalBackup();saveDownload(new Blob([JSON.stringify(backup)],{type:'application/json'}),'UPStation-backup-tecnico-'+new Date().toISOString().slice(0,10)+'.json');feedback.textContent=backup.records.length+' registros, '+backup.attachments.length+' anexos.'+(backup.skipped.length?' Registros fora do formato não incluídos: '+backup.skipped.join(', '):'');}catch(e){feedback.textContent=e.message;}finally{exportButton.disabled=false;}});
+ const exportButton=btn('Exportar backup',async()=>{exportButton.disabled=true;try{saveAllSessions();const backup=await createTechnicalBackup();saveDownload(new Blob([JSON.stringify(backup)],{type:'application/json'}),'UPStation-backup-tecnico-'+new Date().toISOString().slice(0,10)+'.json');feedback.textContent=backup.records.length+' registros, '+backup.attachments.length+' anexos.'+(backup.skipped.length?' Registros fora do formato não incluídos: '+backup.skipped.join(', '):'');}catch(e){feedback.textContent=e.message;}finally{exportButton.disabled=false;}});
  const restore=btn('Restaurar registros ausentes',async()=>{if(!input.files[0])return;restore.disabled=true;try{persist();const backup=await readTechnicalBackup(input.files[0]);if(!confirm('Restaurar '+backup.records.length+' registros e '+backup.attachments.length+' anexos? Registros locais existentes não serão sobrescritos.'))return;const result=await restoreTechnicalBackup(backup);feedback.textContent=result.added+' itens restaurados · '+result.duplicates.length+' iguais · '+result.conflicts.length+' preservados por conflito. Reabra o programa posteriormente para carregar os dados restaurados.';if(result.conflicts.length){const details=el('details');details.append(el('summary','Conflitos preservados'),el('pre',result.conflicts.join('\n')));feedback.after(details);}if(board){activeRepairCases.delete(fingerprint);const session=JSON.parse(localStorage.getItem('upstation-bv:'+fingerprint)||'{}');measures=Array.isArray(session.measures)?session.measures:[];requests=Array.isArray(session.requests)?session.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];loadAliases();highlightHash='';renderSelection();history();renderKnowledge();schedule();}}catch(e){feedback.textContent=e.message;}finally{restore.disabled=false;}});
  dialog.append(el('h2','Backup e restauração'),el('p','Inclui medições, roteiros, notas, marcadores, aliases, conhecimento, configurações, vínculos PDF e anexos locais. Os documentos originais, o catálogo SQLite e as cópias recentes não fazem parte deste backup; preserve o acervo separadamente.'),exportButton,...(window.upstationLibrary?.listRecordBackups?[btn('Consultar versões locais',previewLocalBackups)]:[]),input,restore,feedback,btn('Fechar',()=>dialog.close()));document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
 });

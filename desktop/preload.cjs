@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('upstationLibrary', {
+  takeShellFile:()=>ipcRenderer.invoke('library:takeShellFile'),
+  openDataFolder:()=>ipcRenderer.invoke('library:openDataFolder'),
   inspectArchive: (bytes,name) => ipcRenderer.invoke('library:inspectArchive',bytes,name),
   readArchive: (id,entry) => ipcRenderer.invoke('library:readArchive',id,entry),
   closeArchive: (id=null) => ipcRenderer.invoke('library:closeArchive',id),
@@ -20,6 +22,8 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   auditStatus:()=>ipcRenderer.invoke('library:auditStatus'),
   pauseAudit:paused=>ipcRenderer.invoke('library:pauseAudit',paused),
   auditCollection: () => ipcRenderer.invoke('library:auditCollection'),
+  selectEvidenceRoot:()=>ipcRenderer.invoke('library:selectEvidenceRoot'),
+  disableEvidenceRoot:()=>ipcRenderer.invoke('library:disableEvidenceRoot'),
   configuration:()=>ipcRenderer.invoke('library:configuration'),
   disableLibrary:()=>ipcRenderer.invoke('library:disable'),
   listSources: () => ipcRenderer.invoke('library:list'),
@@ -43,8 +47,9 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   organizeBulk:(codes,queueOnly=false)=>ipcRenderer.invoke('library:organizeBulk',codes,queueOnly),
   reviewQueue:(offset,query='')=>ipcRenderer.invoke('library:reviewQueue',offset,query),
   reviewCandidates:(code,offset=0)=>ipcRenderer.invoke('library:reviewCandidates',code,offset),
-  searchPlates: (query,offset=0,keys=null,branch=[]) => ipcRenderer.invoke('library:searchPlates',query,offset,keys,branch),
-  browsePlateFolders:(branch=[],offset=0,query='')=>ipcRenderer.invoke('library:browsePlateFolders',branch,offset,query),
+  searchPlates: (query,offset=0,keys=null,branch=[],documentType='all') => ipcRenderer.invoke('library:searchPlates',query,offset,keys,branch,documentType),
+  browsePlateFolders:(branch=[],offset=0,query='',documentType='all')=>ipcRenderer.invoke('library:browsePlateFolders',branch,offset,query,documentType),
+  readSchematicEvidence:(id,hash)=>ipcRenderer.invoke('library:readSchematicEvidence',id,hash),
   openEquipmentFolder:(id,sha256)=>ipcRenderer.invoke('library:openEquipmentFolder',id,sha256),
   listExclusions:()=>ipcRenderer.invoke('library:listExclusions'),
   excludeCatalog:(id,sha256,scope)=>ipcRenderer.invoke('library:excludeCatalog',id,sha256,scope),
@@ -73,3 +78,5 @@ window.addEventListener('drop', async e => {
  } catch(error) { window.dispatchEvent(new CustomEvent('upstation-import-error',{detail:error.message})); }
 },true);
 
+
+ipcRenderer.on('library:shellFilesPending',()=>window.dispatchEvent(new Event('upstation-shell-files')));

@@ -170,10 +170,10 @@ async function reader(){
  })();
  try{return await readerReady;}catch(error){readerReady=null;throw error;}
 }
-function snapshot(){
+function snapshot(force=false){
  if(active&&viewReady&&viewer?.pdfDocument===active.doc&&!root.hidden){
   active.page=viewer.currentPageNumber;active.scale=viewer.currentScale;active.rotation=viewer.pagesRotation;active.scroll={top:$('pdf-scroll').scrollTop,left:$('pdf-scroll').scrollLeft};
-  if(!standalone&&!restoringPdfs)window.dispatchEvent(new CustomEvent('upstation-pdf-workspace',{detail:{board:activeBoardHash(),state:verifiedPdfState(active,active.hash)}}));
+  if(!standalone&&!restoringPdfs&&(force===true||localStorage.getItem('upstation-save-mode')==='complete'))window.dispatchEvent(new CustomEvent('upstation-pdf-workspace',{detail:{board:activeBoardHash(),state:verifiedPdfState(active,active.hash)}}));
  }
 }
 export async function restoreEquipmentPdf(state,hash){
@@ -224,6 +224,12 @@ function tabbar(){
 $('pdf-tabs').addEventListener('wheel',e=>{const box=$('pdf-tabs');if(box.scrollWidth>box.clientWidth&&e.deltaY){e.preventDefault();box.scrollLeft+=e.deltaY;}},{passive:false});
 const linked=(t,hash)=>Boolean(hash&&t?.associations?.includes(hash));
 function addAssociation(t,hash){if(hash){t.associations=[...new Set([...(t.associations||[]),hash])];boardPdfChoices.set(hash,t.hash);persistAssociation(t);}}
+export function forgetPdfAssociation(pdf,board){
+ const t=tabs.find(t=>t.hash===pdf);
+ if(t){t.associations=t.associations.filter(h=>h!==board);persistAssociation(t);}
+ else try{const links=JSON.parse(localStorage.getItem('upstation-pdf-links:'+pdf)||'[]');localStorage.setItem('upstation-pdf-links:'+pdf,JSON.stringify(links.filter(h=>h!==board)));}catch{}
+ if(boardPdfChoices.get(board)===pdf)boardPdfChoices.delete(board);renderPdfLinks();savePdfState();
+}
 function persistAssociation(t){try{localStorage.setItem('upstation-pdf-links:'+t.hash,JSON.stringify(t.associations||[]));}catch{}}
 function renderPdfLinks(){updateAssociation();}
 window.addEventListener('upstation-board-ready',()=>{
@@ -310,6 +316,8 @@ function pdfDB(){return new Promise((resolve,reject)=>{
 const stateKey=standalone?'window:'+windowId:'tabs';
 let saveTimer;
 function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(savePdfState,350);}
+window.addEventListener('upstation-save-session',()=>savePdfState(true));
+if(standalone)window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();savePdfState(true);}});
 function serialise(t){const {file,page,scale,rotation,fit,scroll,associations,query,hash,whole,caseSensitive,numPages}=t;return {file,page,scale,rotation,fit,scroll,associations,query,hash,whole,caseSensitive,numPages};}
 async function dbGet(key){const db=await pdfDB();return new Promise((resolve,reject)=>{const req=db.transaction('session').objectStore('session').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);}).finally(()=>db.close());}
 async function dbPut(key,value){const db=await pdfDB();return new Promise((resolve,reject)=>{const tx=db.transaction('session','readwrite');tx.objectStore('session').put(value,key);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);}).finally(()=>db.close());}
@@ -320,14 +328,25 @@ function cacheablePdfTabs(list,preferred){
  for(const t of ranked){if(keep.size>=12||bytes+t.file.size>512*MiB)continue;keep.add(t);bytes+=t.file.size;}
  return list.filter(t=>keep.has(t));
 }
-function savePdfState(){
+const savedPdfViews=new Map();let lastPdfStateSignature='';
+function savePdfState(force=false){
  if(restoringPdfs||(standalone&&discardWindowSession))return;
- snapshot();
+ snapshot(force===true);
  const cached=cacheablePdfTabs(tabs,active),omitted=tabs.length-cached.length;
  pdfCacheNotice.hidden=!omitted;pdfCacheNotice.textContent=omitted?omitted+' PDF(s) permanecem abertos, mas fora da recuperação automática (12 abas / 512 MiB).':'';
- pdfPendingSave={mode:view.value,active:active?.hash,boardChoices:[...boardPdfChoices].slice(-2000),tabs:cached.map(serialise)};
+ const full=force===true||localStorage.getItem('upstation-save-mode')==='complete';
+ const savedTabs=cached.map(t=>{
+  const raw=serialise(t);
+  if(full){const {file,associations,...state}=raw;savedPdfViews.set(t.hash,state);return raw;}
+  const saved=savedPdfViews.get(t.hash)||{page:1,scale:1.25,rotation:0,fit:'',scroll:null,query:'',whole:false,caseSensitive:false};
+  return {...raw,...saved,file:raw.file,hash:raw.hash,associations:raw.associations,numPages:raw.numPages};
+ });
+ const next={mode:view.value,active:active?.hash,boardChoices:[...boardPdfChoices].slice(-2000),tabs:savedTabs};
+ const signature=JSON.stringify({...next,tabs:next.tabs.map(({file,...rest})=>rest)});
+ if(signature===lastPdfStateSignature)return;
+ lastPdfStateSignature=signature;pdfPendingSave=next;
  if(!pdfWriteBusy){
-  pdfWriteBusy=true;pdfWriteQueue=(async()=>{try{while(pdfPendingSave){const saved=pdfPendingSave;pdfPendingSave=null;await dbPut(stateKey,saved);}}catch(error){status('Falha ao salvar sessão PDF: '+error.message);}finally{pdfWriteBusy=false;}})();
+  pdfWriteBusy=true;pdfWriteQueue=(async()=>{try{while(pdfPendingSave){const saved=pdfPendingSave;pdfPendingSave=null;await dbPut(stateKey,saved);}}catch(error){lastPdfStateSignature='';status('Falha ao salvar sessão PDF: '+error.message);}finally{pdfWriteBusy=false;}})();
  }
  queueEquipmentLayout();
 }
@@ -349,7 +368,7 @@ async function restorePdfs(){
    if(state.hash!==hash){skipped++;continue;}
    const t={name:tab.file.name,file:tab.file,doc:null,numPages:Number.isSafeInteger(tab.numPages)&&tab.numPages>0?tab.numPages:null,...state,associations:[]};
    try{const links=JSON.parse(localStorage.getItem('upstation-pdf-links:'+hash)||'null');t.associations=(Array.isArray(links)?links:Array.isArray(tab.associations)?tab.associations:typeof tab.association==='string'?[tab.association]:[]).filter(isHash);}catch{}
-   restoreNotes(t);tabs.push(t);
+   restoreNotes(t);tabs.push(t);const {file,associations,...savedView}=serialise(t);savedPdfViews.set(t.hash,savedView);
   }catch(error){skipped++;}
  }
  restoringPdfs=false;
@@ -747,3 +766,5 @@ else window.addEventListener('focus',()=>channel?.postMessage({type:'board',hash
 setCleanMode(cleanMode,false);
 const startup=restorePdfs().catch(error=>status('Falha ao restaurar PDFs: '+error.message));
 
+
+export {startup as pdfStartup};

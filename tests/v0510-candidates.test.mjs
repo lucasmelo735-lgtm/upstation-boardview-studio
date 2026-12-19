@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm,realpath,rename} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {openLibrary} from '../desktop/library.mjs';
+import {syntheticBoard,syntheticPdf} from './fixtures.mjs';
+import {schematicEvidence} from '../schematic-evidence.js';
+import {readShellFile,shellFileArguments} from '../desktop/shell-open.mjs';
+import {validWorkspacePreferences} from '../workspace-preferences.js';
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const pdf=syntheticPdf(),bv=syntheticBoard;
+const doc=(name,bytes,kinds,extra={})=>({path:'Candidatos/'+name,sha256:hash(bytes),sizeBytes:bytes.length,originalName:name,kinds,...extra});
+async function sheet(folder,code,docs,extra={}){
+ await mkdir(join(folder,'Candidatos'),{recursive:true});
+ await writeFile(join(folder,'Documentos_Candidatos.json'),JSON.stringify({schemaVersion:1,category:'Notebook',groupKey:code?code.replaceAll('-',''):null,displayCode:code,manufacturerFolder:'Acer',modelFolder:'Nitro',titleForms:code?[code]:[],candidateDocuments:docs,...extra}));
+}
+test('candidate sidecars merge into normal plate search, preserve exact hashes, pagination and offline sources',async t=>{
+ const base=await realpath(await mkdtemp(join(tmpdir(),'studio-v0510-'))),root=join(base,'materials'),profile=join(base,'profile');await mkdir(profile);
+ const f=join(root,'Notebook','Acer','Nitro','LA-K181P'),name='nome-curto.bdv';
+ const board=doc(name,bv,['boardview'],{originalName:'Original Acer Nitro Revisão 1.0 LA-K181P.bdv',revisions:['1.0'],origins:[{archive:'origem.rar',entry:'original.bdv'}]});
+ const second=Buffer.from(bv.toString().replace('Part R1','Part R2'));
+ const alt=doc('outra-revisao.bdv',second,['boardview'],{revisions:['2.0']});
+ const staticPdf=doc('foto.pdf',pdf,['boardview-pdf']);
+ await sheet(f,'LA-K181P',[board,alt,staticPdf,doc('alterado.bdv',bv,['boardview']),{...board,path:'../fora.bdv'}]);
+ await writeFile(join(f,'Candidatos',name),bv);await writeFile(join(f,'Candidatos',alt.path.split('/')[1]),second);await writeFile(join(f,'Candidatos','foto.pdf'),pdf);
+ await writeFile(join(f,'Candidatos','alterado.bdv'),Buffer.from('wrong bytes'));
+ await writeFile(join(f,'Esquema.pdf'),pdf);
+ const manifest={layout:3,status:'confirmed',category:'Notebook',manufacturer:'Acer',family:'Nitro',boardCode:'LA-K181P',evidence:['fixture'],documents:[{name:'Esquema.pdf',kind:'schematic',sha256:hash(pdf),revision:'1.0'}]};
+ await writeFile(join(f,'Identificacao.json'),JSON.stringify(manifest));
+ const g=join(root,'Notebook','Acer','Nitro','LA-F952P');
+ await sheet(g,'LA-F952P',[doc('esquema.pdf',pdf,['esquema']),doc('protegido.gr',Buffer.from('unsupported variant'),['boardview'])]);
+ await writeFile(join(g,'Candidatos','esquema.pdf'),pdf);await writeFile(join(g,'Candidatos','protegido.gr'),'unsupported variant');
+ const unknown=join(root,'Notebook','_Sem codigo','Acer','Aspire');
+ await sheet(unknown,null,[doc('original.pdf',pdf,['esquema'],{originalName:'Aspire 5235 esquema de bancada.pdf'})]);
+ await writeFile(join(unknown,'Candidatos','original.pdf'),pdf);
+ // 32 candidate PDF-only codes ensure filtering happens before pagination.
+ for(let i=0;i<32;i++){const folder=join(root,'Notebook','Acer','Nitro','ZZ-'+i);await sheet(folder,'ZZ-'+i,[doc('manual.pdf',pdf,['esquema'])]);await writeFile(join(folder,'Candidatos','manual.pdf'),pdf);}
+ const evidenceRoot=join(base,'triage');await mkdir(join(evidenceRoot,'Por_Codigo','LAK181P'),{recursive:true});
+ const api=openLibrary(join(profile,'catalog.sqlite'),{getEvidenceRoot:()=>evidenceRoot,getSources:()=>[{id:'source',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>({numPages:1,getPage:async()=>({getTextContent:async()=>({items:[{str:'fixture'}]}),cleanup(){}}),destroy:async()=>{}})});
+ t.after(async()=>{api.close();await rm(base,{recursive:true,force:true});});
+ const report=await api.scan();assert.ok(report.indexErrors>=1);
+ const {groups,total}=api.searchPlates('LA--K181P');assert.equal(total,1);
+ const first=groups[0];assert.equal(first.documents.length,4);assert.equal(first.documents.filter(x=>x.identityStatus==='confirmed').length,1);
+ assert.equal(first.documents.filter(x=>x.candidate).length,3);assert.equal(first.documents.find(x=>x.name==='foto.pdf').candidate.staticBoard,true);
+ assert.equal(api.searchPlates('Original Acer Nitro Revisão 1.0').total,1);
+ assert.equal(api.searchPlates('Aspire 5235 esquema de bancada').total,1);
+ assert.equal(api.searchPlates('LA-F952P',0,null,[],'boardview').total,0);
+ assert.equal(api.searchPlates('',0,null,[],'both').total,1);
+ assert.equal(api.searchPlates('',0,null,[],'schematic').total,35);
+ assert.equal(api.searchPlates('',30,null,[],'schematic').groups.length,5);
+ assert.equal(api.browsePlateFolders([],0,'','boardview').folders[0].count,1);
+ const candidate=first.documents.find(d=>d.name===name);
+ assert.equal((await api.readDocument(candidate.id)).sha256,hash(bv));
+ assert.equal(await api.equipmentFolder(candidate.id,candidate.sha256),f);
+ assert.equal(await api.readEquipment(candidate.id,true),null);
+ const ev={schemaVersion:1,schematics:[{schemaVersion:1,schematicSha256:hash(pdf),voltage:[{page:2,label:'VCC',expected:'3.3 V',status:'documented'},{page:3,label:'OTHER',expected:'5 V',status:'inferred'}]}]};
+ await writeFile(join(evidenceRoot,'Por_Codigo','LAK181P','Referencias_Tecnicas.json'),JSON.stringify(ev));
+ const evidence=await api.readSchematicEvidence(first.documents.find(d=>d.identityStatus==='confirmed').id,hash(pdf));
+ assert.equal(evidence[0].voltage.length,1);
+ const incremental=await api.scan();assert.equal(incremental.hashed,0);
+ await writeFile(join(f,'Candidatos',name),'changed');await assert.rejects(api.readDocument(candidate.id),/alterado/);
+ await api.scan();assert.ok(!api.searchPlates('LA-K181P').groups[0].documents.find(d=>d.name===name));
+ await rename(root,root+'-offline');const unavailable=await api.scan();assert.ok(unavailable.unavailable>0);assert.equal(unavailable.removed,0);
+ assert.equal(api.searchPlates('LA-K181P').total,1);assert.equal(api.searchPlates('LA-K181P',0,null,[],'boardview').total,0);
+ await rename(root+'-offline',root);
+ assert.deepEqual(JSON.parse(await readFile(join(f,'Identificacao.json'),'utf8')),manifest);
+});
+test('shell arguments allow local technical files, reject switches and keep Unicode paths',async t=>{
+ const base=await mkdtemp(join(tmpdir(),'studio-shell-'));t.after(()=>rm(base,{recursive:true,force:true}));
+ const name='Placa revisão 1.bdv.bdv',path=join(base,name);await writeFile(path,bv);
+ assert.deepEqual(shellFileArguments(['studio.exe','--user-data-dir=ignore.bdv',name,'unsafe.exe',name],base),[path]);
+ assert.deepEqual(shellFileArguments(['electron','.','--flag',name],base,{development:true}),[path]);
+ const result=await readShellFile(path);assert.equal(result.name,name);assert.equal(hash(result.bytes),hash(bv));
+ await assert.rejects(readShellFile(join(base,'unknown.exe')),/Formato/);
+});
+test('candidate association backup requires exact hashes; PDF evidence never attaches by code',()=>{
+ const b='a'.repeat(64),p='b'.repeat(64),pair={board:b,pdf:p,boardRevision:'1.0',pdfRevision:'1.0',source:'manual',confirmedAt:1};
+ assert.equal(validWorkspacePreferences([['group',{confirmedPair:pair}]]),true);
+ assert.equal(validWorkspacePreferences([['group',{confirmedPair:{...pair,board:'LA-K181P'}}]]),false);
+ const sheet={schemaVersion:1,schematics:[{schemaVersion:1,schematicSha256:p,voltage:[{page:1,label:'VCC',expected:'3.3 V',status:'documented'}]}]};
+ assert.equal(schematicEvidence(sheet,p)[0].voltage.length,1);assert.deepEqual(schematicEvidence(sheet,b),[]);
+});
