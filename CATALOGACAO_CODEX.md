@@ -1,6 +1,25 @@
-# Prompt para a catalogação inicial
+# Catalogação inicial com Codex — UPStation BoardView Studio v0.5.9
 
-Copie o bloco abaixo para uma sessão do Codex com acesso local ao acervo. Preencha os caminhos primeiro.
+## Prompt recomendado (v0.5.9)
+
+Copie para uma sessão do Codex com acesso local ao repositório e ao acervo. Preencha os caminhos:
+
+```text
+Organize meu acervo local de esquemas PDF e boardviews usando a branch develop-v0.5 do UPStation BoardView Studio.
+Fonte: [pasta existente]
+Biblioteca de destino: [pasta existente]
+Pasta de trabalho privada: [pasta existente, disjunta das anteriores]
+Repositório: [pasta da versão atualizada]
+
+Leia AGENTS.md, LIBRARY_SPEC.md, PROJECT_STATUS.md e a seção Organização local com aprovação e retomada de CATALOGACAO_CODEX.md.
+Prepare as dependências e use scripts/catalog-organize.mjs plan para examinar arquivos avulsos e compactados. Use lotes e reaproveite o índice; não crie um organizador paralelo. Apresente contagens, duplicatas exatas, propostas, evidências observadas, conflitos e casos sem identificação. Deixe o relatório detalhado apenas no computador.
+Não escreva nas fontes, não apague nem mova originais, não envie conteúdo ou caminhos privados a serviços externos. Não invente identidade, fabricante, função elétrica nem pinagem. Não importe BIOS, firmware ou outros materiais não técnicos.
+Antes de aplicar, espere minha aprovação explícita de cada relatório local e seu SHA-256. Depois use apply com o SHA aprovado, status para acompanhar e resume para retomar a fila aprovada. Preserve os JSON técnicos existentes e valide no Studio com Atualizar catálogo.
+```
+
+## Prompt histórico (v0.5.5)
+
+Mantido apenas para referência; utilize o prompt atual acima.
 
 ```text
 Catalogue apenas os esquemas PDF e boardviews do meu acervo local para o UPStation BoardView Studio v0.5.5.
@@ -18,12 +37,12 @@ Identifique categoria, código de placa, fabricante, revisão e modelos comercia
 Entregue um resumo curto e um plano de cópia com origem, destino, SHA-256 e evidência. Deixe tudo que envolva cópia para depois da minha confirmação. Se eu aprovar, verifique de novo os hashes, crie apenas destinos novos e registre a procedência. Preserve os originais, as medições, os mapas de aliases, os roteiros e as anotações existentes. Não envie materiais, conteúdo textual dos documentos, caminhos ou inventários privados ao GitHub nem para APIs externas. Gere o relatório detalhado localmente e mantenha a conversa restrita a contagens, problemas e decisões.
 ```
 
-## Atualização para o ciclo v0.5.9
+## Utilitário somente de revisão (v0.5.9)
 As regras do prompt histórico acima não devem ser usadas para gravar manifestos novos. Leia a especificação vigente layout 3 no fim de LIBRARY_SPEC.md. O utilitário local genérico de revisão (Node 24, dependências instaladas, PDF.js preparado) utiliza o mesmo índice e motor de propostas do Studio:
 ```powershell
 node scripts/catalog-review.mjs "D:\Acervo" "E:\Revisao" 0 5
 ```
-Pastas existentes e disjuntas; report/cache ficam em Revisao. Últimos argumentos: página inicial (20 grupos por página) e quantidade de páginas (1–50). Ctrl+C cancela a varredura quando possível e preserva cache; não apaga originais. Códigos fora das famílias inicialmente reconhecidas, conflitos, imagens sem texto e arquivos não identificados exigem revisão manual. A CLI não autoriza cópias, não altera manifestos e não envia dados. Para organizar, abra a biblioteca desktop, atualize catálogo, revise grupos e confirme o plano. Os relatórios são privados e não devem ser versionados.
+Pastas existentes e disjuntas; report/cache ficam em Revisao. Últimos argumentos: página inicial (20 grupos por página) e quantidade de páginas (1–50). Ctrl+C cancela a varredura quando possível e preserva cache; não apaga originais. Códigos fora das famílias inicialmente reconhecidas, conflitos, imagens sem texto e arquivos não identificados exigem revisão manual. Este comando de revisão não autoriza cópias, não altera manifestos e não envia dados. Para organizar, use a próxima seção ou abra a biblioteca desktop, atualize catálogo, revise grupos e confirme o plano. Os relatórios são privados e não devem ser versionados.
 
 ## Organização local com aprovação e retomada (v0.5.9)
 Use uma cópia atualizada de `develop-v0.5`, Node 24, dependências instaladas e `npm run prepare:pdf`. Crie previamente as três pastas reais; trabalho deve ficar fora da fonte/destino. Para aderir a uma estrutura existente sem copiar arquivos, use a mesma pasta como fonte e destino. Para organizar material disperso, use fonte e biblioteca separadas. O programa não move nem apaga originais.
