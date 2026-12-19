@@ -2,7 +2,7 @@ import {closedOutlineLoops} from './board-surface.js';
 import { getAttachments, saveAttachment, deleteAttachment, saveDownload, createTechnicalBackup, readTechnicalBackup, restoreTechnicalBackup, measurementsForCase, mergeRepairCaseRecords, validateLocalRecovery } from './technical-store.js';
 import { openComparison } from './comparison.js';
 import {componentGeometry,explicitFirstPin,polygonContains} from './footprints.js';
-import {boardColors,pointTone,showLogical,logicalConnections,traceOpacity,visualTraceWidth,relatedNetCandidates,groundDisplayName} from './visualization.js';
+import {boardColors,pointTone,showLogical,logicalConnections,traceOpacity,visualTraceWidth,relatedNetCandidates,groundDisplayName,noConnectDisplayName} from './visualization.js';
 import { askText } from './ui-dialog.js';
 import {worldToScreen,screenToWorld,fitScale,anchoredZoom,screenBounds,buildSpatialIndex,lineBounds,pointBounds,buildBoardSearch,pointListWindow} from './navigation.js';
 const $=id=>document.getElementById(id), canvas=$('board'),ctx=canvas.getContext('2d'),vp=$('viewport');
@@ -399,7 +399,7 @@ function renderSelection(){let s=$('selection'),pts=$('netpoints'),cp=$('compone
  if(net!==null){
   const count=netTraceCount(),visibleCount=p.filter(visible).length,links=currentLinks();
   note.hidden=false;
-  note.textContent=(count?count+' segmentos de cobre extraídos nesta NET.':'Sem trilhas físicas extraídas nesta NET.')+(groundDisplayName(netName(net))?' Ligações lógicas ocultas para terra.':'')+(links.links.length?' '+($('link-mode').value==='constellation'?'Constellation':'Netweb')+' · '+links.links.length+' ligações. Linhas tracejadas = ligação lógica, não trilha física.':'');
+  note.textContent=(count?count+' segmentos de cobre extraídos nesta NET.':'Sem trilhas físicas extraídas nesta NET.')+(groundDisplayName(netName(net))?' Ligações lógicas ocultas para terra.':noConnectDisplayName(netName(net))?' Ligações lógicas ocultas para NC.':'')+(links.links.length?' '+($('link-mode').value==='constellation'?'Constellation':'Netweb')+' · '+links.links.length+' ligações. Linhas tracejadas = ligação lógica, não trilha física.':'');
   if(board.aligned||board.split){const faces=el('div',undefined,'row');for(const faceName of ['TOP','BOTTOM']){const points=p.filter(q=>face(q)===faceName);const b=btn(faceName+' ('+points.length+')',()=>{setSide(faceName);fitNet();});b.disabled=!points.length;faces.append(b);}pts.append(faces);}
   if(p.length){const nav=el('div',undefined,'row');const move=step=>{const points=netPads();if(!points.length)return;const index=points.findIndex(q=>q.id===selected?.id);const q=points[index<0?(step>0?0:points.length-1):(index+step+points.length)%points.length];focusPoint(q);};nav.append(btn('Pad anterior',()=>move(-1)),btn('Próximo pad',()=>move(1)));pts.append(nav);}
   if(visibleCount){const b=btn('Enquadrar NET',fitNet,'net-fit');b.id='fit-net';pts.append(b);}

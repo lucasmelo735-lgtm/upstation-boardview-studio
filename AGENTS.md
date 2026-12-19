@@ -22,3 +22,6 @@ v0.5.8 publicada em 18/12/2026: [release](https://github.com/lucasmelo735-lgtm/u
 
 ## v0.5.9 — decisões vigentes
 Desenvolvimento autorizado em lotes, v0.5.8 permanece pública. Sincronização automática do PDF desativada por padrão e acessível por texto/menu. Conflitos de identidade explícitos e correção somente por plano confirmado, sem sobrescrever documentos/manifestos. Organização em massa baseada em evidências, não inferir identificação elétrica por nomes ou referências; candidatos nunca são confirmação automática. Utilitários locais genéricos são permitidos, sem integração específica com ChatGPT ou envio externo de conteúdo do acervo. A entrada em compactados exige limites, verificação de arquivos e segurança. Preserve registros por hash, originais e possibilidade de rollback. Leia o estado vigente no início de PROJECT_STATUS.md, LIBRARY_SPEC.md e ROADMAP.md. Não empacotar/publicar v0.5.9 sem nova autorização.
+
+## v0.5.9 — compilação autorizada
+Em 18/12/2026, proprietário autorizou compilar v0.5.9; publicação ainda separada. Usar [build-v059], repetir auditoria, testes e testes do pacote Windows, gerar ZIP web e checksums, manter v0.5.8 pública. NC e variantes explícitas destacam pads sem ligações lógicas, sem alterar geometria, paleta ou layout.

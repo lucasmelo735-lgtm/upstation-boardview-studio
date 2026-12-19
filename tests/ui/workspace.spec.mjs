@@ -107,8 +107,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.8');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.8');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.9');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.9');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -280,8 +280,11 @@ test('board navigation anchors zoom, preserves camera on orientation and separat
   expect(await page.locator('#selection').textContent()).toBe(before);
 });
 
-test('net visualization isolates selected pin, draws logical links and navigates other faces',async({page})=>{
-  const {syntheticNetBoard}=await import('../fixtures.mjs');
+for(const netLabel of ['PWM_FAN2','NC']){
+test('net visualization isolates selected pin and navigates other faces: '+netLabel,async({page})=>{
+  const {syntheticNetBoard:fixture}=await import('../fixtures.mjs');
+  const syntheticNetBoard=Buffer.from(fixture.toString().replaceAll('PWM_FAN2',netLabel));
+  const nc=netLabel==='NC';
   const {parseBoard}=await import('../../formats.js');
   const {worldToScreen}=await import('../../navigation.js');
   const {boardColors}=await import('../../visualization.js');
@@ -299,7 +302,7 @@ test('net visualization isolates selected pin, draws logical links and navigates
   await page.locator('#search').fill('UE1.27');
   await page.locator('#results button').first().click();
   await expect(page.locator('#selection')).toContainText('pino 27');
-  await expect(page.locator('#logical-note')).toContainText('não trilha física');
+  await expect(page.locator('#logical-note')).toContainText(nc?'Ligações lógicas ocultas para NC':'não trilha física');
   await expect(page.locator('#netpoints')).toContainText('3 pads');
   await expect(page.locator('#netpoints .point-other-face')).toContainText('JFAN1');
   await page.locator('#tab-nets').click();
@@ -324,12 +327,13 @@ test('net visualization isolates selected pin, draws logical links and navigates
     const ctx=canvas.getContext('2d'),sx=canvas.width/canvas.clientWidth,sy=canvas.height/canvas.clientHeight;
     let count=0;for(let t=.25;t<.75;t+=.005){const x=Math.round((a.x+(b.x-a.x)*t)*sx),y=Math.round((a.y+(b.y-a.y)*t)*sy);const px=ctx.getImageData(x-1,y-1,3,3).data;for(let i=0;i<px.length;i+=4)if(px[i+1]>100&&px[i+2]>90&&px[i+1]>px[i]+40)count++;}return count;
   },{a:selected,b:other});
-  await expect.poll(linkPixels).toBeGreaterThan(0);
+  if(nc)await expect.poll(linkPixels).toBe(0);else await expect.poll(linkPixels).toBeGreaterThan(0);
   await page.locator('#board-settings').click();
   await page.locator('#link-mode').selectOption('netweb');
-  await expect(page.locator('#logical-note')).toContainText('Netweb');
+  await expect(page.locator('#logical-note')).toContainText(nc?'Ligações lógicas ocultas para NC':'Netweb');
   await page.locator('#link-mode').selectOption('constellation');
-  await expect(page.locator('#logical-note')).toContainText('Constellation');
+  await expect(page.locator('#logical-note')).toContainText(nc?'Ligações lógicas ocultas para NC':'Constellation');
+  if(nc){await page.locator('#close-settings').click();await expect.poll(linkPixels).toBe(0);await page.locator('#board-settings').click();}
   await page.locator('#link-mode').selectOption('off');
   await page.locator('#close-settings').click();
   await expect.poll(linkPixels).toBe(0);
@@ -337,6 +341,7 @@ test('net visualization isolates selected pin, draws logical links and navigates
   await expect(page.locator('[data-side="BOTTOM"]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#selection')).toContainText('JFAN1');
 });
+}
 
 test('component bodies are visible independently of pads and select components without choosing a net',async({page})=>{
   const {syntheticPackageBoard}=await import('../fixtures.mjs');
@@ -432,7 +437,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.8');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.9');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
