@@ -88,3 +88,12 @@ test('ground labels suppress logical lines in every mode without merging distinc
  assert.equal(pointRole(p27,{net:12}),'net');
  assert.equal(pointRole(p28,{net:12}),'neutral');
 });
+
+ test('NC labels highlight pads without logical lines in all modes',()=>{
+ for(const label of ['NC','nc',' N/C ','N.C.','N.C','NO_CONNECT','NO CONNECT','NOT_CONNECTED','NO-CONNECTED']){
+  for(const mode of ['netweb','constellation','auto','always','off'])assert.equal(showLogical(mode,0,12,label),false,label+' '+mode);
+ }
+ for(const label of ['NC_ENABLE','SYNC','NC1','NC_RESET','VCC'])assert.equal(showLogical('always',0,12,label),true,label);
+ assert.equal(pointRole(p27,{net:12}),'net');
+ assert.equal(pointRole(p28,{net:12}),'neutral');
+});
