@@ -121,7 +121,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Selecionar / alterar pasta da biblioteca' }).click();
     await expect(page.locator('#library-panel [data-role="sources"]')).toContainText('synthetic-materials');
-    if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+    if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
     await page.getByLabel('Tipo de pesquisa').selectOption('files');
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('EDM-044-synthetic.bdv');
@@ -144,7 +144,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     }));
     await writeFile(join(sources,'Sequencia_Start.json'),JSON.stringify({version:1,kind:'start-sequence',title:'Start sintético',board:{sha256:hash},entries:[{instruction:'Conferir GND',net:'GND',status:'documented',evidence:['fixture']}]}));
     await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
-    if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+    if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
     await expect(page.locator('#library-panel [data-role="changes"]')).toContainText('0 novos');
     await page.getByLabel('Pesquisar biblioteca').fill('');
@@ -704,7 +704,7 @@ test('desktop consolidated folders, favorites, recents and PDF position recovery
   await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
   await expect(page.locator('[data-role=library-location]')).toContainText('materials');
-  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
   await page.getByLabel('Tipo de pesquisa').selectOption('files');
@@ -770,7 +770,7 @@ test('desktop physical library uses four required identification fields and cons
   await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
   await expect(page.locator('[data-role=library-location]')).toContainText('materials');
-  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
   await page.getByRole('button',{name:'Fila de revisão'}).click();
@@ -823,7 +823,7 @@ test('desktop physical library uses four required identification fields and cons
   await removeEquipment.click();
   await confirmRemoval.getByRole('button',{name:'Remover do catálogo',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(0);
-  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Itens removidos do catálogo'}).click();
   const removed=page.locator('#library-panel dialog[open]');
   await expect(removed).toContainText('EDM-010');
@@ -1062,7 +1062,7 @@ test('desktop mass review checks native title evidence, requires approval and in
   await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
   await expect(page.locator('[data-role=library-location]')).toContainText('materials');
-  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
   await page.getByRole('button',{name:'Compactados',exact:true}).click();
@@ -1105,7 +1105,7 @@ test('desktop imports verified archive entries into one confirmed plate, not the
   await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
   await expect(page.locator('[data-role=library-location]')).toContainText('materials');
-  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('0 novos');
   const {readFile,readdir}=await import('node:fs/promises');
@@ -1167,7 +1167,7 @@ test('desktop reviews several archives, saves approved plans and resumes the per
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
   await expect(page.locator('[data-role=library-location]')).toContainText('materials');
-  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();await expect(page.locator('[data-role=changes]')).toContainText('0 novos');
   await page.getByRole('button',{name:'Analisar compactados em massa'}).click();
   const mass=page.locator('.legacy-review-dialog[open]');
