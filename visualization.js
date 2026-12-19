@@ -23,8 +23,12 @@ export function groundDisplayName(name){
  const label=String(name??'').trim().toUpperCase();
  return /^(?:(?:A|D|P|S|CHASSIS|EARTH)?GND|GROUND|VSS)(?:[_.-](?:[0-9]+|[A-D]|ANALOG|DIGITAL|POWER|CHASSIS|EARTH)|[0-9]+)*$/.test(label);
 }
+export function noConnectDisplayName(name){
+ const label=String(name??'').trim().toUpperCase();
+ return /^(?:NC|N\/C|N\.C\.?|NO[ _-]?CONNECT(?:ED)?|NOT[ _-]?CONNECTED)$/.test(label);
+}
 export function showLogical(mode,segmentCount,net,netLabel=''){
- return !groundDisplayName(netLabel)&&net!=null&&net!==0&&(mode==='constellation'||mode==='netweb'||mode==='always'||mode==='auto'&&segmentCount===0);
+ return !groundDisplayName(netLabel)&&!noConnectDisplayName(netLabel)&&net!=null&&net!==0&&(mode==='constellation'||mode==='netweb'||mode==='always'||mode==='auto'&&segmentCount===0);
 }
 // Straight dashed links indicate known common NET membership, not wire geometry.
 // The selected point is an anchor when visible, otherwise deterministic first pad.
