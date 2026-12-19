@@ -6,6 +6,8 @@ const patterns = [
   /\bNM[-_ ]?[A-Z]\d{3,4}\b/gi,
   /\b(?:HEG|HAC|HDH)[-_ ]?CPU[-_ ]?\d{2}\b/gi,
   /\bEDM[-_ ]?\d{3}\b/gi,
+  /\bGH[-_ ]\d{3}\b/gi,
+  /\b(?:RVL|WUP|NTR|USG|TWL|CTR|SPR|FTR|KTR|RED)[-_ ]?CPU[-_ ]?\d{2}\b/gi,
   /\b(?:COK|SEM|DIA|VER|DYN|SUR|JTP|JSD|KTE|KTL|MSX|MPX|NPX|PPX|SAB|SAE|SAC|SAD|SAF|SAA|NVA|NVB|NVC|NVG)[-_ ]\d{3}\b/gi,
   /\b(?:Corona|Trinity|Jasper|Falcon|Zephyr|Xenon|Winchester)[-_ ](?:V[1-6]|REV[ _-]?[1-6])\b/gi,
   /\bX\d{6}-\d{3}\b/gi,
@@ -16,7 +18,7 @@ export function identityHints({name='',text='' }={}) {
   const codes=new Map(), revisions=new Set(), manufacturers=new Set(), models=new Set();
   for(const [source,value] of sources){
     for(const m of value.matchAll(/\b(Dell|Lenovo|HP|Asus|Acer|Samsung|Apple|Nintendo|Sony|Microsoft|Avell)\b/gi))manufacturers.add(m[1].toUpperCase());
-    for(const m of value.matchAll(/\b(?:Switch(?:[ -](?:OLED|Lite))?|(?:PS|PlayStation[ -]?)[2345](?:[ -](?:SLIM|FAT|PRO))?|Xbox[ -](?:360|One|Series)(?:[ -][SX])?|(?:NP|XPS|Inspiron|Latitude|ThinkPad|IdeaPad)[ -]?[A-Z0-9-]{3,15})\b/gi)){if(source==='document'&&/^Switch\b/i.test(m[0])&&!/\bNintendo\s+Switch\b/i.test(value))continue;models.add(m[0].toUpperCase());}
+    for(const m of value.matchAll(/\b(?:Switch(?:[ -](?:OLED|Lite))?|(?:PS|PlayStation[ -]?)[2345](?:[ -](?:SLIM|FAT|PRO))?|Xbox[ -](?:360|One|Series)(?:[ -][SX])?|Nintendo[ -](?:Wii(?:[ -]U)?|3DS|DS(?:i|[ -]Lite)?)|Wii(?:[ -]U)?|(?:NP|XPS|Inspiron|Latitude|ThinkPad|IdeaPad)[ -]?[A-Z0-9-]{3,15})\b/gi)){if(source==='document'&&/^Switch\b/i.test(m[0])&&!/\bNintendo\s+Switch\b/i.test(value))continue;models.add(m[0].toUpperCase());}
     for(const pattern of patterns) for(const match of value.matchAll(pattern)){
       const code=match[0].toUpperCase().replace(/[-_ ]/g,'');
       if(!codes.has(code))codes.set(code,new Set());

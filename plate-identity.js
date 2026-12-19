@@ -40,7 +40,7 @@ export function compatibleRevisions(a,b){return !a||!b||a===b||a==='Revisão nã
  // PSxx references) are not proof of console compatibility.
 export function consoleModelManufacturer(model){
  const v=String(model||'').trim();
- if(/^(?:Nintendo\s+)?Switch(?:\b|$)/i.test(v))return 'Nintendo';
+ if(/^(?:Nintendo\s+)?(?:Switch|Wii(?:\s+U)?|3DS|DS(?:i|\s+Lite)?)(?:\b|$)/i.test(v))return 'Nintendo';
  if(/^Xbox(?:\b|$)/i.test(v))return 'Microsoft';
  if(/^(?:PS[2345](?:\b|$)|PlayStation(?:\b|$)|PSP(?:\b|$)|PS Vita(?:\b|$))/i.test(v))return 'Sony';
  return '';

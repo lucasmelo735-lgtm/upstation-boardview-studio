@@ -39,12 +39,28 @@ function xboxIdentity(key,rows,textFor){
  const model=[...models][0];
  return {category:'Videogame',manufacturer:'Microsoft',family:model.startsWith('XBOX ONE')?'Xbox One':'Xbox Series',boardCode:key.slice(0,-3)+'-'+key.slice(-3),model};
 }
+function extendedConsoleIdentity(key,rows,textFor){
+ const variants=[
+  [/^GH(\d{3})$/,'Sony','PlayStation 2',/\b(?:PS2|PlayStation[ -]?2)\b/i],
+  [/^(RVL)CPU(\d{2})$/,'Nintendo','Wii',/\b(?:Nintendo[ -])?Wii\b(?![ -]U)/i],
+  [/^(WUP)CPU(\d{2})$/,'Nintendo','Wii U',/\bWii[ -]U\b/i],
+  [/^(NTR|USG|TWL)CPU(\d{2})$/,'Nintendo','Nintendo DS',/\bNintendo[ -]DS(?:i|[ -]Lite)?\b/i],
+  [/^(CTR|SPR|FTR|KTR|RED)CPU(\d{2})$/,'Nintendo','Nintendo 3DS',/\bNintendo[ -]3DS\b/i]
+ ];
+ for(const [pattern,manufacturer,family,model] of variants){
+  const m=pattern.exec(key);if(!m)continue;
+  if(!rows.some(r=>r.kind==='schematic'&&model.test(textFor(r.id))&&identityHints({text:textFor(r.id)}).codes.some(c=>c.code===key&&c.evidence.includes('document'))))return null;
+  return {category:'Videogame',manufacturer,family,boardCode:manufacturer==='Sony'?'GH-'+m[1]:m[1]+'-CPU-'+m[2]};
+ }
+ return null;
+}
+const nintendoFamily=model=>{const m=model.toUpperCase().replace(/^NINTENDO[ -]/,'');return /^SWITCH\b/.test(m)?'Switch':/^WII[ -]U\b/.test(m)?'Wii U':/^WII\b/.test(m)?'Wii':/^3DS\b/.test(m)?'Nintendo 3DS':/^DS(?:I|[ -]LITE)?\b/.test(m)?'Nintendo DS':null;};
 export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',refsFor=()=>[],hasConflictingHash=()=>false}={}){
  const key=normalized(code),docs=rows.map(({id,sha256,name,path,kind,size,revision,identityStatus,indexed})=>({id,sha256,name,path,kind,size,revision,identityStatus,indexed}));
  const result={code:key,documents:docs,total,status:'review',reasons:[],identity:null,requiresConfirmation:true,matchingReferences:[]};
  const note=v=>result.reasons.push(v);
  if(total>rows.length||rows.length>50){note('Mais de 50 documentos; revisar variantes separadamente.');return result;}
- const identity=knownCode(key)||notebookIdentity(key,rows,textFor)||xboxIdentity(key,rows,textFor);
+ const identity=knownCode(key)||extendedConsoleIdentity(key,rows,textFor)||notebookIdentity(key,rows,textFor)||xboxIdentity(key,rows,textFor);
  if(!identity)note('Fabricante ou família necessita identificação manual.');
  const hashes={boardview:new Set(),schematic:new Set()},revisionSet=new Set();
  let pdfEvidence=false,conflict=false,incomplete=false;
@@ -61,6 +77,7 @@ export function bulkReviewProposal(code,rows,{total=rows.length,textFor=()=>'',r
   // Paths and names are only hints; contradictory data must not be merged.
   if([...hints.codes,...pathHints.codes].some(c=>c.code!==key))conflict=true;
   if(identity?.manufacturer==='Sony'&&[...hints.models,...pathHints.models].some(m=>{const v=/^(?:PS|PlayStation\s*)([2345])(?:\b|$)/i.exec(m);return v&&identity.family!=='PlayStation '+v[1];}))conflict=true;
+  if(identity?.manufacturer==='Nintendo'&&[...hints.models,...pathHints.models].map(nintendoFamily).filter(Boolean).some(f=>f!==identity.family))conflict=true;
   if(identity?.model&&identity.manufacturer==='Microsoft'&&[...hints.models,...pathHints.models].some(m=>/^XBOX (?:360|ONE|SERIES)/.test(m)&&m!==identity.model))conflict=true;
   if(identity?.family==='Xbox 360'&&[...hints.models,...pathHints.models].some(m=>/^Xbox\s+(?:One|Series)/i.test(m)))conflict=true;
   if(identity&&[...hints.manufacturers,...pathHints.manufacturers,...hints.models.map(consoleModelManufacturer),...pathHints.models.map(consoleModelManufacturer)].filter(Boolean).some(m=>m.toLowerCase()!==identity.manufacturer.toLowerCase()))conflict=true;

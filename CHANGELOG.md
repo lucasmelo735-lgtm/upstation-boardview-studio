@@ -114,3 +114,10 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 ### v0.5.9 — consolidação de compactados
 - Ação Organizar documentos verificados reutiliza formulário de identificação e confirmação de destino. Seleção por placa, cópia somente das entradas escolhidas, hash/CRC, revalidação, índices atualizados e deduplicação.
 - Procedência de entrada e contêiner por documento em manifesto e suplementos, preservada na reorganização; temporários fora da biblioteca. Sem empacotamento ou publicação.
+
+### v0.5.9 — candidato de fechamento funcional
+- Fila persistente independente do catálogo, planos verificáveis, retomada por placa, cancelamento seguro e reuso de destinos idênticos; aprovar até 50 grupos por rodada, acumular lotes.
+- Adesão de pasta canônica existente sem duplicação; análise e organização assistida de várias placas/compactados, procedência por entrada, cache local, conflitos conservadores.
+- CLI local com relatório de prévia e aprovação por SHA-256, execução e retomada, sem envio externo. Fonte protegida, destino separado ou adesão in-place autorizada.
+- Pistas adicionais PS2, Wii/Wii U, DS/3DS com evidência nativa de modelo. Compactados desktop até 4 GiB em estágio privado via streaming/7-Zip, limites de saída preservados, recuperação conservadora de estágio.
+- Validações documentadas em TESTING.md. Nenhum empacotamento/publicação neste lote; v0.5.8 pública preservada.

@@ -12,7 +12,7 @@ panel.innerHTML = `<header><strong>Biblioteca local</strong><button data-action=
 <div class="library-actions"><button data-action="import">Importar material técnico</button><details><summary>Gerenciar acervo</summary><button data-action="folder">Selecionar / alterar pasta da biblioteca</button><button data-action="disable">Desativar biblioteca</button><button data-action="audit">Organizar acervo</button><button data-action="scan">Atualizar catálogo</button><button data-action="rehash">Revalidar SHA-256</button><button data-action="removed">Itens removidos do catálogo</button><button data-action="quarantine">Quarentena</button>
 </details></div><div data-role="import-drop" tabindex="0" style="padding:16px;border:1px dashed currentColor">Arraste esquemas e boardviews do mesmo equipamento aqui (desktop)</div><div class="library-search"><input data-role="query" placeholder="Pesquisar placa ou modelo (ex.: EDM010)" aria-label="Pesquisar biblioteca"><select data-role="scope" aria-label="Tipo de pesquisa"><option value="plates">Placas</option><option value="favorites">Favoritos</option><option value="recent">Recentes</option><option value="files">Arquivos e conteúdo</option></select></div><div data-role="browse" hidden><nav data-role="breadcrumbs" aria-label="Caminho da biblioteca" hidden></nav><details data-role="folder-tree"><summary>Navegar por pastas</summary><div data-role="folder-children" aria-live="polite"></div></details></div><div data-role="link-tools" hidden><button data-action="organize-selected" class="primary">Organizar selecionados (0)</button><button data-action="clear-links">Limpar seleção</button></div></div>
 <details><summary>Acervo existente e alterações</summary><div data-role="sources"></div><div data-role="changes"></div></details>
-<div class="row"><button data-action="bulk-review">Organização em massa</button><button data-action="archives">Compactados</button><button data-action="review">Fila de revisão</button></div><div data-role="review" hidden></div><div data-role="results"></div><div data-role="pagination" class="library-pagination"></div>`;
+<div class="row library-mass-actions"><button data-action="bulk-review">Organização em massa</button><button data-action="archives">Compactados</button><button data-action="archive-mass">Analisar compactados em massa</button><button data-action="organization-queue">Fila de organização</button><button data-action="review">Fila de revisão</button></div><div data-role="review" hidden></div><div data-role="results"></div><div data-role="pagination" class="library-pagination"></div>`;
 document.body.append(panel);
 const toggle = document.createElement('button');
 toggle.textContent = 'Biblioteca';
@@ -32,7 +32,7 @@ async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
     const roots = await api.listSources();
-    const config=await api.configuration();if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=[];folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit','bulk-review','archives'])action(key).disabled=!config.activePath;
+    const config=await api.configuration();if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=[];folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit','bulk-review','archives','archive-mass','organization-queue'])action(key).disabled=!config.activePath;
     get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
     await search();
   } catch (error) { status(error.message); }
@@ -472,6 +472,106 @@ action('archives').onclick=()=>{
  query.addEventListener('change',()=>{offset=0;void render();});d.append(title,line('Inventário sem copiar nem vincular automaticamente. Verifique as entradas e organize apenas documentos da mesma placa.'),query,notice,list,pager,close);
  panel.append(d);d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>{closed=true;d.remove();},{once:true});d.showModal();void render();
 };
+// Batch analysis is intentionally read-only until the operator explicitly
+// reviews exact identities/documents and approves destinations.
+action('archive-mass').disabled=!api?.archiveProposals;
+action('archive-mass').onclick=()=>{
+ const d=document.createElement('dialog'),title=document.createElement('h2'),list=document.createElement('div'),results=document.createElement('div'),pager=document.createElement('div'),query=document.createElement('input'),notice=line('');
+ d.className='legacy-review-dialog';list.className=results.className='legacy-candidates';pager.className='library-pagination';
+ title.textContent='Compactados em massa';query.placeholder='Pesquisar compactados';query.setAttribute('aria-label','Filtrar compactados em massa');query.maxLength=240;
+ let selectedArchives=new Map(),selectedGroups=new Map(),offset=0,busy=false,analyzing=false,stopRequested=false;
+ const close=itemButton('Fechar',()=>d.close()),stop=itemButton('Parar análise',async()=>{stopRequested=true;stop.disabled=true;await api.cancelArchiveAnalysis();});
+ const enqueue=itemButton('Aprovar e adicionar à fila (0)',async()=>{
+  if(busy||!selectedGroups.size)return;busy=true;update();
+  try{const ids=await api.enqueueArchives([...selectedGroups.values()]);if(ids){notice.textContent=ids.length+' plano(s) aprovado(s) e salvo(s) na fila. Nenhuma cópia executada.';selectedGroups.clear();for(const c of results.querySelectorAll('input'))c.checked=false;}else notice.textContent='Confirmação cancelada.';}
+  catch(e){notice.textContent=friendlyError(e.message);}finally{busy=false;update();}
+ });
+ const analyze=itemButton('Analisar selecionados (0)',async()=>{
+  if(busy||!selectedArchives.size)return;busy=true;analyzing=true;stopRequested=false;selectedGroups.clear();results.replaceChildren();update();
+  const archives=[...selectedArchives.values()];let count=0;
+  try{
+   for(const row of archives){
+    if(stopRequested)break;
+    notice.textContent='Analisando '+(count+1)+' de '+archives.length+' · '+row.name;
+    const section=document.createElement('details'),summary=document.createElement('summary');summary.textContent=row.name;section.append(summary);section.open=true;results.append(section);
+    try{
+     const data=await api.archiveProposals(row.id);
+     section.append(line(data.groups.length+' grupo(s) · '+data.unknown+' documento(s) sem classificação'));
+     for(const warning of data.warnings)section.append(line(warning));
+     for(const group of data.groups){
+      const item=document.createElement('div'),heading=document.createElement('strong');
+      heading.textContent=group.code+' · '+({candidate:'Proposta para aprovação',review:'Revisão individual',conflict:'Conflito',consolidated:'Já consolidado'}[group.status]);item.append(heading);
+      if(group.identity)item.append(line([group.identity.category,group.identity.manufacturer,group.identity.family,group.identity.boardCode].join(' / ')));
+      for(const doc of group.documents)item.append(line(doc.entryPath+' · SHA-256: '+doc.sha256));
+      for(const reason of group.reasons)item.append(line(reason));
+      if(group.status==='candidate'){
+       const ck=document.createElement('input'),label=document.createElement('label'),key=data.id+':'+group.code;ck.type='checkbox';ck.setAttribute('aria-label','Aprovar compactado '+row.name+' '+group.code);
+       ck.onchange=()=>{if(ck.checked&&selectedGroups.size>=50){ck.checked=false;notice.textContent='Até 50 placas por aprovação; adicione as primeiras à fila.';return;}if(ck.checked)selectedGroups.set(key,{id:data.id,code:group.code,documents:group.documents.map(({id,sha256})=>({id,sha256}))});else selectedGroups.delete(key);update();};
+       label.append(ck,document.createTextNode(' Conferi esta identidade e os documentos'));item.append(label);
+      }
+      section.append(item);
+     }
+    }catch(e){section.append(line(friendlyError(e.message)));}
+    count++;
+   }
+   notice.textContent=(stopRequested?'Análise interrompida: ':'Análise concluída: ')+count+' de '+archives.length+' compactado(s). Revise as propostas.';
+  }finally{analyzing=false;busy=false;update();}
+ });
+ function update(){
+  query.disabled=close.disabled=busy;stop.hidden=!analyzing;stop.disabled=stopRequested;
+  analyze.disabled=busy||!selectedArchives.size;analyze.textContent='Analisar selecionados ('+selectedArchives.size+')';
+  enqueue.disabled=busy||!selectedGroups.size;enqueue.textContent='Aprovar e adicionar à fila ('+selectedGroups.size+')';
+  for(const x of [...list.querySelectorAll('input'),...results.querySelectorAll('input')])x.disabled=busy||x.dataset.unavailable==='true';
+  for(const x of pager.querySelectorAll('button'))x.disabled=busy||x.dataset.boundary==='true';
+ }
+ async function render(){
+  busy=true;update();list.replaceChildren(line('Carregando…'));pager.replaceChildren();
+  try{
+   const data=await api.listCatalogArchives(offset,query.value);list.replaceChildren();notice.textContent=data.total+' compactado(s) no catálogo';
+   for(const row of data.rows){
+    const label=document.createElement('label'),ck=document.createElement('input');ck.type='checkbox';ck.checked=selectedArchives.has(row.id);ck.dataset.unavailable=String(!row.available);
+    ck.onchange=()=>{if(ck.checked&&selectedArchives.size>=50){ck.checked=false;notice.textContent='Até 50 compactados por rodada de análise.';return;}if(ck.checked)selectedArchives.set(row.id,row);else selectedArchives.delete(row.id);update();};
+    label.append(ck,document.createTextNode(' '+row.name+' · '+(row.size/1048576).toFixed(2)+' MiB'+(row.available?'':' · Indisponível')));const item=document.createElement('div');item.append(label,line(row.path));list.append(item);
+   }
+   const prev=itemButton('Anterior',()=>{offset=Math.max(0,offset-50);void render();}),next=itemButton('Próxima',()=>{offset+=50;void render();});prev.dataset.boundary=String(offset===0);next.dataset.boundary=String(offset+50>=data.total);pager.append(prev,next);
+  }catch(e){notice.textContent=friendlyError(e.message);}finally{busy=false;update();}
+ }
+ query.onchange=()=>{offset=0;void render();};
+ d.append(title,line('Selecione compactados de várias páginas. A análise não grava documentos; reveja e aprove cada agrupamento para a fila persistente.'),query,list,pager,analyze,stop,notice,results,enqueue,close);
+ panel.append(d);d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();void render();
+};
+action('organization-queue').disabled=!api?.organizationQueue;
+action('organization-queue').onclick=()=>{
+ const d=document.createElement('dialog'),title=document.createElement('h2'),list=document.createElement('div'),pager=document.createElement('div'),notice=line('');
+ title.textContent='Fila de organização';d.className='legacy-review-dialog';list.className='legacy-candidates';pager.className='library-pagination';
+ let busy=false,running=false,offset=0,stopRequested=false;
+ const close=itemButton('Fechar',()=>d.close()),stop=itemButton('Pausar em ponto seguro',async()=>{stopRequested=true;stop.disabled=true;await api.cancelBulk();notice.textContent='Parada solicitada; aguardando etapa segura.';});
+ const run=itemButton('Executar / retomar fila',async()=>{
+  if(busy)return;busy=running=true;stopRequested=false;update();
+  const timer=setInterval(async()=>{try{const p=await api.bulkStatus();if(p&&running&&!stopRequested)notice.textContent=p.completed+' de '+p.total+' concluídas · '+(p.current||'Verificando');}catch{}},500);
+  try{const result=await api.runOrganization();await refresh();await render();notice.textContent=result.completed+' placa(s) organizada(s)'+(result.stopped?' · Parada em '+result.stopped:'')+(result.error?' · '+friendlyError(result.error):'');}
+  catch(e){notice.textContent=friendlyError(e.message);}finally{clearInterval(timer);busy=running=false;update();}
+ });
+ let pending=0;
+ function update(){close.disabled=busy;run.disabled=busy||!pending;stop.hidden=!running;stop.disabled=stopRequested;for(const b of [...list.querySelectorAll('button'),...pager.querySelectorAll('button')])b.disabled=busy||b.dataset.boundary==='true';}
+ async function render(){
+  try{
+   const data=await api.organizationQueue(offset);pending=data.counts.pending||0;
+   notice.textContent=pending+' pendente(s) · '+(data.counts.done||0)+' concluída(s) · '+(data.counts.blocked||0)+' bloqueada(s) · '+(data.counts.running||0)+' em execução';
+   list.replaceChildren();pager.replaceChildren();
+   for(const job of data.rows){
+    const item=document.createElement('div');item.append(line(job.code+' · '+({pending:'Pendente',running:'Executando',done:'Concluída',blocked:'Revisão necessária',cancelled:'Retirada'}[job.state])+' · '+(job.kind==='archive'?'Compactado':'Arquivos/pasta')),line(job.folder),line(job.copies+' cópia(s) prevista(s), '+job.reuse+' arquivo(s) existente(s)'));
+    if(job.error)item.append(line(friendlyError(job.error)));
+    if(job.result?.indexWarnings?.length)item.append(line('Avisos: '+job.result.indexWarnings.join('; ')));
+    if(['pending','blocked'].includes(job.state))item.append(itemButton('Retirar da fila',async()=>{if(busy)return;busy=true;update();try{await api.dismissOrganization(job.id);await render();}catch(e){notice.textContent=friendlyError(e.message);}finally{busy=false;update();}}));
+    list.append(item);
+   }
+   const prev=itemButton('Anterior',()=>{offset=Math.max(0,offset-50);void render();}),next=itemButton('Próxima',()=>{offset+=50;void render();});prev.dataset.boundary=String(!offset);next.dataset.boundary=String(offset+50>=data.total);pager.append(prev,next);
+  }catch(e){notice.textContent=friendlyError(e.message);}finally{update();}
+ }
+ d.append(title,line('Planos aprovados persistem após fechar o Studio. Cada plano é revalidado; conflitos exigem nova revisão. Retirar da fila não apaga documentos.'),notice,list,pager,run,stop,close);
+ panel.append(d);d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();void render();
+};
 // Proposals are a bounded view of the indexed catalog, never an automatic link.
 action('bulk-review').disabled=!api?.bulkProposals;
 action('bulk-review').onclick=()=>{
@@ -479,17 +579,18 @@ action('bulk-review').onclick=()=>{
  title.textContent='Organização em massa';d.className='legacy-review-dialog';list.className='legacy-candidates';pager.className='library-pagination';
  filter.placeholder='Filtrar pelo código ou modelo';filter.setAttribute('aria-label','Filtrar propostas');filter.maxLength=240;
  let offset=0,busy=false,closed=false,applying=false,stopRequested=false;
- const stop=itemButton('Parar após a placa atual',async()=>{stopRequested=true;stop.disabled=true;await api.cancelBulk();notice.textContent='Parada solicitada; aguardando etapa segura.';}),close=itemButton('Fechar',()=>d.close()),apply=itemButton('Revisar e copiar (0)',async()=>{
+ const stop=itemButton('Parar após a placa atual',async()=>{stopRequested=true;stop.disabled=true;await api.cancelBulk();notice.textContent='Parada solicitada; aguardando etapa segura.';}),close=itemButton('Fechar',()=>d.close()),apply=itemButton('Revisar e copiar (0)',()=>execute(false)),queue=itemButton('Aprovar e enfileirar (0)',()=>execute(true));
+  async function execute(queueOnly){
   if(busy||!selected.size)return;busy=true;applying=true;stopRequested=false;update();notice.textContent='Verificando hashes e destinos…';
   const progress=setInterval(async()=>{try{const p=await api.bulkStatus();if(!applying||stopRequested||!p)return;notice.textContent=p.phase==='copying'?p.completed+' / '+p.total+' organizadas · '+p.current:p.phase==='confirmation'?'Aguardando confirmação do plano…':'Verificando hashes e destinos…';}catch{}},500);
   try{
-   const result=await api.organizeBulk([...selected.values()]);
+   const result=await api.organizeBulk([...selected.values()],queueOnly);
    if(!result){notice.textContent='Organização cancelada. Nenhuma cópia realizada.';return;}
-   const message=result.completed.length+' placa(s) organizada(s)'+(result.stopped?' · '+(result.cancelled?'Pausado antes de ':'Interrompido em ')+result.stopped+(result.error?': '+friendlyError(result.error):''):'')+(result.warnings?.length?' · Avisos: '+result.warnings.join('; '):'');
+   const message=result.queued!==undefined?result.queued+' plano(s) salvo(s) na fila.':result.completed.length+' placa(s) organizada(s)'+(result.stopped?' · '+(result.cancelled?'Pausado antes de ':'Interrompido em ')+result.stopped+(result.error?': '+friendlyError(result.error):''):'')+(result.warnings?.length?' · Avisos: '+result.warnings.join('; '):'');
    selected.clear();offset=0;await refresh();await render();notice.textContent=message;status(message);
   }catch(e){notice.textContent=friendlyError(e.message);}finally{clearInterval(progress);applying=false;busy=false;update();}
- });
- function update(){stop.hidden=!applying;stop.disabled=stopRequested;apply.textContent='Revisar e copiar ('+selected.size+')';apply.disabled=busy||!selected.size;close.disabled=busy;filter.disabled=busy;for(const b of pager.querySelectorAll('button'))b.disabled=busy||b.dataset.boundary==='true';for(const el of list.querySelectorAll('input,button'))el.disabled=busy;}
+ }
+ function update(){stop.hidden=!applying;stop.disabled=stopRequested;apply.textContent='Revisar e copiar ('+selected.size+')';apply.disabled=busy||!selected.size;queue.disabled=busy||!selected.size;queue.textContent='Aprovar e enfileirar ('+selected.size+')';close.disabled=busy;filter.disabled=busy;for(const b of pager.querySelectorAll('button'))b.disabled=busy||b.dataset.boundary==='true';for(const el of list.querySelectorAll('input,button'))el.disabled=busy;}
  async function render(){
   busy=true;update();list.replaceChildren(line('Carregando propostas…'));pager.replaceChildren();
   try{
@@ -504,16 +605,16 @@ action('bulk-review').onclick=()=>{
     for(const doc of group.documents){const item=document.createElement('div');item.append(line(doc.name+' · '+doc.kind+' · '+doc.sha256.slice(0,12)),line(doc.path),previewButton(doc));card.append(item);}
     if(group.status==='candidate'){
      const lab=document.createElement('label'),ck=document.createElement('input');ck.type='checkbox';ck.checked=selected.has(group.code);ck.setAttribute('aria-label','Aprovar proposta '+group.code);
-     ck.onchange=()=>{if(ck.checked){if(selected.size>=10){ck.checked=false;notice.textContent='Selecione até 10 placas por operação.';return;}selected.set(group.code,{code:group.code,documents:group.documents.map(({id,sha256})=>({id,sha256}))});}else selected.delete(group.code);update();};lab.append(ck,document.createTextNode(' Conferi a identidade e os documentos'));card.append(lab);
+     ck.onchange=()=>{if(ck.checked){if(selected.size>=50){ck.checked=false;notice.textContent='Selecione até 50 placas por aprovação.';return;}selected.set(group.code,{code:group.code,documents:group.documents.map(({id,sha256})=>({id,sha256}))});}else selected.delete(group.code);update();};lab.append(ck,document.createTextNode(' Conferi a identidade e os documentos'));card.append(lab);
     }
     card.append(itemButton('Revisar individualmente',()=>{d.close();void reviewCandidates({boardCode:group.code});}));list.append(card);
    }
    if(!result.groups.length)list.append(line('Nenhuma proposta nesta pesquisa. Atualize o catálogo ou consulte a fila de revisão.'));
-   const prev=itemButton('Anterior',()=>{selected.clear();offset=Math.max(0,offset-20);void render();}),next=itemButton('Próxima',()=>{selected.clear();offset+=20;void render();});prev.dataset.boundary=String(!offset);next.dataset.boundary=String(offset+20>=result.total);pager.append(prev,next);
+   const prev=itemButton('Anterior',()=>{offset=Math.max(0,offset-20);void render();}),next=itemButton('Próxima',()=>{offset+=20;void render();});prev.dataset.boundary=String(!offset);next.dataset.boundary=String(offset+20>=result.total);pager.append(prev,next);
   }catch(e){notice.textContent=friendlyError(e.message);}finally{busy=false;update();}
  }
  filter.addEventListener('change',()=>{selected.clear();offset=0;void render();});filter.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();filter.blur();}});
- d.append(title,line('Abra cada proposta e confira os documentos antes de marcar. Somente cópias são criadas. Até 10 placas por operação.'),filter,notice,list,pager,apply,stop,close);
+ d.append(title,line('Abra cada proposta e confira os documentos antes de marcar. Somente cópias são criadas ou arquivos existentes adotados. Até 50 placas por aprovação; a fila persiste após fechar o Studio.'),filter,notice,list,pager,apply,queue,stop,close);
  panel.append(d);d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.addEventListener('close',()=>{closed=true;d.remove();},{once:true});d.showModal();void render();
 };
 let reviewOffset=0,reviewQuery='',reviewSequence=0,reviewTimer;

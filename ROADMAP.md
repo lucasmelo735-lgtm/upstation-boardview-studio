@@ -146,3 +146,6 @@ Primeiro lote implementa os itens 1, parte de 2 (EDM/HAC/HEG/HDH apenas para apr
 
 ### v0.5.9 — importação selecionada de compactados
 Implementado fluxo manual de organização por placa de entradas verificadas (ZIP e backend RAR/7Z existente), prévia sem gravação, estágio temporário somente após confirmar, revalidação integral, deduplicação e procedência imutável. Não é importação em massa de todos os compactados: cada seleção pertence a uma placa e exige confirmação explícita. Próximos: adesão assistida de pastas existentes já organizadas, progresso/cancelamento cooperativo da extração, identificação de entradas já consolidadas, benchmarks e validação visual. Testes locais 92/93, um omitido, CI pendente. Sem build/publicação.
+
+### v0.5.9 — fechamento funcional candidato
+Fila persistente de planos aprovados, adesão sem copiar bytes existentes, seleção paginada de compactados e agrupamentos por placa, CLI local plan/apply/status/resume, cache de análises, classificação adicional conservadora e estágio de contêiner maior com SHA por streaming implementados. Antes de liberar: Windows CI completo, revisão manual em bancada real e ensaio progressivo de acervo real; sem empacotamento nem publicação sem autorização específica. Limites e conflitos documentados em LIBRARY_SPEC.md.

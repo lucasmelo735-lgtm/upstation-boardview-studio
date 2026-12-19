@@ -172,8 +172,9 @@ else app.whenReady().then(() => {
   handle('closeArchive',id=>{if(id!==null&&typeof id!=='string')throw Error('Sessão inválida');return archives.close(id);});
   handle('list', () => libraryCall('listSources'));
   handle('configuration',()=>libraryCall('libraryConfiguration'));
-  handle('disable',()=>libraryCall('setActiveLibrary',null));
+  handle('disable',()=>{if(organizing||inspecting)throw Error('Aguarde a operação de organização');return libraryCall('setActiveLibrary',null);});
   handle('folders', async type => {
+    if(organizing||inspecting)throw Error('Aguarde a operação de organização');
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
       title: 'Selecionar pasta da biblioteca', properties: ['openDirectory','createDirectory'],
     });
@@ -202,7 +203,7 @@ else app.whenReady().then(() => {
   handle('scanStatus',()=>libraryCall('scanStatus'));
   handle('pauseScan',paused=>libraryCall('pauseScan',paused===true));
   handle('cancelScan',()=>libraryCall('cancelScan'));
-  handle('scan', force => libraryCall('scan',force===true));
+  handle('scan', force => {if(organizing||inspecting)throw Error('Aguarde a operação de organização');return libraryCall('scan',force===true);});
   handle('reviewQueue',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('reviewQueue',offset,query);});
   handle('reviewCandidates',(code,offset=0)=>{if(typeof code!=='string'||code.length>100||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('reviewCandidates',code,offset);});
   handle('listCatalogArchives',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('listCatalogArchives',offset,query);});
@@ -322,10 +323,10 @@ else app.whenReady().then(() => {
     try{return await inspect(paths);}finally{inspecting=false;}
   });
   handle('bulkStatus',()=>bulkProgress);
-  handle('cancelBulk',()=>{if(!bulkProgress)return false;bulkCancel=true;return true;});
-  handle('organizeBulk',async selections=>{
+  handle('cancelBulk',async()=>{if(!bulkProgress)return false;bulkCancel=true;await libraryCall('cancelOrganization');return true;});
+  handle('organizeBulk',async (selections,queueOnly=false)=>{
     if(inspecting||organizing)throw Error('Importação em andamento');
-    if(!Array.isArray(selections)||!selections.length||selections.length>10||selections.some(s=>typeof s?.code!=='string'||!/^[a-z0-9]{1,100}$/i.test(s.code)||!Array.isArray(s.documents)||!s.documents.length||s.documents.length>50||s.documents.some(d=>typeof d?.id!=='string'||!/^[a-f0-9-]{36}$/.test(d.id)||typeof d.sha256!=='string'||!/^[a-f0-9]{64}$/.test(d.sha256))))throw Error('Selecione até 10 propostas distintas e verificadas');
+    if(!Array.isArray(selections)||!selections.length||selections.length>50||selections.some(s=>typeof s?.code!=='string'||!/^[a-z0-9]{1,100}$/i.test(s.code)||!Array.isArray(s.documents)||!s.documents.length||s.documents.length>50||s.documents.some(d=>typeof d?.id!=='string'||!/^[a-f0-9-]{36}$/.test(d.id)||typeof d.sha256!=='string'||!/^[a-f0-9]{64}$/.test(d.sha256))))throw Error('Selecione até 50 propostas distintas e verificadas');
     organizing=true;batch=null;bulkCancel=false;bulkProgress={phase:'planning',completed:0,total:selections.length};
     try{
       const config=await libraryCall('libraryConfiguration');
@@ -335,20 +336,72 @@ else app.whenReady().then(() => {
       const detail=prepared.map(({code,plan})=>[code+' — '+plan.folder,...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Já existe: '+p.existing),...(plan.technicalCopies||[]).map(p=>'Registro: '+p.source+' → '+p.destination),...(plan.technicalWarnings||[]).map(w=>'Aviso: '+w)].join('\n')).join('\n\n');
       const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar organização em massa',message:'Confirme visualmente as '+prepared.length+' identidades e a compatibilidade dos documentos. O acervo original não será alterado.',detail,buttons:['Cancelar','Confirmar cópias'],defaultId:0,cancelId:0});
       if(answer.response!==1||bulkCancel)return null;
+      const ids=await libraryCall('enqueueOrganization',config.activePath,prepared);
+      if(queueOnly===true)return {queued:ids.length,completed:[],warnings:[]};
       bulkProgress.phase='copying';
       const completed=[],warnings=[];
-      for(const {code,entries,identity,plan} of prepared){
+      for(const [i,{code}] of prepared.entries()){
         if(bulkCancel)return {completed,warnings,stopped:code,cancelled:true};
         bulkProgress.current=code;
         try{
           if((await libraryCall('libraryConfiguration')).activePath!==config.activePath)throw Error('Pasta da biblioteca alterada');
-          const result=await libraryCall('copyBatch',entries,identity,plan.root,plan,false);
+          const item=await libraryCall('runOrganizationItem',config.activePath,ids[i]);
+          if(!item||item.state!=='done')return {completed,warnings,stopped:code,cancelled:item?.state==='pending',error:item?.error||'Consulte a fila persistente'};
+          const result=item.result;
           completed.push({code,folder:result.folder,copies:result.copied.length,duplicates:result.existingDuplicates.length+result.duplicates.length});
           bulkProgress.completed=completed.length;
           warnings.push(...(result.indexWarnings||[]),...(result.technicalWarnings||[]));
         }catch(e){return {completed,warnings,stopped:code,error:e.message};}
       }
       return {completed,warnings};
+    }finally{organizing=false;bulkProgress=null;bulkCancel=false;}
+  });
+  // The renderer only supplies catalogue IDs and SHA-256 selections. Plans
+  // are reconstructed in the worker, then approved through a native dialog.
+  handle('archiveProposals',async(id,force=false)=>{
+    if(inspecting||organizing||typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Compactado inválido ou biblioteca ocupada');
+    inspecting=true;batch=null;try{return await libraryCall('archiveProposals',id,force===true);}finally{inspecting=false;}
+  });
+  handle('cancelArchiveAnalysis',()=>libraryCall('cancelArchiveAnalysis'));
+  handle('organizationQueue',async(offset=0)=>{
+    const {activePath}=await libraryCall('libraryConfiguration');return activePath?libraryCall('organizationQueue',activePath,offset):{counts:{},rows:[],total:0};
+  });
+  handle('dismissOrganization',async(id)=>{
+    if(organizing||typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Operação inválida');
+    const {activePath}=await libraryCall('libraryConfiguration');
+    const answer=await dialog.showMessageBox(window,{type:'question',message:'Retirar plano da fila? Nenhum arquivo existente será apagado.',buttons:['Cancelar','Retirar'],defaultId:0,cancelId:0});
+    return answer.response===1&&libraryCall('dismissOrganization',activePath,id);
+  });
+  handle('enqueueArchives',async selections=>{
+    if(inspecting||organizing||!Array.isArray(selections)||!selections.length||selections.length>50||selections.some(s=>typeof s?.id!=='string'||!/^[a-f0-9-]{36}$/.test(s.id)||typeof s.code!=='string'||!/^[a-z0-9]{1,100}$/i.test(s.code)||!Array.isArray(s.documents)||s.documents.length>50||s.documents.some(d=>!Number.isSafeInteger(d.id)||d.id<0||typeof d.sha256!=='string'||!/^[a-f0-9]{64}$/.test(d.sha256))))throw Error('Seleção inválida');
+    organizing=true;batch=null;
+    try{
+      const {activePath}=await libraryCall('libraryConfiguration');
+      if(!activePath)throw Error('Configure a biblioteca');
+      const prepared=await libraryCall('prepareArchiveQueue',selections,activePath);
+      const detail=prepared.map(({code,plan})=>[code+' — '+plan.folder,...plan.proposed.map(p=>p.source+' → '+p.destination),...plan.existingDuplicates.map(p=>'Já existe: '+p.existing)].join('\n')).join('\n\n');
+      const answer=await dialog.showMessageBox(window,{type:'question',title:'Confirmar fila de compactados',message:'Revisou a identidade e os documentos das '+prepared.length+' placas? Os originais permanecem intactos.',detail,buttons:['Cancelar','Aprovar planos'],defaultId:0,cancelId:0});
+      if(answer.response!==1)return null;
+      if((await libraryCall('libraryConfiguration')).activePath!==activePath)throw Error('Biblioteca alterada; revise novamente');
+      return libraryCall('enqueueOrganization',activePath,prepared);
+    }finally{organizing=false;}
+  });
+  handle('runOrganization',async()=>{
+    if(inspecting||organizing)throw Error('Biblioteca ocupada');
+    organizing=true;bulkCancel=false;bulkProgress={phase:'copying',completed:0,total:0};
+    let completed=0;
+    try{
+      const {activePath}=await libraryCall('libraryConfiguration');
+      if(!activePath)throw Error('Configure a biblioteca');
+      const queue=await libraryCall('organizationQueue',activePath,0);bulkProgress.total=queue.counts.pending;
+      while(!bulkCancel){
+        if((await libraryCall('libraryConfiguration')).activePath!==activePath)throw Error('Biblioteca alterada');
+        const item=await libraryCall('runOrganizationItem',activePath);
+        if(!item)break;
+        if(item.state!=='done')return {completed,stopped:item.code,error:item.error,cancelled:item.state==='pending'};
+        completed++;bulkProgress.completed=completed;bulkProgress.current=item.code;
+      }
+      return {completed,cancelled:bulkCancel};
     }finally{organizing=false;bulkProgress=null;bulkCancel=false;}
   });
   handle('inspectArchiveBatch',async(id,selection)=>{

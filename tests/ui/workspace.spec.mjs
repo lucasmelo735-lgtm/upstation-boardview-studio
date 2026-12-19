@@ -1140,3 +1140,49 @@ test('desktop imports verified archive entries into one confirmed plate, not the
   expect(manifest.documents.every(d=>d.sources.length===0)).toBe(true);
  }finally{await app.close();}
 });
+
+test('desktop reviews several archives, saves approved plans and resumes the persistent queue after restart',async({},testInfo)=>{
+ test.skip(process.env.UPSTATION_SKIP_ELECTRON==='1','O ambiente não permite iniciar Electron');
+ test.setTimeout(90000);
+ const profile=testInfo.outputPath('profile'),root=testInfo.outputPath('materials');
+ await mkdir(root,{recursive:true});
+ const board2=Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2'));
+ for(const [code,board] of [['EDM-010',syntheticBoard],['EDM-020',board2]]){
+  await writeFile(join(root,code+'.zip'),zipFixture([{name:code+'/board.bdv',bytes:board},{name:code+'/schematic.pdf',bytes:syntheticPdf(code+' Sony PS5 R1')}]));
+ }
+ const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
+ const launch=()=>electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
+ let app=await launch();
+ try{
+  let page=await app.firstWindow();
+  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]});dialog.showMessageBox=async()=>({response:1});},root);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Selecionar / alterar pasta da biblioteca'}).click();
+  await expect(page.locator('[data-role=library-location]')).toContainText('materials');
+  if(!await page.locator('.library-actions details').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  await page.getByRole('button',{name:'Atualizar catálogo'}).click();await expect(page.locator('[data-role=changes]')).toContainText('0 novos');
+  await page.getByRole('button',{name:'Analisar compactados em massa'}).click();
+  const mass=page.locator('.legacy-review-dialog[open]');
+  await mass.getByLabel(/EDM-010.zip/).check();await mass.getByLabel(/EDM-020.zip/).check();
+  await mass.getByRole('button',{name:'Analisar selecionados (2)'}).click();
+  await expect(mass).toContainText('Análise concluída: 2 de 2');
+  for(const code of ['EDM010','EDM020'])await mass.getByRole('checkbox',{name:new RegExp('Aprovar compactado.*'+code+'$')}).check();
+  await mass.getByRole('button',{name:'Aprovar e adicionar à fila (2)'}).click();
+  await expect(mass).toContainText('2 plano(s) aprovado(s) e salvo(s) na fila');
+  const {stat,readFile}=await import('node:fs/promises');
+  await expect(stat(join(root,'Videogame'))).rejects.toThrow();
+  await mass.getByRole('button',{name:'Fechar',exact:true}).click();await app.close();
+  app=await launch();page=await app.firstWindow();
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await page.getByRole('button',{name:'Fila de organização',exact:true}).click();
+  const queue=page.locator('.legacy-review-dialog[open]');await expect(queue).toContainText('2 pendente(s)');
+  await queue.getByRole('button',{name:'Executar / retomar fila'}).click();
+  await expect(queue).toContainText('2 placa(s) organizada(s)');
+  await queue.getByRole('button',{name:'Fechar',exact:true}).click();
+  for(const code of ['EDM-010','EDM-020']){
+   const dest=join(root,'Videogame','Sony','PlayStation 5',code);
+   expect(await readFile(join(dest,'Boardview.bdv'))).toEqual(code==='EDM-010'?syntheticBoard:board2);
+   expect(JSON.parse(await readFile(join(dest,'Identificacao.json'),'utf8')).documents.length).toBe(2);
+  }
+ }finally{await app.close().catch(()=>{});}
+});

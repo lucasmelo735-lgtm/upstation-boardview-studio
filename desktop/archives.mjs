@@ -1,11 +1,14 @@
 // Optional local 7-Zip backend. Only fixed trusted installation paths; no shell,
 // no arbitrary commands/paths from the renderer, no extracted files on disk.
 import {spawn} from 'node:child_process';
-import {mkdtemp,writeFile,rm,realpath,lstat} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,realpath,lstat,open,statfs} from 'node:fs/promises';
 import {join,relative} from 'node:path';
 import {tmpdir} from 'node:os';
-import {randomUUID} from 'node:crypto';
-import {nativeArchiveLimit,archiveOutputLimit,openingLimit,maxArchiveEntries,archiveFormat,safeArchivePath,isTechnicalDocument,documentLimit,crc32} from '../archive-utils.js';
+import {randomUUID,createHash} from 'node:crypto';
+import {Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {createWriteStream} from 'node:fs';
+import {nativeArchiveLimit,catalogArchiveLimit,archiveOutputLimit,openingLimit,maxArchiveEntries,archiveFormat,safeArchivePath,isTechnicalDocument,documentLimit,crc32} from '../archive-utils.js';
 const minVersion=[26,6],maxListing=4*1024*1024;
 const timeout=45_000,expiry=10*60_000;
 const installedMessage='Para abrir RAR/RAR5 e 7Z no desktop, instale o 7-Zip oficial 26.06 ou mais recente (pasta padrão).';
@@ -38,7 +41,7 @@ async function requireVersion(exe,signal){
  const m=text.match(/(?:7-Zip|7-Zip \(z\))\s+(\d+)\.(\d+)/i);
  if(!m||Number(m[1])<minVersion[0]||Number(m[1])===minVersion[0]&&Number(m[2])<minVersion[1])throw Error(installedMessage);
 }
-export function parse7ZipListing(text){
+export function parse7ZipListing(text,{large=false}={}){
  // -slt -ba yields blank-line-separated records. Reject malformed output,
  // path lines with controls, duplicate keys or ambiguous filenames.
  const blocks=text.replace(/\r\n/g,'\n').replace(/^\n+|\n+$/g,'').split(/\n{2,}/).filter(Boolean);
@@ -56,7 +59,7 @@ export function parse7ZipListing(text){
   const size=Number(sizeString),directory=fields.get('Folder')==='+'||/^D/i.test(fields.get('Attributes')||'');
   if(!directory&&(!/^\d+$/.test(sizeString||'')||!Number.isSafeInteger(size)||size<0))throw Error('Tamanho de entrada inválido');
   if(!directory)total+=size;
-  if(total>openingLimit)throw Error('Compactado declara mais de 512 MiB de conteúdo');
+  if(!Number.isSafeInteger(total)||!large&&total>openingLimit)throw Error('Compactado declara mais de 512 MiB de conteúdo');
   const path=safeArchivePath(raw),attr=fields.get('Attributes')||'';
   const linked=[...fields].some(([k,v])=>/(?:link|reparse|alternate stream)/i.test(k)&&v&&v!=='-')||/(?:^|\s)l[rwx-]{9}/.test(attr)||/^L/.test(attr);
   if(directory||linked||!path||!isTechnicalDocument(path)){skipped++;continue;}
@@ -69,7 +72,7 @@ export function parse7ZipListing(text){
  }
  return {entries,skipped};
 }
-export function createArchiveService({executable=null}={}){
+export function createArchiveService({executable=null,makeStage=()=>mkdtemp(join(tmpdir(),'upstation-archive-'))}={}){
  let current=null;
  async function close(token){
   const session=current;if(!session||token&&session.id!==token)return false;
@@ -82,29 +85,53 @@ export function createArchiveService({executable=null}={}){
   if(!current||current.id!==token)throw Error('Sessão de compactado encerrada');
   return current;
  }
- return {
-  async inspect(bytes,name){
+ async function begin(format,writeSource,large=false){
    if(current)throw Error('Já existe um arquivo compactado em análise');
-   if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>nativeArchiveLimit||typeof name!=='string'||name.length>1024)throw Error('Compactado inválido ou acima de 128 MiB');
-   const format=archiveFormat(bytes,name);
-   if(!['Rar','Rar5','7z'].includes(format))throw Error('Formato não suportado pelo descompactador desktop');
    const session={id:randomUUID(),controller:new AbortController(),dir:null,entries:[],used:0,read:new Set(),busy:true};
    current=session;session.timer=setTimeout(()=>void close(session.id).catch(()=>{}),expiry);session.timer.unref();
    try{
     session.task=(async()=>{
-     const exe=executable||await installed7Zip(session.controller.signal);if(executable)await requireVersion(exe,session.controller.signal);
-     if(session.controller.signal.aborted)throw Error('Operação cancelada');
-     session.exe=exe;session.format=format;
-     session.dir=await mkdtemp(join(tmpdir(),'upstation-archive-'));
-     session.path=join(session.dir,'source.'+(format==='7z'?'7z':'rar'));
-     await writeFile(session.path,bytes,{flag:'wx',mode:0o600});
-     const output=await run(exe,['l','-slt','-ba','-bd','-p-','-sccUTF-8','-t'+format,'--',session.path],{limit:maxListing,signal:session.controller.signal,cwd:session.dir});
-     const result=parse7ZipListing(output.toString('utf8'));session.entries=result.entries;
-     return {id:session.id,entries:result.entries.map(({id,path,name,size,disabled})=>({id,path,name,size,disabled})),skipped:result.skipped};
+     const signal=session.controller.signal,exe=executable||await installed7Zip(signal);if(executable)await requireVersion(exe,signal);
+     signal.throwIfAborted();session.exe=exe;session.format=format;
+     session.dir=await makeStage();
+     session.path=join(session.dir,'source.'+(format==='zip'?'zip':format==='7z'?'7z':'rar'));
+     const archiveSha256=await writeSource(session.path,session.dir,signal);
+     signal.throwIfAborted();
+     const output=await run(exe,['l','-slt','-ba','-bd','-p-','-sccUTF-8','-t'+format,'--',session.path],{limit:maxListing,signal,cwd:session.dir});
+     const result=parse7ZipListing(output.toString('utf8'),{large});session.entries=result.entries;
+     return {id:session.id,entries:result.entries.map(({id,path,name,size,disabled})=>({id,path,name,size,disabled})),skipped:result.skipped,...(archiveSha256?{archiveSha256}:{})};
     })();
     return await session.task;
    }catch(e){await close(session.id);throw e;}
    finally{session.busy=false;}
+ }
+ return {
+  async inspect(bytes,name){
+   if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>nativeArchiveLimit||typeof name!=='string'||name.length>1024)throw Error('Compactado inválido ou acima de 128 MiB');
+   const format=archiveFormat(bytes,name);
+   if(!['Rar','Rar5','7z'].includes(format))throw Error('Formato não suportado pelo descompactador desktop');
+   return begin(format,async path=>{await writeFile(path,bytes,{flag:'wx',mode:0o600});});
+  },
+  // Only trusted catalog paths; stream into a private single-file directory.
+  // No adjacent volumes are available to 7-Zip; output is still byte-bounded.
+  async inspectFile(path,name,expected){
+   if(typeof path!=='string'||typeof name!=='string'||!expected||!Number.isSafeInteger(expected.size)||expected.size<=0||expected.size>catalogArchiveLimit)throw Error('Compactado acima do limite de 4 GiB');
+   const same=info=>info.isFile()&&['size','mtimeMs','ctimeMs','dev','ino'].every(k=>expected[k]===info[k]);
+   if(relative(path,await realpath(path))!==''||!same(await lstat(path)))throw Error('Compactado alterado');
+   const file=await open(path,'r');
+   try{
+    const prefix=Buffer.alloc(8);const {bytesRead}=await file.read(prefix,0,8,0);
+    if(!same(await file.stat()))throw Error('Compactado alterado');
+    const format=archiveFormat(prefix.subarray(0,bytesRead),name);
+    return await begin(format,async(dest,dir,signal)=>{
+     const fs=await statfs(dir);
+     if(fs.bavail*fs.bsize<expected.size+64*1024*1024)throw Error('Espaço temporário insuficiente para analisar o compactado');
+     const h=createHash('sha256');let length=0;
+     await pipeline(file.createReadStream({start:0,autoClose:false}),new Transform({transform(chunk,_,cb){length+=chunk.length;if(length>expected.size)return cb(Error('Compactado cresceu durante a leitura'));h.update(chunk);cb(null,chunk);}}),createWriteStream(dest,{flags:'wx',mode:0o600}),{signal});
+     if(length!==expected.size||!same(await file.stat())||relative(path,await realpath(path))!==''||!same(await lstat(path)))throw Error('Compactado alterado durante a leitura');
+     return h.digest('hex');
+    },true);
+   }finally{await file.close();}
   },
   async read(token,id){
    const s=active(token),doc=s.entries.find(e=>e.id===id);

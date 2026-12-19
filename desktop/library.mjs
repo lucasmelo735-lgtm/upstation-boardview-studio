@@ -2,9 +2,8 @@ import {quarantineDuplicate,restoreDuplicate,listQuarantine} from '../library/qu
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash } from 'node:crypto';
-import { readFile, realpath, stat, writeFile, mkdir, rename, readdir, open, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, realpath, stat, writeFile, mkdir, rename, readdir, open, rm } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
-import { tmpdir } from 'node:os';
 import { mergeArchiveOrigins } from '../library/archive-provenance.mjs';
 import { scanLibrary, documentKind } from '../library/catalog.mjs';
 import { copyPlannedFile, planOrganization } from '../library/organize.mjs';
@@ -20,10 +19,12 @@ import { mirrorTypes,mirrorPath,readMirror,readMirrorReceipts,planMirrorMigratio
 import { samePlate,isPhysicalLayout,compatibleRevisions } from '../library/plate-identity.mjs';
 import { loadExclusions,saveExclusions,isExcluded } from '../library/catalog-exclusions.mjs';
 import { inspectZip,publicZipEntries,extractZipEntries } from '../archive-zip.js';
-import { archiveLimit,nativeArchiveLimit,validateArchiveSelection,archiveOutputLimit } from '../archive-utils.js';
+import { archiveLimit,nativeArchiveLimit,catalogArchiveLimit,validateArchiveSelection,archiveOutputLimit } from '../archive-utils.js';
 import { createArchiveService } from './archives.mjs';
 import { bulkReviewProposal } from '../library/bulk-review.mjs';
 import { identityHints,summarizeIdentityHints } from './import-identity.mjs';
+import { createStageAllocator } from '../library/staging.mjs';
+import { openOrganizationQueue,sameApprovedDestinations,verifiedReuseOfApprovedPlan } from '../library/organization-queue.mjs';
 import { catalogEquipmentKey,normalizeBoardQuery } from '../library/equipment-search.mjs';
 
 const documentKinds = new Set(['schematic', 'boardview']);
@@ -63,7 +64,7 @@ async function enrichIdentity(entry,cache){
   return entry;
 }
 
-export function openLibrary(database, { loadPdf, getSources, saveSources }) {
+export function openLibrary(database, { loadPdf, getSources, saveSources, archiveExecutable=null }) {
   const db = new DatabaseSync(database);
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -90,7 +91,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
   let scanPaused=false,scanController=null,scanProgress={phase:'idle',processed:0,total:0};
   async function scanCheckpoint(signal){signal?.throwIfAborted();while(scanPaused){await new Promise(resolve=>setTimeout(resolve,100));signal?.throwIfAborted();}}
   let scanTask,auditTask,mutationTask,auditPaused=false,auditProgress={phase:'idle',processed:0};
-  const all = db.prepare('SELECT * FROM documents');
+  const all = db.prepare("SELECT * FROM documents WHERE json_extract(data,'$.source') IN (SELECT value FROM json_each(?))");
   const folderRows = db.prepare('SELECT * FROM documents WHERE path >= ? AND path < ?');
   const inFolder=folder=>folderRows.all(folder+sep,folder+String.fromCharCode(sep.charCodeAt(0)+1)).filter(row=>dirname(row.path)===folder);
 
@@ -136,11 +137,37 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     CREATE INDEX IF NOT EXISTS archive_source ON archive_inventory(source,available,path);`);
   const archiveUpsert=db.prepare("INSERT INTO archive_inventory VALUES(?,?,?,?,?,1) ON CONFLICT(path) DO UPDATE SET source=excluded.source,data=excluded.data,scan_token=excluded.scan_token,available=1");
   const archiveGet=db.prepare('SELECT * FROM archive_inventory WHERE id=?');
-  const archiveService=createArchiveService();
+  const makeStage=createStageAllocator(database+'.staging');
+  const archiveService=createArchiveService({executable:archiveExecutable,makeStage});
+  const organizationQueue=openOrganizationQueue(database+'.organization.sqlite');
+  let organizationController=null,analysisController=null;
+  db.exec('CREATE TABLE IF NOT EXISTS archive_analysis(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, result TEXT NOT NULL)');
+  const analysisGet=db.prepare('SELECT result FROM archive_analysis WHERE id=? AND stamp=?');
+  const analysisPut=db.prepare('INSERT INTO archive_analysis VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET stamp=excluded.stamp,result=excluded.result');
+  const archiveStamp=entry=>JSON.stringify(['size','mtimeMs','ctimeMs','dev','ino'].map(k=>entry[k]));
+  function destinationRoot(root){
+    if(typeof root!=='string'||!listSources().some(s=>s.type==='personal'&&s.path===root))throw Error('Destino fora da biblioteca ativa');
+    if(listSources().some(s=>s.type!=='personal'&&(s.path===root||contains(s.path,root)||contains(root,s.path))))throw Error('Destino sobrepõe uma fonte protegida');
+    return root;
+  }
+  async function recoveredPlan(job){
+    const plan=job.plan;let metadata;try{metadata=await readEquipmentMetadata(plan.folder);}catch(e){if(e.code==='ENOENT')return false;throw e;}
+    if(!metadata||!sameEquipmentIdentity(metadata.identity,plan.identity)||plan.mirrorReceipts?.length)return false;
+    for(const item of [...plan.proposed,...plan.existingDuplicates.map(d=>({...d,destination:d.existing}))]){
+      const path=item.destination,doc=metadata.docs.get(path.split(/[\\/]/).pop().toLowerCase());
+      if(!doc||doc.sha256!==item.sha256||doc.kind!==item.kind||!compatibleRevisions(doc.revision,item.revision))return false;
+      if(job.kind==='archive'){
+        if((item.archiveOrigins||[]).some(origin=>!(doc.archiveOrigins||[]).some(v=>JSON.stringify(v)===JSON.stringify(origin))))return false;
+      }else if((item.sources||[item.source]).some(source=>!(doc.sources||[doc.source]).includes(source)))return false;
+      try{if(relative(path,await realpath(path))!==''||await hashFile(path)!==item.sha256)return false;}catch{return false;}
+    }
+    for(const item of plan.technicalCopies||[])try{if(relative(item.destination,await realpath(item.destination))!==''||await hashFile(item.destination)!==item.sha256)return false;}catch{return false;}
+    return true;
+  }
   async function rebuild(force=false,signal) {
     scanProgress={phase:'inventory',processed:0,total:0};
-    const old = new Map(all.all().map(row => [row.path, row]));
     const activeIds=new Set(listSources().map(root=>root.id));
+    const old = new Map(all.all(JSON.stringify([...activeIds])).map(row => [row.path, row]));
     const previous = [...old.values()].map(row => JSON.parse(row.data)).filter(entry=>activeIds.has(entry.source)&&documentKinds.has(entry.kind));
     const archiveScan=randomUUID();
     const report = await scanLibrary(listSources(), previous,{force,documentOnly:true,signal,hashCache:scanHashCache,onArchive:entry=>archiveUpsert.run(randomUUID(),entry.path,entry.source,JSON.stringify(entry),archiveScan),checkpoint:async()=>{await scanCheckpoint(signal);if(++scanProgress.processed%128===0)await new Promise(resolve=>setImmediate(resolve));}});
@@ -659,11 +686,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const mirrors=plan.identity.layout===3?await planMirrorMigration(entries,plan.folder):{technicalCopies:[],technicalWarnings:[],mirrorReceipts:[]};
       return {...await reconcileDuplicates(plan,candidates,root,listSources()),technicalCopies:[...records.technicalCopies,...mirrors.technicalCopies],technicalWarnings:[...records.technicalWarnings,...mirrors.technicalWarnings],mirrorReceipts:mirrors.mirrorReceipts,migrationSources,reorganizedFrom,root};
     },
-    async copyBatch(entries, identity, root, approved, allowFolderCorrection=false) {
+    async copyBatch(entries, identity, root, approved, allowFolderCorrection=false,allowVerifiedReuse=false) {
       if(scanTask||auditTask||mutationTask)throw Error('Aguarde a operação de biblioteca em andamento');
       const operation=(async()=>{
       const plan = await this.planBatch(entries,identity,root,allowFolderCorrection);
-      if(JSON.stringify(plan)!==JSON.stringify(approved))throw Error('Plano alterado; confirme novamente');
+      if(JSON.stringify(plan)!==JSON.stringify(approved)&&!(allowVerifiedReuse&&verifiedReuseOfApprovedPlan(approved,plan)))throw Error('Plano alterado; confirme novamente');
       const result=await executeBatch(plan,root);
       await addSources([root],'personal');
       const indexWarnings=await registerImported(plan);
@@ -739,54 +766,66 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       const rows=db.prepare('SELECT id,data,available FROM archive_inventory WHERE '+filter+' ORDER BY available DESC,path LIMIT 50 OFFSET ?').all(ids,q,q,offset);
       return {total,rows:rows.map(r=>({...JSON.parse(r.data),id:r.id,available:!!r.available}))};
     },
-    async inspectCatalogArchive(id,selection=null,consume=null,finish=null){
+    async inspectCatalogArchive(id,selection=null,consume=null,finish=null,options={}){
       if(this.isBusy())throw Error('Aguarde a operação da biblioteca em andamento');
       if(typeof id!=='string'||!uuid.test(id))throw Error('Compactado inválido');
       const row=archiveGet.get(id),entry=row&&JSON.parse(row.data);
       if(!row?.available||!listSources().some(s=>s.id===row.source&&contains(s.path,row.path)))throw Error('Compactado fora do catálogo ativo');
-      const operation=(async()=>{
+      const signal=options.signal;signal?.throwIfAborted();
+       const abortNative=()=>void archiveService.close(null).catch(()=>{});signal?.addEventListener('abort',abortNative,{once:true});
+       const operation=(async()=>{
        const result=await (async()=>{
+       signal?.throwIfAborted();
        const unchanged=async()=>{const info=await stat(row.path);return info.isFile()&&relative(row.path,await realpath(row.path))===''&&['size','mtimeMs','ctimeMs','dev','ino'].every(k=>entry[k]===info[k]);};
        if(!await unchanged())throw Error('Compactado alterado; atualize o catálogo');
        const zip=extname(entry.name).toLowerCase()==='.zip';
-       if(entry.size>(zip?archiveLimit:nativeArchiveLimit))throw Error('Compactado acima do limite de listagem segura nesta versão');
-       const file=await open(row.path,'r'),bytes=new Uint8Array(entry.size);
+       const large=entry.size>(zip?archiveLimit:nativeArchiveLimit);
+       if(entry.size>catalogArchiveLimit)throw Error('Compactado acima do limite de listagem segura (4 GiB)');
+       let bytes,archiveSha256,nativeResult;
+       if(large){nativeResult=await archiveService.inspectFile(row.path,entry.name,entry);archiveSha256=nativeResult.archiveSha256;}else{
+       const file=await open(row.path,'r');bytes=new Uint8Array(entry.size);
        try{
         const info=await file.stat();if(!info.isFile()||!['size','mtimeMs','ctimeMs','dev','ino'].every(k=>entry[k]===info[k]))throw Error('Compactado alterado durante a abertura');
-        let offset=0;while(offset<bytes.length){const {bytesRead}=await file.read(bytes,offset,bytes.length-offset,offset);if(!bytesRead)throw Error('Compactado incompleto');offset+=bytesRead;}
+        let offset=0;while(offset<bytes.length){signal?.throwIfAborted();const {bytesRead}=await file.read(bytes,offset,Math.min(4*1024*1024,bytes.length-offset),offset);if(!bytesRead)throw Error('Compactado incompleto');offset+=bytesRead;}
        }finally{await file.close();}
        if(!await unchanged())throw Error('Compactado alterado durante a leitura');
-       const archiveSha256=createHash('sha256').update(bytes).digest('hex');
+       archiveSha256=createHash('sha256').update(bytes).digest('hex');}
+       signal?.throwIfAborted();
        const describe=async(d,entryPath)=>{
         const size=d.bytes.length,sha256=createHash('sha256').update(d.bytes).digest('hex');
         // PDF.js may transfer and detach the input ArrayBuffer during analysis.
         // Keep the verified byte length from before that transfer.
         if(consume)await consume(d,entryPath,sha256);
-        let text='',warning='';
+        let text='',warning='',refs=[];
         if(!consume&&extname(d.name).toLowerCase()==='.pdf'){
          if(d.bytes.length>100*1024*1024)warning='PDF acima do limite de análise de conteúdo';
          else try{
           const pdf=await loadPdf(d.bytes);
-          try{for(let page=1;page<=Math.min(6,pdf.numPages);page++){const p=await pdf.getPage(page);try{const t=await p.getTextContent();text+=' '+t.items.map(i=>i.str||'').join(' ').slice(0,32768);}finally{p.cleanup?.();}}}
+          try{for(let page=1;page<=Math.min(6,pdf.numPages);page++){signal?.throwIfAborted();const p=await pdf.getPage(page);try{const t=await p.getTextContent();text+=' '+t.items.map(i=>i.str||'').join(' ').slice(0,32768);}finally{p.cleanup?.();}}}
           finally{await pdf.destroy();}
-         }catch{warning='Não foi possível ler o texto nativo do PDF';}
+         }catch{signal?.throwIfAborted();warning='Não foi possível ler o texto nativo do PDF';}
         }
-        return {name:d.name,entryPath,size,sha256,hints:identityHints({name:entryPath,text}),warning,provenance:{kind:'archive',archivePath:row.path,archiveSha256,entryPath,documentSha256:sha256}};
+        if(options.analyze&&documentKind(d.name)==='boardview'){
+          try{const board=await parseBoard(d.bytes.buffer.slice(d.bytes.byteOffset,d.bytes.byteOffset+d.bytes.byteLength),d.name);refs=board.parts.slice(0,2000).map(p=>p.ref);}
+          catch(e){warning='Boardview não indexável: '+e.message;}
+         }
+         signal?.throwIfAborted();
+         return {name:d.name,entryPath,size,sha256,...(options.analyze?{analysis:{text,refs}}:{}),hints:identityHints({name:entryPath,text}),warning,provenance:{kind:'archive',archivePath:row.path,archiveSha256,entryPath,documentSha256:sha256}};
        };
        if(selection!==null&&(!selection||selection.archiveSha256!==archiveSha256||!Array.isArray(selection.ids)))throw Error('Seleção desatualizada; revise novamente o compactado');
-       if(zip){const result=inspectZip(bytes);
-        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const extracted=await extractZipEntries(result,selection.ids);const documents=[];for(let i=0;i<extracted.length;i++)documents.push(await describe(extracted[i],docs[i].path));return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
+       if(zip&&!large){const result=inspectZip(bytes);
+        if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit);const documents=[];for(const doc of docs){signal?.throwIfAborted();const [extracted]=await extractZipEntries(result,[doc.id],signal);documents.push(await describe(extracted,doc.path));}return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
         return {archiveSha256,entries:publicZipEntries(result.entries),skipped:result.skipped};}
-       try{const result=await archiveService.inspect(bytes,entry.name);
+       try{const result=nativeResult||await archiveService.inspect(bytes,entry.name);
         if(selection!==null){const docs=validateArchiveSelection(result.entries,selection.ids,archiveOutputLimit),documents=[];
-         for(const doc of docs){const d=await archiveService.read(result.id,doc.id);documents.push(await describe(d,doc.path));}
+         for(const doc of docs){signal?.throwIfAborted();const d=await archiveService.read(result.id,doc.id);documents.push(await describe(d,doc.path));}
          return {archiveSha256,documents,identityHints:summarizeIdentityHints(documents)};}
         return {archiveSha256,entries:result.entries,skipped:result.skipped};}
        finally{await archiveService.close(null);}
        })();
        return finish?await finish(result):result;
       })();
-      mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
+      mutationTask=operation;try{return await operation;}finally{await archiveService.close(null);signal?.removeEventListener('abort',abortNative);mutationTask=null;}
     },
     // Preview only: logical source identifiers are never opened as file paths.
     // The main process supplies the exact verified selection, not renderer paths.
@@ -813,31 +852,151 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       return {...await reconcileDuplicates(plan,candidates,root,listSources()),root};
     },
-    async copyArchiveBatch(id,selection,verified,identity,root,approved){
+    async copyArchiveBatch(id,selection,verified,identity,root,approved,signal,allowVerifiedReuse=false){
       let stage=null;const staged=new Map();
       try{
         return await this.inspectCatalogArchive(id,selection,async(d,entryPath,hash)=>{
-          const prior=verified.documents.find(v=>v.entryPath===entryPath);
+          signal?.throwIfAborted();
+           const prior=verified.documents.find(v=>v.entryPath===entryPath);
           if(!prior||prior.sha256!==hash||prior.size!==d.bytes.length)throw Error('Documento alterado; revise novamente');
-          if(!stage)stage=await realpath(await mkdtemp(join(tmpdir(),'upstation-import-')));
+          if(!stage)stage=await makeStage();
           const path=join(stage,String(staged.size)+extname(d.name).toLowerCase());
           await writeFile(path,d.bytes,{flag:'wx',mode:0o600});
           staged.set(join(prior.provenance.archivePath,entryPath),path);
         },async fresh=>{
           if(fresh.archiveSha256!==verified.archiveSha256||fresh.documents.length!==verified.documents.length)throw Error('Seleção alterada; revise novamente');
           const plan=await this.planArchiveBatch(id,fresh,identity,root);
-          if(JSON.stringify(plan)!==JSON.stringify(approved))throw Error('Plano alterado; confirme novamente');
+          if(JSON.stringify(plan)!==JSON.stringify(approved)&&!(allowVerifiedReuse&&verifiedReuseOfApprovedPlan(approved,plan)))throw Error('Plano alterado; confirme novamente');
           const local=p=>{
             const source=staged.get(p.source),sources=p.sources.map(v=>staged.get(v));
             if(!source||sources.some(v=>!v))throw Error('Documento não verificado');
             return {...p,source,sources};
           };
           const execution={...plan,archiveStaging:true,proposed:plan.proposed.map(local),existingDuplicates:plan.existingDuplicates.map(local)};
-          const result=await executeBatch(execution,root);
+          signal?.throwIfAborted();
+           const result=await executeBatch(execution,root);
           const indexWarnings=await registerImported(execution);
           return {...result,indexWarnings,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
         });
       }finally{if(stage)await rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+    },
+    // No copies during archive analysis. All technical entries must fit the
+    // bounded verification budget; ambiguous or oversized archives remain manual.
+    async archiveProposals(id,force=false){
+      if(this.isBusy()||analysisController)throw Error('Aguarde a operação da biblioteca');
+      if(typeof id!=='string'||!uuid.test(id))throw Error('Compactado inválido');
+      const row=archiveGet.get(id),entry=row&&JSON.parse(row.data);
+      if(!row?.available||!listSources().some(r=>r.id===row.source&&contains(r.path,row.path)))throw Error('Compactado fora do catálogo');
+      const statNow=await stat(row.path);
+      if(relative(row.path,await realpath(row.path))!==''||archiveStamp(statNow)!==archiveStamp(entry))throw Error('Compactado alterado; atualize catálogo');
+      const stamp='v059-2:'+archiveStamp(entry),cache=!force&&analysisGet.get(id,stamp);
+      if(cache){
+        const cached=JSON.parse(cache.result);
+        return this.refreshArchiveProposals(cached);
+      }
+      const controller=new AbortController();analysisController=controller;
+      try{
+        const listing=await this.inspectCatalogArchive(id,null,null,null,{signal:controller.signal});
+        const entries=listing.entries,usable=entries.filter(e=>!e.disabled);
+        const out={id,name:entry.name,path:row.path,archiveSha256:listing.archiveSha256,groups:[],unknown:0,warnings:[]};
+        if(entries.length!==usable.length)out.warnings.push('Há entradas indisponíveis; revisão manual obrigatória.');
+        if(!usable.length||usable.length>100||usable.reduce((n,e)=>n+e.size,0)>archiveOutputLimit||entries.length!==usable.length){
+          out.unknown=entries.length;out.warnings.push('Seleção em massa indisponível; use revisão individual do compactado.');return out;
+        }
+        const selection={archiveSha256:listing.archiveSha256,ids:usable.map(e=>e.id)};
+        const verified=await this.inspectCatalogArchive(id,selection,null,null,{analyze:true,signal:controller.signal});
+        const rows=[],texts=new Map(),refs=new Map(),docs=new Map(),groups=new Map();
+        for(const [i,d] of verified.documents.entries()){
+          const code=d.hints.codes.length===1?d.hints.codes[0].code:null;
+          const key=String(usable[i].id),{analysis,...clean}=d;
+          const r={id:key,sha256:d.sha256,name:d.name,path:d.entryPath,kind:documentKind(d.name),size:d.size,indexed:!d.warning,indexError:d.warning};
+          rows.push({...r,code});texts.set(key,analysis.text);refs.set(key,analysis.refs);docs.set(key,{...clean,id:usable[i].id});
+          if(!code){out.unknown++;continue;}
+          if(!groups.has(code))groups.set(code,[]);groups.get(code).push(r);
+        }
+        for(const [code,group] of groups){
+          const proposal=bulkReviewProposal(code,group,{textFor:key=>texts.get(key)||'',refsFor:key=>refs.get(key)||[],hasConflictingHash:(row,key)=>rows.some(r=>r.code&&r.code!==key&&r.kind===row.kind&&r.sha256===row.sha256)});
+          const documents=group.map(r=>docs.get(r.id));
+          // Multi-code or unclassified technical entries could be alternative
+          // revisions of a candidate. Never infer an association in that case.
+          if(out.unknown&&proposal.status==='candidate'){proposal.status='review';proposal.reasons.push('Existem documentos sem código inequívoco no compactado; revise individualmente.');}
+          out.groups.push({...proposal,documents,selection:{archiveSha256:listing.archiveSha256,ids:documents.map(d=>d.id)}});
+        }
+        controller.signal.throwIfAborted();analysisPut.run(id,stamp,JSON.stringify(out));
+        return this.refreshArchiveProposals(out);
+      }finally{analysisController=null;}
+    },
+    refreshArchiveProposals(out){
+      const sourceIds=new Set(listSources().map(s=>s.id));
+      for(const group of out.groups){
+        if(group.status!=='candidate')continue;
+        let consolidated=true,conflict=false;
+        for(const d of group.documents){
+          const matches=byHash.all(d.sha256).map(r=>JSON.parse(r.data)).filter(r=>sourceIds.has(r.source)&&r.kind===documentKind(d.name));
+          if(matches.some(r=>r.boardCode&&normalizeBoardQuery(r.boardCode)!==normalizeBoardQuery(group.code)))conflict=true;
+          if(!matches.some(r=>r.identityStatus==='confirmed'&&samePlate(r,group.identity)&&(r.archiveOrigins||[]).some(v=>v.archiveSha256===out.archiveSha256&&v.archivePath===out.path&&v.entryPath===d.entryPath&&v.documentSha256===d.sha256)))consolidated=false;
+        }
+        if(conflict){group.status='conflict';group.reasons.push('SHA-256 já relacionado a outro código no catálogo.');}
+        else if(consolidated){group.status='consolidated';group.reasons.push('Estas entradas já foram consolidadas; nenhuma nova cópia necessária.');}
+      }
+      return out;
+    },
+    cancelArchiveAnalysis(){if(!analysisController)return false;analysisController.abort();return true;},
+    async prepareArchiveQueue(selections,root){
+      destinationRoot(root);
+      if(!Array.isArray(selections)||!selections.length||selections.length>100)throw Error('Selecione até 100 propostas');
+      const prepared=[],seen=new Set(),analyses=new Map(),hashCodes=new Map(),folders=new Map();
+      for(const selected of selections){
+        if(typeof selected?.id!=='string'||typeof selected?.code!=='string'||!Array.isArray(selected.documents))throw Error('Proposta inválida');
+        const key=selected.id+':'+selected.code;if(seen.has(key))throw Error('Proposta repetida');seen.add(key);
+        if(!analyses.has(selected.id))analyses.set(selected.id,await this.archiveProposals(selected.id));
+        const result=analyses.get(selected.id),group=result.groups.find(g=>g.code===selected.code);
+        if(!group||group.status!=='candidate'||!group.identity||group.documents.length>50)throw Error('Compactado precisa de revisão individual: '+selected.code);
+        if(JSON.stringify(selected.documents)!==JSON.stringify(group.documents.map(({id,sha256})=>({id,sha256}))))throw Error('Proposta alterada; atualize a revisão');
+        for(const doc of group.documents){const hashKey=documentKind(doc.name)+':'+doc.sha256,code=hashCodes.get(hashKey);if(code&&code!==group.code)throw Error('Mesmo SHA-256 em códigos diferentes na seleção');hashCodes.set(hashKey,group.code);}
+        const identity={...group.identity,status:'confirmed',evidence:['Proposta de compactado revisada pelo técnico; código concordante e presente no texto nativo do PDF.']};
+        const verified={archiveSha256:result.archiveSha256,documents:group.documents};
+        const plan=await this.planArchiveBatch(result.id,verified,identity,root);
+        if(folders.has(plan.folder)&&!sameApprovedDestinations(folders.get(plan.folder),plan))throw Error('Há variantes para a mesma pasta; consolide-as individualmente');
+        folders.set(plan.folder,plan);
+        prepared.push({kind:'archive',code:group.code,archiveId:result.id,selection:group.selection,verified,identity,plan});
+      }
+      return prepared;
+    },
+    // A queue stores the exact trusted, approved plan, not renderer-provided paths.
+    enqueueOrganization(root,jobs){destinationRoot(root);return organizationQueue.enqueue(root,jobs);},
+    organizationQueue(root,offset=0){destinationRoot(root);return organizationQueue.list(root,offset);},
+    dismissOrganization(root,id){destinationRoot(root);return organizationQueue.dismiss(root,id);},
+    cancelOrganization(){if(!organizationController)return false;organizationController.abort();return true;},
+    async runOrganizationItem(root,id=null){
+      destinationRoot(root);
+      if(this.isBusy()||organizationController)throw Error('Aguarde a operação da biblioteca');
+      const claimed=organizationQueue.claim(root,id);if(!claimed)return null;
+      const controller=new AbortController();organizationController=controller;
+      const job=claimed.job;
+      try{
+        let result;
+        // Recovery after power loss *after* durable manifest creation. Partial
+        // copies without matching manifest remain blocked for a new approval.
+        if(await recoveredPlan(job)){
+          const warnings=await registerImported(job.plan);
+          result={folder:job.plan.folder,copied:[],duplicates:[],existingDuplicates:job.plan.existingDuplicates,indexWarnings:warnings,recovered:true};
+        }else if(job.kind==='archive'){
+          result=await this.copyArchiveBatch(job.archiveId,job.selection,job.verified,job.identity,root,job.plan,controller.signal,true);
+        }else{
+          controller.signal.throwIfAborted();
+          // Revalidate active source selection, exclusions and exact bytes.
+          for(const entry of job.entries){
+            if(!listSources().some(s=>contains(s.path,entry.path))||isExcluded(exclusions,entry.path,entry.sha256)||relative(entry.path,await realpath(entry.path))!==''||await hashFile(entry.path)!==entry.sha256)throw Error('Origem ou exclusão alterada; revise novamente');
+          }
+          controller.signal.throwIfAborted();
+          result=await this.copyBatch(job.entries,job.identity,root,job.plan,false,true);
+        }
+        return organizationQueue.finish(root,claimed.id,'done',{...result,existingDuplicates:result.existingDuplicates||[],duplicates:result.duplicates||[]});
+      }catch(e){
+        const cancelled=controller.signal.aborted;
+        return organizationQueue.finish(root,claimed.id,cancelled?'pending':'blocked',null,e.message);
+      }finally{organizationController=null;}
     },
     bulkProposals(offset=0,query=''){
       if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');
@@ -863,18 +1022,27 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
     },
     async prepareBulk(selections,root){
       if(this.isBusy())throw Error('Aguarde a operação da biblioteca em andamento');
-      if(!Array.isArray(selections)||!selections.length||selections.length>10||new Set(selections.map(v=>String(v.code).toUpperCase())).size!==selections.length)throw Error('Selecione até 10 propostas distintas');
+      if(!Array.isArray(selections)||!selections.length||selections.length>50||new Set(selections.map(v=>String(v.code).toUpperCase())).size!==selections.length)throw Error('Selecione até 50 propostas distintas');
       const prepared=[];
       for(const {code,documents} of selections){
         const proposal=this.bulkProposal(code);
         if(proposal.status!=='candidate'||!proposal.identity)throw Error('Proposta precisa de revisão individual: '+code);
         const exact=proposal.documents.map(({id,sha256})=>({id,sha256}));
         if(!Array.isArray(documents)||documents.length!==exact.length||documents.some((d,i)=>d.id!==exact[i].id||d.sha256!==exact[i].sha256))throw Error('Proposta alterada; atualize a lista antes de confirmar: '+code);
-        const inspected=await this.inspectCatalogBatch(exact);
-        if(inspected.entries.some(e=>e.confirmed||e.warning))throw Error('Proposta alterada; revise individualmente: '+code);
+        // The catalogue already parsed these exact bytes. Rehash and check
+        // the authoritative manifest instead of parsing the full PDF twice.
+        const entries=[];
+        for(const {id,sha256} of exact){
+          const row=get.get(id),entry=await catalogEntry(id);
+          const info=await stat(entry.path);
+          if(!row.indexed||entry.indexError||entry.sha256!==sha256||!info.isFile()||info.size!==entry.size||await hashFile(entry.path)!==sha256||relative(entry.path,await realpath(entry.path))!=='')throw Error('Proposta alterada; revise individualmente: '+code);
+          const metadata=await readEquipmentMetadata(dirname(entry.path));
+          if(metadata?.docs.has(entry.name.toLowerCase()))throw Error('Identificação anterior; revise individualmente: '+code);
+          entries.push({path:entry.path,name:entry.name,kind:entry.kind,sha256,size:entry.size});
+        }
         const identity={...proposal.identity,status:'confirmed',evidence:['Proposta de organização em massa revisada pelo técnico; código localizado no PDF e na identificação dos arquivos.']};
-        const plan=await this.planBatch(inspected.entries,identity,root);
-        prepared.push({code,entries:inspected.entries,identity,plan});
+        const plan=await this.planBatch(entries,identity,root);
+        prepared.push({kind:'files',code,selection:{code,documents:exact},entries,identity,plan});
       }
       return prepared;
     },
@@ -922,7 +1090,7 @@ export function openLibrary(database, { loadPdf, getSources, saveSources }) {
       }
       return rows.map(row=>({...JSON.parse(row.data),id:row.id,page:row.page,match:row.match,matchKind:row.kind}));
     },
-    close: () => {clearInterval(monitor);db.close();},
+    close: () => {clearInterval(monitor);organizationQueue.close();db.close();},
   };
 }
 

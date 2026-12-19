@@ -71,3 +71,6 @@
 .legacy-candidates>details p{margin:4px 0;font-size:12px}
 .legacy-candidates>details label{display:flex;align-items:center;gap:6px;margin:6px 0}
 .legacy-candidates>details label input{width:auto}
+
+#library-panel .library-mass-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#library-panel .legacy-candidates label input[type=checkbox]{min-width:0;width:18px;flex:0 0 18px}
