@@ -2,6 +2,8 @@
 export const MiB=1024*1024;
 export const archiveLimit=256*MiB;
 export const nativeArchiveLimit=128*MiB;
+// Desktop catalog only: copied to isolated disk staging with streaming SHA.
+export const catalogArchiveLimit=4096*MiB;
 export const archiveOutputLimit=256*MiB;
 export const openingLimit=512*MiB;
 export const maxArchiveEntries=2000;

@@ -471,9 +471,23 @@ $('pdf-find').onclick=runFind;$('pdf-find-next').onclick=()=>findAgain(false);$(
 $('pdf-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(active?.query===$('pdf-query').value.trim())findAgain(e.shiftKey);else runFind();}};
 for(const id of ['pdf-whole','pdf-case'])$(id).onchange=runFind;
 const fromBoard=document.createElement('button');fromBoard.textContent='Buscar seleção do boardview';fromBoard.onclick=()=>{const q=boardPdfSearchTerm();if(q)showInPdf(activeBoardHash(),q);else status('Selecione uma referência ou NET no boardview.');};pdfMenuGroups.get('Pesquisa').prepend(fromBoard);
-const syncButton=document.createElement('button');syncButton.id='pdf-sync';syncButton.textContent='↔';syncButton.setAttribute('aria-label','Sincronizar');syncButton.title='Sincronização opcional: localizar a seleção no esquema vinculado';syncButton.setAttribute('aria-pressed',String(localStorage.getItem('upstation-pdf-sync')==='true'));$('pdf-search-toggle').after(syncButton);
-syncButton.onclick=()=>{clearTimeout(syncTimer);const on=syncButton.getAttribute('aria-pressed')!=='true';syncButton.setAttribute('aria-pressed',String(on));localStorage.setItem('upstation-pdf-sync',String(on));};
-let syncTimer,suppressSelection=false;
+// An explicit preference in this version, initially off. The older ambiguous
+// icon setting is not carried over automatically. Both PDF windows share it.
+const syncKey='upstation-pdf-auto-sync-v059';
+const syncButton=document.createElement('button');syncButton.id='pdf-sync';syncButton.setAttribute('aria-label','Sincronização automática');$('pdf-search-toggle').after(syncButton);
+const syncMenu=document.createElement('label'),syncCheck=document.createElement('input');syncCheck.type='checkbox';syncCheck.id='pdf-auto-sync';syncMenu.append(syncCheck,document.createTextNode('Sincronização automática placa → PDF'));pdfMenuGroups.get('Pesquisa').prepend(syncMenu);
+let syncTimer,suppressSelection=false,autoSync=false;
+function setAutoSync(on,persist=false){
+ clearTimeout(syncTimer);autoSync=on===true;
+ syncButton.textContent=autoSync?'Auto: sim':'Auto: não';
+ syncButton.setAttribute('aria-pressed',String(autoSync));syncCheck.checked=autoSync;
+ syncButton.title='Sincronização automática '+(autoSync?'ativada':'desativada')+'. Ctrl+clique e Mostrar no PDF funcionam sempre.';
+ if(persist){try{localStorage.setItem(syncKey,String(autoSync));}catch{}}
+}
+setAutoSync(localStorage.getItem(syncKey)==='true');
+syncButton.onclick=()=>setAutoSync(!autoSync,true);
+syncCheck.onchange=()=>setAutoSync(syncCheck.checked,true);
+window.addEventListener('storage',e=>{if(e.key===syncKey||e.key===null)setAutoSync(localStorage.getItem(syncKey)==='true');});
 function showInPdf(hash,term){
  clearTimeout(syncTimer);
  if(!hash||hash!==activeBoardHash()||!term?.trim())return;
@@ -484,8 +498,8 @@ function showInPdf(hash,term){
  $('pdf-query').value=term.trim();$('pdf-whole').checked=true;runFind({external:true});
 }
 function syncToPdf(hash,term,ground=false){
- clearTimeout(syncTimer);if(ground||syncButton.getAttribute('aria-pressed')!=='true'||!linked(active,hash)||!term||root.hidden)return;
- const t=active;syncTimer=setTimeout(()=>{if(active!==t||hash!==activeBoardHash()||!linked(t,hash)||syncButton.getAttribute('aria-pressed')!=='true'||root.hidden)return;showInPdf(hash,term);},200);
+ clearTimeout(syncTimer);if(ground||!autoSync||!linked(active,hash)||!term||root.hidden)return;
+ const t=active;syncTimer=setTimeout(()=>{if(active!==t||hash!==activeBoardHash()||!linked(t,hash)||!autoSync||root.hidden)return;showInPdf(hash,term);},200);
 }
 window.addEventListener('upstation-board-selection',({detail})=>{if(suppressSelection)return;const {hash,term,ground}=detail;syncToPdf(hash,term,ground);channel?.postMessage({type:'selection',hash,term,ground});});
 window.addEventListener('upstation-show-in-pdf',({detail})=>showInPdf(detail.hash,detail.term));
