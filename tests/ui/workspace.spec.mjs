@@ -1182,6 +1182,7 @@ test('desktop reviews several archives, saves approved plans and resumes the per
   await mass.getByRole('button',{name:'Fechar',exact:true}).click();await app.close();
   app=await launch();page=await app.firstWindow();
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Fila de organização',exact:true}).click();
   const queue=page.locator('.legacy-review-dialog[open]');await expect(queue).toContainText('2 pendente(s)');
   await queue.getByRole('button',{name:'Executar / retomar fila'}).click();
