@@ -1,0 +1,94 @@
+name: Publish validated UPStation v0.5.10
+on:
+  push:
+    branches: [develop-v0.5]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: upstation-v0510-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/develop-v0.5' && contains(github.event.head_commit.message, '[publish-v0510]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VALIDATED_SHA: 5b065a8f70fe07bc233273f77f2460267c2843c5
+      ARTIFACT_ID: '17339172135'
+      ARTIFACT_DIGEST: d655a21f22eaf6f4014ba042f895ce7e992f942795cd46d657e134f97a4fbea7
+      WEB_BRANCH: pages-v0.5.10
+      PREVIOUS_WEB_SHA: 51feef1311a2811ecb38bea1bc07a71df9b85141
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Authenticate and verify the already validated artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/artifact.json"
+          jq -e --arg sha "$VALIDATED_SHA" --arg digest "sha256:$ARTIFACT_DIGEST" '.expired == false and .workflow_run.head_sha == $sha and .digest == $digest and .name == "UPStation-BoardView-Studio-v0.5.10-validated"' "$RUNNER_TEMP/artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50560439797" | jq -e --arg sha "$VALIDATED_SHA" '.conclusion == "success" and .head_sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/validated.zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$RUNNER_TEMP/validated.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/validated"
+          unzip -q "$RUNNER_TEMP/validated.zip" -d "$RUNNER_TEMP/validated"
+          cd "$RUNNER_TEMP/validated"
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test -f dist/UPStation-BoardView-Studio-0.5.9-Windows-x64-Portatil.exe
+          test -f UPStation-Web-v0.5.10.zip
+      - name: Stage the exact web package in a dedicated release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote --heads origin pages-v0.5.8 | cut -f1)" = "$PREVIOUS_WEB_SHA"
+          site="$RUNNER_TEMP/site"
+          git worktree add --detach "$site" "$PREVIOUS_WEB_SHA"
+          git -C "$site" rm -rf --quiet .
+          unzip -q "$RUNNER_TEMP/validated/UPStation-Web-v0.5.10.zip" -d "$site"
+          touch "$site/.nojekyll"
+          grep -Fx "$VALIDATED_SHA" "$site/build.txt"
+          grep -Fq 'UPStation Games · v0.5.10' "$site/index.html"
+          test -f "$site/assets/icon.png"
+          test -f "$site/vendor/pdfjs/pdf.mjs"
+          test -f "$site/vendor/pdfjs/pdf.worker.mjs"
+          test -f "$site/vendor/pdfjs/pdf_viewer.mjs"
+          test -f "$site/vendor/pdfjs/pdf_viewer.css"
+          git -C "$site" add -f -A
+          git -C "$site" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish exact validated UPStation web v0.5.10'
+          if git ls-remote --exit-code --heads origin "$WEB_BRANCH" >/dev/null; then
+            git fetch origin "$WEB_BRANCH"
+            test "$(git rev-parse FETCH_HEAD^{tree})" = "$(git -C "$site" rev-parse HEAD^{tree})"
+            echo 'Existing web branch matches exactly'
+          else
+            git -C "$site" push origin "HEAD:refs/heads/$WEB_BRANCH"
+          fi
+      - name: Publish the public Windows and web release without recompiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/validated"
+          if gh release view v0.5.10 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite assets.' >&2
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          ## UPStation BoardView Studio v0.5.10
+
+          - Biblioteca centrada na placa, documentos candidatos e associação explícita por hash.
+          - Interface compacta, modos de salvamento e estabilidade de renderização.
+          - Abertura de arquivos por argumentos do Windows e preservação de registros técnicos.
+
+          **Validação:** lógica, interface e desktop empacotado aprovados. [Compilação validada](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50560439797).
+
+          O EXE Windows x64 é portátil e não tem assinatura digital; a biblioteca de pastas é exclusiva do desktop. Confira os arquivos com SHA256SUMS.txt. A versão web não modifica os documentos de origem. O ensaio prolongado em bancada ainda é recomendado.
+          NOTES
+          gh release create v0.5.10 \
+            dist/UPStation-BoardView-Studio-0.5.9-Windows-x64-Portatil.exe \
+            UPStation-Web-v0.5.10.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$VALIDATED_SHA" \
+            --title 'UPStation BoardView Studio v0.5.10' --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          gh release view v0.5.10 --repo "$GITHUB_REPOSITORY" --json url,tagName,assets,isDraft,isPrerelease
