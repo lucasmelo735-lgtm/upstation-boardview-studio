@@ -28,3 +28,6 @@ Em 18/12/2026, proprietário autorizou compilar v0.5.9; publicação ainda separ
 
 ## v0.5.10 — desenvolvimento autorizado em 19/12/2026
 Integrar fichas de candidatos somente como descoberta por código/categoria e hashes, seleção manual explícita; preservar manifestos confirmados e registros técnicos. Não copiar/modificar acervo do proprietário. Priorizar biblioteca compacta, estabilidade e funcionamento offline; modo técnico por padrão, modo completo opcional, sessão manual e Ctrl+S; ações de gravação técnica explícitas e preferências protegidas. Não publicar/compilar esta versão sem autorização específica. Usar workflow exclusivo de testes [test-v056]. Dados privados e amostras reais nunca entram no Git.
+
+## v0.5.10 — compilação autorizada em 19/12/2026
+Proprietário autorizou compilar, não publicar. CI de testes 50557656028, commit 6015e912b8902ac51769f2aa28e853f8f56e0bdd: 107/107 lógica e 34/34 UI Windows, zero falhas ou omitidos. Usar workflow [build-v0510], repetir testes, validar desktop empacotado, gerar EXE portátil, ZIP web e checksums. Preservar v0.5.9 pública. Ensaio real de cintilação e associação do Explorer ainda pendentes.
