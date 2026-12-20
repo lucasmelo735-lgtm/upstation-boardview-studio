@@ -33,17 +33,19 @@ export function inspectZip(input){
  return {bytes,entries,skipped};
 }
 export function publicZipEntries(entries){return entries.map(({id,path,name,size,disabled})=>({id,path,name,size,disabled}));}
-export async function extractZipEntries(session,ids){
+export async function extractZipEntries(session,ids,signal){
  const docs=validateArchiveSelection(session.entries,ids,archiveOutputLimit),out=[];
  for(const d of docs){
+  signal?.throwIfAborted();
   let data=session.bytes.subarray(d.begin,d.begin+d.compressed);
   if(d.method===8){
    const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
    const chunks=[];let actual=0;
-   try{while(true){const {done,value}=await reader.read();if(done)break;actual+=value.length;if(actual>d.size)throw Error('Expansão ZIP excedida');chunks.push(value);}}
+   try{while(true){signal?.throwIfAborted();const {done,value}=await reader.read();if(done)break;actual+=value.length;if(actual>d.size)throw Error('Expansão ZIP excedida');chunks.push(value);}}
    finally{await reader.cancel().catch(()=>{});}
    data=new Uint8Array(await new Blob(chunks).arrayBuffer());
   }
+  signal?.throwIfAborted();
   if(data.length!==d.size)throw Error('Tamanho ZIP divergente');
   if(crc32(data)!==d.crc)throw Error('Falha de integridade CRC: '+d.name);
   out.push({name:d.name,bytes:data.slice()});

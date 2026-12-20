@@ -170,10 +170,10 @@ async function reader(){
  })();
  try{return await readerReady;}catch(error){readerReady=null;throw error;}
 }
-function snapshot(){
+function snapshot(force=false){
  if(active&&viewReady&&viewer?.pdfDocument===active.doc&&!root.hidden){
   active.page=viewer.currentPageNumber;active.scale=viewer.currentScale;active.rotation=viewer.pagesRotation;active.scroll={top:$('pdf-scroll').scrollTop,left:$('pdf-scroll').scrollLeft};
-  if(!standalone&&!restoringPdfs)window.dispatchEvent(new CustomEvent('upstation-pdf-workspace',{detail:{board:activeBoardHash(),state:verifiedPdfState(active,active.hash)}}));
+  if(!standalone&&!restoringPdfs&&(force===true||localStorage.getItem('upstation-save-mode')==='complete'))window.dispatchEvent(new CustomEvent('upstation-pdf-workspace',{detail:{board:activeBoardHash(),state:verifiedPdfState(active,active.hash)}}));
  }
 }
 export async function restoreEquipmentPdf(state,hash){
@@ -224,6 +224,12 @@ function tabbar(){
 $('pdf-tabs').addEventListener('wheel',e=>{const box=$('pdf-tabs');if(box.scrollWidth>box.clientWidth&&e.deltaY){e.preventDefault();box.scrollLeft+=e.deltaY;}},{passive:false});
 const linked=(t,hash)=>Boolean(hash&&t?.associations?.includes(hash));
 function addAssociation(t,hash){if(hash){t.associations=[...new Set([...(t.associations||[]),hash])];boardPdfChoices.set(hash,t.hash);persistAssociation(t);}}
+export function forgetPdfAssociation(pdf,board){
+ const t=tabs.find(t=>t.hash===pdf);
+ if(t){t.associations=t.associations.filter(h=>h!==board);persistAssociation(t);}
+ else try{const links=JSON.parse(localStorage.getItem('upstation-pdf-links:'+pdf)||'[]');localStorage.setItem('upstation-pdf-links:'+pdf,JSON.stringify(links.filter(h=>h!==board)));}catch{}
+ if(boardPdfChoices.get(board)===pdf)boardPdfChoices.delete(board);renderPdfLinks();savePdfState();
+}
 function persistAssociation(t){try{localStorage.setItem('upstation-pdf-links:'+t.hash,JSON.stringify(t.associations||[]));}catch{}}
 function renderPdfLinks(){updateAssociation();}
 window.addEventListener('upstation-board-ready',()=>{
@@ -310,6 +316,8 @@ function pdfDB(){return new Promise((resolve,reject)=>{
 const stateKey=standalone?'window:'+windowId:'tabs';
 let saveTimer;
 function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(savePdfState,350);}
+window.addEventListener('upstation-save-session',()=>savePdfState(true));
+if(standalone)window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();savePdfState(true);}});
 function serialise(t){const {file,page,scale,rotation,fit,scroll,associations,query,hash,whole,caseSensitive,numPages}=t;return {file,page,scale,rotation,fit,scroll,associations,query,hash,whole,caseSensitive,numPages};}
 async function dbGet(key){const db=await pdfDB();return new Promise((resolve,reject)=>{const req=db.transaction('session').objectStore('session').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);}).finally(()=>db.close());}
 async function dbPut(key,value){const db=await pdfDB();return new Promise((resolve,reject)=>{const tx=db.transaction('session','readwrite');tx.objectStore('session').put(value,key);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);}).finally(()=>db.close());}
@@ -320,14 +328,25 @@ function cacheablePdfTabs(list,preferred){
  for(const t of ranked){if(keep.size>=12||bytes+t.file.size>512*MiB)continue;keep.add(t);bytes+=t.file.size;}
  return list.filter(t=>keep.has(t));
 }
-function savePdfState(){
+const savedPdfViews=new Map();let lastPdfStateSignature='';
+function savePdfState(force=false){
  if(restoringPdfs||(standalone&&discardWindowSession))return;
- snapshot();
+ snapshot(force===true);
  const cached=cacheablePdfTabs(tabs,active),omitted=tabs.length-cached.length;
  pdfCacheNotice.hidden=!omitted;pdfCacheNotice.textContent=omitted?omitted+' PDF(s) permanecem abertos, mas fora da recuperação automática (12 abas / 512 MiB).':'';
- pdfPendingSave={mode:view.value,active:active?.hash,boardChoices:[...boardPdfChoices].slice(-2000),tabs:cached.map(serialise)};
+ const full=force===true||localStorage.getItem('upstation-save-mode')==='complete';
+ const savedTabs=cached.map(t=>{
+  const raw=serialise(t);
+  if(full){const {file,associations,...state}=raw;savedPdfViews.set(t.hash,state);return raw;}
+  const saved=savedPdfViews.get(t.hash)||{page:1,scale:1.25,rotation:0,fit:'',scroll:null,query:'',whole:false,caseSensitive:false};
+  return {...raw,...saved,file:raw.file,hash:raw.hash,associations:raw.associations,numPages:raw.numPages};
+ });
+ const next={mode:view.value,active:active?.hash,boardChoices:[...boardPdfChoices].slice(-2000),tabs:savedTabs};
+ const signature=JSON.stringify({...next,tabs:next.tabs.map(({file,...rest})=>rest)});
+ if(signature===lastPdfStateSignature)return;
+ lastPdfStateSignature=signature;pdfPendingSave=next;
  if(!pdfWriteBusy){
-  pdfWriteBusy=true;pdfWriteQueue=(async()=>{try{while(pdfPendingSave){const saved=pdfPendingSave;pdfPendingSave=null;await dbPut(stateKey,saved);}}catch(error){status('Falha ao salvar sessão PDF: '+error.message);}finally{pdfWriteBusy=false;}})();
+  pdfWriteBusy=true;pdfWriteQueue=(async()=>{try{while(pdfPendingSave){const saved=pdfPendingSave;pdfPendingSave=null;await dbPut(stateKey,saved);}}catch(error){lastPdfStateSignature='';status('Falha ao salvar sessão PDF: '+error.message);}finally{pdfWriteBusy=false;}})();
  }
  queueEquipmentLayout();
 }
@@ -349,7 +368,7 @@ async function restorePdfs(){
    if(state.hash!==hash){skipped++;continue;}
    const t={name:tab.file.name,file:tab.file,doc:null,numPages:Number.isSafeInteger(tab.numPages)&&tab.numPages>0?tab.numPages:null,...state,associations:[]};
    try{const links=JSON.parse(localStorage.getItem('upstation-pdf-links:'+hash)||'null');t.associations=(Array.isArray(links)?links:Array.isArray(tab.associations)?tab.associations:typeof tab.association==='string'?[tab.association]:[]).filter(isHash);}catch{}
-   restoreNotes(t);tabs.push(t);
+   restoreNotes(t);tabs.push(t);const {file,associations,...savedView}=serialise(t);savedPdfViews.set(t.hash,savedView);
   }catch(error){skipped++;}
  }
  restoringPdfs=false;
@@ -471,9 +490,23 @@ $('pdf-find').onclick=runFind;$('pdf-find-next').onclick=()=>findAgain(false);$(
 $('pdf-query').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(active?.query===$('pdf-query').value.trim())findAgain(e.shiftKey);else runFind();}};
 for(const id of ['pdf-whole','pdf-case'])$(id).onchange=runFind;
 const fromBoard=document.createElement('button');fromBoard.textContent='Buscar seleção do boardview';fromBoard.onclick=()=>{const q=boardPdfSearchTerm();if(q)showInPdf(activeBoardHash(),q);else status('Selecione uma referência ou NET no boardview.');};pdfMenuGroups.get('Pesquisa').prepend(fromBoard);
-const syncButton=document.createElement('button');syncButton.id='pdf-sync';syncButton.textContent='↔';syncButton.setAttribute('aria-label','Sincronizar');syncButton.title='Sincronização opcional: localizar a seleção no esquema vinculado';syncButton.setAttribute('aria-pressed',String(localStorage.getItem('upstation-pdf-sync')==='true'));$('pdf-search-toggle').after(syncButton);
-syncButton.onclick=()=>{clearTimeout(syncTimer);const on=syncButton.getAttribute('aria-pressed')!=='true';syncButton.setAttribute('aria-pressed',String(on));localStorage.setItem('upstation-pdf-sync',String(on));};
-let syncTimer,suppressSelection=false;
+// An explicit preference in this version, initially off. The older ambiguous
+// icon setting is not carried over automatically. Both PDF windows share it.
+const syncKey='upstation-pdf-auto-sync-v059';
+const syncButton=document.createElement('button');syncButton.id='pdf-sync';syncButton.setAttribute('aria-label','Sincronização automática');$('pdf-search-toggle').after(syncButton);
+const syncMenu=document.createElement('label'),syncCheck=document.createElement('input');syncCheck.type='checkbox';syncCheck.id='pdf-auto-sync';syncMenu.append(syncCheck,document.createTextNode('Sincronização automática placa → PDF'));pdfMenuGroups.get('Pesquisa').prepend(syncMenu);
+let syncTimer,suppressSelection=false,autoSync=false;
+function setAutoSync(on,persist=false){
+ clearTimeout(syncTimer);autoSync=on===true;
+ syncButton.textContent=autoSync?'Auto: sim':'Auto: não';
+ syncButton.setAttribute('aria-pressed',String(autoSync));syncCheck.checked=autoSync;
+ syncButton.title='Sincronização automática '+(autoSync?'ativada':'desativada')+'. Ctrl+clique e Mostrar no PDF funcionam sempre.';
+ if(persist){try{localStorage.setItem(syncKey,String(autoSync));}catch{}}
+}
+setAutoSync(localStorage.getItem(syncKey)==='true');
+syncButton.onclick=()=>setAutoSync(!autoSync,true);
+syncCheck.onchange=()=>setAutoSync(syncCheck.checked,true);
+window.addEventListener('storage',e=>{if(e.key===syncKey||e.key===null)setAutoSync(localStorage.getItem(syncKey)==='true');});
 function showInPdf(hash,term){
  clearTimeout(syncTimer);
  if(!hash||hash!==activeBoardHash()||!term?.trim())return;
@@ -484,8 +517,8 @@ function showInPdf(hash,term){
  $('pdf-query').value=term.trim();$('pdf-whole').checked=true;runFind({external:true});
 }
 function syncToPdf(hash,term,ground=false){
- clearTimeout(syncTimer);if(ground||syncButton.getAttribute('aria-pressed')!=='true'||!linked(active,hash)||!term||root.hidden)return;
- const t=active;syncTimer=setTimeout(()=>{if(active!==t||hash!==activeBoardHash()||!linked(t,hash)||syncButton.getAttribute('aria-pressed')!=='true'||root.hidden)return;showInPdf(hash,term);},200);
+ clearTimeout(syncTimer);if(ground||!autoSync||!linked(active,hash)||!term||root.hidden)return;
+ const t=active;syncTimer=setTimeout(()=>{if(active!==t||hash!==activeBoardHash()||!linked(t,hash)||!autoSync||root.hidden)return;showInPdf(hash,term);},200);
 }
 window.addEventListener('upstation-board-selection',({detail})=>{if(suppressSelection)return;const {hash,term,ground}=detail;syncToPdf(hash,term,ground);channel?.postMessage({type:'selection',hash,term,ground});});
 window.addEventListener('upstation-show-in-pdf',({detail})=>showInPdf(detail.hash,detail.term));
@@ -733,3 +766,5 @@ else window.addEventListener('focus',()=>channel?.postMessage({type:'board',hash
 setCleanMode(cleanMode,false);
 const startup=restorePdfs().catch(error=>status('Falha ao restaurar PDFs: '+error.message));
 
+
+export {startup as pdfStartup};

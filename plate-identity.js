@@ -11,6 +11,8 @@ export const taxonomy={
  'Videogame':{'Sony':['PlayStation','PlayStation 2','PlayStation 3','PlayStation 4','PlayStation 5','PSP','PS Vita'],'Microsoft':['Xbox','Xbox 360','Xbox One','Xbox Series'],'Nintendo':['Switch','Switch 2','Wii','Wii U','GameCube','Nintendo 64','Super Nintendo','Nintendo DS','Nintendo 3DS'],'Sega':['Mega Drive','Saturn','Dreamcast']},
  'Notebook':{'Dell':['Inspiron','Latitude','XPS','Alienware','Vostro'],'Samsung':['Galaxy Book','Notebook'],'Avell':[],'Lenovo':['ThinkPad','IdeaPad','Legion','Yoga'],'HP':['Pavilion','EliteBook','ProBook','Victus'],'Asus':['VivoBook','ROG','TUF','ZenBook'],'Acer':['Aspire','Nitro','Predator'],'Apple':['MacBook','MacBook Air','MacBook Pro'],'MSI':[]},
  'Desktop':{'Dell':[],'HP':[],'Lenovo':[],'Asus':[],'Gigabyte':[],'MSI':[],'ASRock':[]},
+ 'Monitor':{'Dell':[],'LG':[],'Samsung':[],'Acer':[],'Asus':[],'AOC':[]},
+ 'Placa de vídeo':{'Asus':[],'Gigabyte':[],'MSI':[],'Sapphire':[],'PowerColor':[],'Zotac':[]},
  'Outros':{}
 };
 export function categoryName(value){
@@ -35,3 +37,17 @@ export function plateIdentity(input){
 export function plateKey(input){const p=plateIdentity(Object.fromEntries(plateFields.map(k=>[k,input[k]])));return JSON.stringify(['plate',...plateFields.map(k=>p[k])]);}
 export function samePlate(a,b){return isPhysicalLayout(a?.layout)&&a.layout===b?.layout&&identityPathFields(a.layout).every(k=>a[k]===b[k]);}
 export function compatibleRevisions(a,b){return !a||!b||a===b||a==='Revisão não informada'||b==='Revisão não informada';}
+
+// Model hints are not confirmed identity. Generic schematic words (SWITCH,
+ // PSxx references) are not proof of console compatibility.
+export function consoleModelManufacturer(model){
+ const v=String(model||'').trim();
+ if(/^(?:Nintendo\s+)?(?:Switch|Wii(?:\s+U)?|3DS|DS(?:i|\s+Lite)?)(?:\b|$)/i.test(v))return 'Nintendo';
+ if(/^Xbox(?:\b|$)/i.test(v))return 'Microsoft';
+ if(/^(?:PS[2345](?:\b|$)|PlayStation(?:\b|$)|PSP(?:\b|$)|PS Vita(?:\b|$))/i.test(v))return 'Sony';
+ return '';
+}
+export function filterSuggestedModels(value,manufacturer){
+ const maker=String(manufacturer||'').trim().toLowerCase();
+ return [...new Set(String(value||'').split(/[;\n]/).map(v=>v.trim()).filter(Boolean))].filter(v=>!maker||!consoleModelManufacturer(v)||consoleModelManufacturer(v).toLowerCase()===maker).join('; ');
+}

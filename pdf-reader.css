@@ -171,6 +171,7 @@ body[data-pdf-window] header .brand small{display:none}
 #pdf-panel #pdf-page{width:38px;min-height:25px;padding:2px 3px;text-align:center;appearance:textfield;-moz-appearance:textfield}
 #pdf-panel #pdf-page::-webkit-inner-spin-button,#pdf-panel #pdf-page::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #pdf-panel #pdf-count,#pdf-panel #pdf-zoom{font-size:11px;white-space:nowrap}
+#pdf-panel #pdf-sync{font-size:10px;white-space:nowrap;min-height:25px;padding:3px 5px;color:var(--muted)}
 #pdf-panel #pdf-sync[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#263d30}
 #pdf-panel .pdf-search-icon span{width:11px;height:11px;border:1.6px solid currentColor;border-radius:50%;position:relative;transform:translate(-2px,-2px)}
 #pdf-panel .pdf-search-icon span:after{content:"";position:absolute;width:6px;height:1.6px;background:currentColor;transform:rotate(45deg);transform-origin:left center;left:8px;top:8px}
@@ -206,6 +207,7 @@ body[data-pdf-window] header .brand small{display:none}
  #pdf-panel .pdf-primary .pdf-icon{min-width:20px;width:20px}
  #pdf-panel #pdf-page{width:32px}
  #pdf-panel .pdf-primary #pdf-return-inline{display:none}
+ #pdf-panel #pdf-sync{font-size:9px;padding:2px 3px}
  #pdf-panel #pdf-tabs .pdf-tab{max-width:125px}
 }
 @container (max-width:260px){
