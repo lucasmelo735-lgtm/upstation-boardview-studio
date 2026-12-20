@@ -1264,3 +1264,5 @@ test('v0.5.10 desktop opens Windows shell files on cold start and second instanc
   await expect(page.locator('#board-tabs')).toContainText('Primeira revisão 1.bdv.bdv');
  }finally{await app.close();}
 });
+
+// Revalidate the complete Windows suite after the queue navigation correction.
