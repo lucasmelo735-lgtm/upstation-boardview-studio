@@ -1,4 +1,8 @@
 # Roadmap v0.5.7
+
+## v0.5.11 — lote de bancada
+Priorizar integração com biblioteca consolidada, melhorias incrementais de visualização, ergonomia do PDF e calculadora manual. Não alterar geometria elétrica nem inferir identificações. Candidatos são alternativas até verificação explícita. Não migrar fisicamente múltiplas identidades confirmadas para uma única pasta sem schema e teste isolado. Filtro por presença de registros, formatos CAD/TVW incompatíveis e Google Drive ficam em etapas posteriores; requerem evidências/amostras ou projeto separado. Testar Windows, validar em bancada e solicitar autorização específica antes do empacotamento/publicação.
+
 Objetivo: software maduro e fluido na bancada, não aumentar quantidade de funções.
 ## P0 — Biblioteca centrada na placa
 - Pesquisa EDM010, EDM-010 e variações retorna um item por identidade confirmada de placa/revisão, não por arquivo. Modelos comerciais são aliases de busca. Revisões incompatíveis permanecem distintas.

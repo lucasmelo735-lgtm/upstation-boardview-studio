@@ -33,6 +33,14 @@ for(const [value,label] of [['all','Todos'],['boardview','Com BV'],['schematic',
  b.onclick=()=>{documentType=value;for(const c of filters.children)c.setAttribute('aria-pressed',String(c===b));plateOffset=folderOffset=0;void search();};
 }
 toolbar.after(filters);
+const advanced=document.createElement('details');advanced.className='library-advanced';
+advanced.innerHTML='<summary>Mais filtros</summary><div class="row"><label>Categoria <input data-facet="category" maxlength="120"></label><label>Marca <input data-facet="manufacturer" maxlength="120"></label><label>Modelo <input data-facet="model" maxlength="120"></label><label>Revisão <input data-facet="revision" maxlength="120"></label><button type="button">Limpar</button></div>';
+filters.after(advanced);
+const currentFacets=()=>Object.fromEntries([...advanced.querySelectorAll('[data-facet]')].map(x=>[x.dataset.facet,x.value.trim()]));
+let facetTimer;
+advanced.addEventListener('input',()=>{clearTimeout(facetTimer);facetTimer=setTimeout(()=>{plateOffset=folderOffset=0;void search();},200);});
+advanced.querySelector('button').onclick=()=>{for(const x of advanced.querySelectorAll('input'))x.value='';plateOffset=folderOffset=0;void search();};
+
 
 let sequence = 0,plateOffset=0,folderOffset=0,folderBranch=[],activeLibraryPath=null;
 const evidenceLocation=api?.selectEvidenceRoot?line('Fichas técnicas: pasta adicional não configurada'):null;
@@ -109,7 +117,7 @@ action('removed').onclick=async()=>{
 const displayName=d=>d.candidate?.titles?.[0]||d.name;
 const availableDoc=d=>d.change!=='unavailable'&&!(d.kind==='boardview'&&d.indexError);
 function distinctDocs(rows,kind){const unique=new Map();for(const d of rows){if(d.kind!==kind||kind==='schematic'&&d.candidate?.staticBoard)continue;const prior=unique.get(d.sha256);if(!prior||prior.change==='unavailable'&&d.change!=='unavailable'||prior.virtual&&!d.virtual&&d.change!=='unavailable'||prior.candidate&&!d.candidate&&availableDoc(d))unique.set(d.sha256,d);}return [...unique.values()];}
-function preferredDocs(group){try{migrateWorkspacePreference(localStorage,group.legacyKey,group.key,group.documents);return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
+function preferredDocs(group){try{migrateWorkspacePreference(localStorage,group.legacyKey,group.key,group.documents);if(!group.identityConflict&&!readPreferences(localStorage).has(group.key)){const legacy=(group.legacyKeys||[]).filter(key=>key!==group.key&&readPreferences(localStorage).has(key));if(legacy.length===1)migrateWorkspacePreference(localStorage,legacy[0],group.key,group.documents);}return {...JSON.parse(localStorage.getItem('upstation-equipment-preference:'+group.key)||'{}'),...readPreferences(localStorage).get(group.key)};}catch{return {};}}
 let openingPlate=false,activeWorkspace=null,pendingWorkspace=readActiveEquipment(localStorage);
 const closedContextKeys=new Set();
 function saveWorkspace(key,patch){try{return savePreference(localStorage,key,patch);}catch(error){status('Preferência não salva: '+error.message);}}
@@ -260,6 +268,7 @@ async function openCandidatePlate(group,boardDoc,pdfDoc,confirmed=false){
     if(d.sha256!==boardDoc.sha256)throw Error('Boardview alterado');
     hash=await openFile(new File([d.bytes],d.name),'',true);
     if(hash!==boardDoc.sha256)throw Error('Não foi possível abrir o boardview');
+    if(api.candidateRecords&&boardDoc.candidate)try{const w=await api.candidateRecords(boardDoc.id,hash);if(w.sha256===hash)warnings.push(...w.warnings,...importEquipmentRecords(hash,w.records).warnings);}catch(e){warnings.push('Registros técnicos: '+e.message);}
    }
   }catch(e){hash=null;warnings.push('Boardview: '+e.message);}
   if(pdfDoc)try{
@@ -374,12 +383,13 @@ async function search() {
   try {
     updateLinkTools();
     const scope=get('scope').value,query=get('query').value.trim().slice(0,240);
-    get('browse').hidden=scope!=='plates'||!api.browsePlateFolders;filters.hidden=scope==='files';
+    const facets=currentFacets(),filtered=Object.values(facets).some(Boolean);
+    get('browse').hidden=scope!=='plates'||!api.browsePlateFolders||filtered;filters.hidden=advanced.hidden=scope==='files';
     if(api.searchPlates&&scope!=='files'){
-     const branch=scope==='plates'?folderBranch:[],keys=preferenceKeys(localStorage,scope==='plates'?'all':scope);
+     const branch=scope==='plates'&&!filtered?folderBranch:[],keys=preferenceKeys(localStorage,scope==='plates'?'all':scope);
      renderBreadcrumbs();
      get('query').placeholder=branch.length?'Pesquisar nesta pasta':'Pesquisar placa ou modelo (ex.: EDM010)';
-     const result=await api.searchPlates(query,plateOffset,keys,branch,documentType);
+     const result=await api.searchPlates(query,plateOffset,keys,branch,documentType,facets);
      if(seq!==sequence)return;
      if(plateOffset>=result.total&&plateOffset>0){plateOffset=Math.max(0,Math.floor((result.total-1)/30)*30);void search();return;}
      renderPlates(result,seq);
@@ -849,6 +859,15 @@ window.addEventListener('upstation-document-opened',e=>{
 
  }).catch(error=>{console.warn('Catalogação local:',error.message);status(error.message);});
 });
+window.addEventListener('upstation-documents-opened',e=>{
+ const files=Array.isArray(e.detail)?e.detail.filter(f=>f instanceof File):[];
+ if(!files.length||!api?.inspectOpenedDocuments)return;
+ openedQueue=openedQueue.catch(()=>{}).then(async()=>{
+  const config=await api.configuration();if(!config.activePath)return;
+  const batch=await api.inspectOpenedDocuments(files);if(!batch)return;
+  panel.hidden=false;await importBatch(batch);
+ }).catch(error=>{console.warn('Catalogação em lote:',error.message);status(error.message);});
+});
 get('import-drop').hidden=!api?.inspectBatch;
 window.addEventListener('upstation-import-ready',e=>{
  try{void importBatch(JSON.parse(e.detail));}catch(error){status(error.message);}
@@ -940,8 +959,8 @@ async function recentTransaction(mode,operation){
  });}finally{db.close();}
 }
 let recentQueue=Promise.resolve();
-window.addEventListener('upstation-document-opened',e=>{
- const file=e.detail;if(!(file instanceof File)||file.size>100*1024*1024)return;
+function rememberRecent(file){
+ if(!(file instanceof File)||file.size>100*1024*1024)return;
  recentQueue=recentQueue.catch(()=>{}).then(async()=>{
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
   await recentTransaction('readwrite',store=>store.put({hash,file,name:file.name,at:Date.now()}));
@@ -950,7 +969,9 @@ window.addEventListener('upstation-document-opened',e=>{
    total+=row.file.size;if(i>=12||total>250*1024*1024)await recentTransaction('readwrite',store=>store.delete(row.hash));
   }
  }).catch(error=>console.warn('Recentes:',error.message));
-});
+}
+window.addEventListener('upstation-document-opened',e=>rememberRecent(e.detail));
+window.addEventListener('upstation-documents-opened',e=>{if(Array.isArray(e.detail))e.detail.forEach(rememberRecent);});
 recentButton.onclick=async()=>{
  try{
   const rows=await recentTransaction('readonly',store=>store.getAll());

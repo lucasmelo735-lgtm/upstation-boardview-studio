@@ -21,10 +21,10 @@ test('candidate sidecars merge into normal plate search, preserve exact hashes, 
  const f=join(root,'Notebook','Acer','Nitro','LA-K181P'),name='nome-curto.bdv';
  const board=doc(name,bv,['boardview'],{originalName:'Original Acer Nitro Revisão 1.0 LA-K181P.bdv',revisions:['1.0'],origins:[{archive:'origem.rar',entry:'original.bdv'}]});
  const second=Buffer.from(bv.toString().replace('Part R1','Part R2'));
- const alt=doc('outra-revisao.bdv',second,['boardview'],{revisions:['2.0']});
+ const alt=doc('outra-revisao.bdv',second,['boardview'],{path:'outra-revisao.bdv',revisions:['2.0']});
  const staticPdf=doc('foto.pdf',pdf,['boardview-pdf']);
  await sheet(f,'LA-K181P',[board,alt,staticPdf,doc('alterado.bdv',bv,['boardview']),{...board,path:'../fora.bdv'}]);
- await writeFile(join(f,'Candidatos',name),bv);await writeFile(join(f,'Candidatos',alt.path.split('/')[1]),second);await writeFile(join(f,'Candidatos','foto.pdf'),pdf);
+ await writeFile(join(f,'Candidatos',name),bv);await writeFile(join(f,alt.path),second);await writeFile(join(f,'Candidatos','foto.pdf'),pdf);
  await writeFile(join(f,'Candidatos','alterado.bdv'),Buffer.from('wrong bytes'));
  await writeFile(join(f,'Esquema.pdf'),pdf);
  const manifest={layout:3,status:'confirmed',category:'Notebook',manufacturer:'Acer',family:'Nitro',boardCode:'LA-K181P',evidence:['fixture'],documents:[{name:'Esquema.pdf',kind:'schematic',sha256:hash(pdf),revision:'1.0'}]};
@@ -45,6 +45,13 @@ test('candidate sidecars merge into normal plate search, preserve exact hashes, 
  const first=groups[0];assert.equal(first.documents.length,4);assert.equal(first.documents.filter(x=>x.identityStatus==='confirmed').length,1);
  assert.equal(first.documents.filter(x=>x.candidate).length,3);assert.equal(first.documents.find(x=>x.name==='foto.pdf').candidate.staticBoard,true);
  assert.equal(api.searchPlates('Original Acer Nitro Revisão 1.0').total,1);
+ assert.equal(api.searchPlates('LA-K181P',0,null,[],'boardview',{manufacturer:'Acer',model:'Nitro',revision:'2.0'}).total,1);
+ assert.equal(api.searchPlates('LA-K181P',0,null,[],'all',{manufacturer:'Dell'}).total,0);
+ assert.ok(first.documents.find(d=>d.name===alt.path).candidate);
+ await writeFile(join(f,'Sequencia_Start.json'),JSON.stringify({board:{sha256:hash(second)},kind:'start-sequence'}));
+ const technical=await api.readCandidateRecords(first.documents.find(d=>d.name===alt.path).id,hash(second));
+ assert.equal(technical.records.length,1);
+ await assert.rejects(api.readCandidateRecords(first.documents.find(d=>d.name===alt.path).id,hash(bv)),/alterado/);
  assert.equal(api.searchPlates('Aspire 5235 esquema de bancada').total,1);
  assert.equal(api.searchPlates('LA-F952P',0,null,[],'boardview').total,0);
  assert.equal(api.searchPlates('',0,null,[],'both').total,1);

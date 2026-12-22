@@ -3,7 +3,7 @@ import { _electron as electron } from 'playwright';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { syntheticBoard, syntheticPdf, multipagePdf } from '../fixtures.mjs';
+import { syntheticBoard, syntheticPdf, multipagePdf, syntheticNetBoard } from '../fixtures.mjs';
 import { zipFixture, rar5 } from '../archive-fixtures.mjs';
 
 
@@ -110,7 +110,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   try {
     const page = await app.firstWindow();
     expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.10');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.10');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.11');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -439,7 +439,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.10');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.11');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -1266,3 +1266,36 @@ test('v0.5.10 desktop opens Windows shell files on cold start and second instanc
 });
 
 // Revalidate the complete Windows suite after the queue navigation correction.
+
+test('v0.5.11 manual calculator, face flip and PDF text selection shortcuts',async({page})=>{
+ await page.setViewportSize({width:1280,height:820});
+ await page.goto('/');
+ await page.getByRole('button',{name:'Calculadora',exact:true}).click();
+ await page.locator('#resistor-code').fill('75B');
+ await expect(page.locator('#resistor-result')).toHaveText('5,9 kΩ');
+ await page.locator('#resistor-code').fill('1004');
+ await expect(page.locator('#resistor-result')).toHaveText('1 MΩ');
+ await page.getByRole('button',{name:'Divisor',exact:true}).click();
+ await page.locator('#resistor-v').fill('5');
+ await page.locator('#resistor-r1').fill('7,5');
+ await page.locator('#resistor-r2').fill('1');
+ await expect(page.locator('#resistor-result')).toContainText('0,588235');
+ await page.locator('#resistor-dialog [data-close]').click();
+ await page.locator('#file').setInputFiles(file('face-test.bdv',syntheticNetBoard));
+ await expect(page.locator('#filename')).toHaveText('face-test.bdv');
+ await page.locator('[data-side="TOP"]').click();
+ await page.locator('#board').focus();
+ await page.keyboard.press('Space');
+ await expect(page.locator('[data-side="BOTTOM"]')).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('Space');
+ await expect(page.locator('[data-side="TOP"]')).toHaveAttribute('aria-pressed','true');
+ await page.getByLabel('Área de trabalho').selectOption('pdf');
+ await page.locator('#pdf-files').setInputFiles(file('selection.pdf',syntheticPdf(),'application/pdf'));
+ const span=page.locator('#pdf-pages .textLayer span').first();
+ await expect(span).toContainText('R1 VCC GND');
+ await span.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const s=window.getSelection();s.removeAllRanges();s.addRange(r);});
+ // Focus PDF via its visible scroll area without clearing the selection.
+ await span.hover();
+ await page.keyboard.press('Control+f');
+ await expect(page.locator('#pdf-query')).toHaveValue('R1 VCC GND');
+});

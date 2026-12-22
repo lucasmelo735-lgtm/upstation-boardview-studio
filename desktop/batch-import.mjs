@@ -10,7 +10,7 @@ import {isPhysicalLayout,compatibleRevisions} from '../library/plate-identity.mj
 import {readEquipmentMetadata,writeCompatibleModels,sameEquipmentIdentity} from '../library/workspace.mjs';
 import {mergeArchiveOrigins} from '../library/archive-provenance.mjs';
 import {writeMirrorReceipt} from '../library/mirror-migration.mjs';
-const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae']);
+const extensions=new Set(['.cad','.brd','.pcb','.bv','.bvr','.bdv','.fz','.tvw','.cae','.gr','.f2b']);
 export async function inspectBatch(paths,loadPdf){
  if(!Array.isArray(paths)||!paths.length||paths.length>50)throw Error('Selecione até 50 documentos do mesmo equipamento');
  const entries=[];

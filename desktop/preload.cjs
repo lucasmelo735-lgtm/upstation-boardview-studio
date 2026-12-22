@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
     const path=webUtils.getPathForFile(file);
     return path?ipcRenderer.invoke('library:inspectOpenedDocument',path):Promise.resolve(null);
   },
+  inspectOpenedDocuments: files => {
+    const paths=Array.from(files||[],f=>webUtils.getPathForFile(f)).filter(Boolean);
+    return paths.length===files.length&&paths.length?ipcRenderer.invoke('library:inspectOpenedDocuments',paths):Promise.resolve(null);
+  },
   inspectCatalogBatch: (selection,completeFolder=false) => ipcRenderer.invoke('library:inspectCatalogBatch',selection,completeFolder===true),
   inspectCatalogDocument: id => ipcRenderer.invoke('library:inspectCatalogDocument',id),
   inspectBatch: () => ipcRenderer.invoke('library:inspectBatch'),
@@ -47,7 +51,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   organizeBulk:(codes,queueOnly=false)=>ipcRenderer.invoke('library:organizeBulk',codes,queueOnly),
   reviewQueue:(offset,query='')=>ipcRenderer.invoke('library:reviewQueue',offset,query),
   reviewCandidates:(code,offset=0)=>ipcRenderer.invoke('library:reviewCandidates',code,offset),
-  searchPlates: (query,offset=0,keys=null,branch=[],documentType='all') => ipcRenderer.invoke('library:searchPlates',query,offset,keys,branch,documentType),
+  searchPlates: (query,offset=0,keys=null,branch=[],documentType='all',facets={}) => ipcRenderer.invoke('library:searchPlates',query,offset,keys,branch,documentType,facets),
   browsePlateFolders:(branch=[],offset=0,query='',documentType='all')=>ipcRenderer.invoke('library:browsePlateFolders',branch,offset,query,documentType),
   readSchematicEvidence:(id,hash)=>ipcRenderer.invoke('library:readSchematicEvidence',id,hash),
   openEquipmentFolder:(id,sha256)=>ipcRenderer.invoke('library:openEquipmentFolder',id,sha256),
@@ -59,6 +63,7 @@ contextBridge.exposeInMainWorld('upstationLibrary', {
   search: query => ipcRenderer.invoke('library:search', query),
   organize: (id, fields) => ipcRenderer.invoke('library:organize', id, fields),
   addCompatibleModels: (id,models) => ipcRenderer.invoke('library:addCompatibleModels',id,models),
+  candidateRecords:(id,hash)=>ipcRenderer.invoke('library:candidateRecords',id,hash),
   equipmentRecordsByHash:hash=>ipcRenderer.invoke('library:equipmentRecordsByHash',hash),
   openEquipmentByHash: hash => ipcRenderer.invoke('library:equipmentByHash',hash),
   openEquipment: (id,selectedOnly=false) => ipcRenderer.invoke('library:equipment',id,selectedOnly),

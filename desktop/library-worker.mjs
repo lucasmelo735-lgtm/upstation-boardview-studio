@@ -53,9 +53,13 @@ parentPort.on('message', async ({ id, method, args }) => {
       if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');
       const path=args[0];if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');if(!sources.some(s=>s.path===resolved))await api.addSources([resolved],'personal');if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');activePath=resolved;}else activePath=null;
       await writeFile(activeConfig+'.tmp',JSON.stringify({path:activePath}),{mode:0o600});await rename(activeConfig+'.tmp',activeConfig);result={activePath};
-    }else if(method==='inspectOpenedDocument'){
+    }else if(method==='inspectOpenedDocument'||method==='inspectOpenedDocuments'){
       if(!activePath)result=null;
-      else{const inspection=await api.inspectBatch([args[0]]);const entry=inspection.entries[0];const alreadyCataloged=api.isCatalogExcluded(entry.path,entry.sha256)||await api.hasActiveHash(entry.sha256);result={...inspection,alreadyCataloged,activePath};}
+      else{
+       const inspection=await api.inspectBatch(method==='inspectOpenedDocument'?[args[0]]:args[0]);
+       const known=await Promise.all(inspection.entries.map(async entry=>api.isCatalogExcluded(entry.path,entry.sha256)||await api.hasActiveHash(entry.sha256)));
+       result={...inspection,alreadyCataloged:known.every(Boolean),activePath};
+      }
     }else if(method==='search'&&!activePath)result=[];
     else result=await api[method](...args);
     // readDocument and readEquipment both create owned Uint8Arrays. Transfer

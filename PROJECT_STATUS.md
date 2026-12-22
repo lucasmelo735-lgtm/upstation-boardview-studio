@@ -1,5 +1,11 @@
 # Estado do projeto — 17/12/2026
 
+## Estado vigente — v0.5.11 em desenvolvimento (21/12/2026)
+- Código desenvolvido sobre a v0.5.10 publicada. Ver CHANGELOG.md e TESTING.md. A versão web/desktop anterior, a biblioteca ativa, os manifestos e as informações técnicas do proprietário não foram modificados.
+- Validação local: 110/112 testes de lógica aprovados, 2 omitidos (7-Zip oficial indisponível), nenhum erro; PDF.js preparado. Playwright não iniciou o navegador local: binário Chromium indisponível. CI Windows exclusivamente de testes necessário; sem empacotamento/publicação.
+- Pendentes: ensaio visual de bancada para placas reais, especialmente CAD/TVW e cintilação; migração física de múltiplos códigos confirmados numa mesma pasta só após novo schema e plano isolado. Filtros de presença de dados técnicos ainda não implementados; leitura dos JSONs existentes por SHA foi ampliada. Google Drive e análise automática de circuitos ficaram fora deste lote. Não gerar tensões ou sequências sem evidência.
+
+
 ## v0.5.9 — candidato de fechamento funcional (18/12/2026)
 - Fila persistente com planos exatos aprovados, parada/retomada, estados, revalidação e recuperação segura; novos botões de análise massiva e fila; até 50 propostas por aprovação. Adesão de pasta canônica com zero cópias; duplicatas exatas reutilizadas, procedência preservada.
 - CLI genérica local plan/apply/status/resume com SHA de relatório aprovado, pastas autorizadas e mesmos módulos do Studio, sem escrita nas fontes antes de confirmar. Cache de análise de compactados e reaproveitamento de conteúdo indexado, classificação adicional conservadora.

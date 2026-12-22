@@ -81,3 +81,20 @@ export function pointListWindow(count,scrollTop,viewportHeight,rowHeight=30,over
  const end=Math.max(start,Math.min(count,Math.ceil((scrollTop+viewportHeight)/rowHeight)+overscan));
  return {start,end};
 }
+
+// Aligned faces use a common coordinate system. Split layouts may already
+// store an inverted BOTTOM, so default to native orientation; the user can override.
+export function defaultBottomMirror(board){return Boolean(board?.aligned&&!board?.split);}
+export function faceMirror(base,side,auto){return (base===-1?-1:1)*(side==='BOTTOM'&&auto?-1:1);}
+export function nextFace(side){return side==='BOTTOM'?'TOP':side==='TOP'?'BOTTOM':'TOP';}
+export function padHitScore(dx,dy,rotation,hw,hh,ellipse,tolerance=3){
+ const a=rotation*Math.PI/180,x=dx*Math.cos(a)+dy*Math.sin(a),y=-dx*Math.sin(a)+dy*Math.cos(a);
+ const inside=(w,h)=>ellipse?(x/w)**2+(y/h)**2<=1:Math.abs(x)<=w&&Math.abs(y)<=h;
+ if(!inside(hw+tolerance,hh+tolerance))return null;
+ // A true hit always wins against the tolerance halo of a neighboring pad.
+ return {exact:inside(hw,hh),distance:Math.hypot(dx,dy)};
+}
+export function pdfWheelFactor(deltaY,deltaMode=0,viewportHeight=800){
+ const pixels=Number(deltaY)*(deltaMode===1?16:deltaMode===2?Math.max(1,viewportHeight):1);
+ return Number.isFinite(pixels)?Math.exp(-Math.max(-160,Math.min(160,pixels))*.00135):1;
+}

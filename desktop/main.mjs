@@ -225,7 +225,7 @@ else app.whenReady().then(() => {
   handle('listCatalogArchives',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('listCatalogArchives',offset,query);});
   handle('inspectCatalogArchive',(id,selection=null)=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Compactado inválido');if(selection!==null&&(!selection||typeof selection.archiveSha256!=='string'||!/^[a-f0-9]{64}$/.test(selection.archiveSha256)||!Array.isArray(selection.ids)||selection.ids.length<1||selection.ids.length>100||selection.ids.some(v=>!Number.isSafeInteger(v)||v<0)||new Set(selection.ids).size!==selection.ids.length))throw Error('Seleção de compactado inválida');return libraryCall('inspectCatalogArchive',id,selection);});
   handle('bulkProposals',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('bulkProposals',offset,query);});
-  handle('searchPlates',(query,offset,keys=null,branch=[],documentType='all')=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch,documentType);});
+  handle('searchPlates',(query,offset,keys=null,branch=[],documentType='all',facets={})=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch,documentType,facets);});
   handle('browsePlateFolders',(branch,offset,query,documentType='all')=>libraryCall('browsePlateFolders',branch,offset,query,documentType));
   handle('readSchematicEvidence',(id,hash)=>libraryCall('readSchematicEvidence',id,hash));
   handle('openEquipmentFolder',async(id,sha256)=>{
@@ -250,6 +250,7 @@ else app.whenReady().then(() => {
     if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');
     return libraryCall('addCompatibleModels',id,models);
   });
+  handle('candidateRecords',(id,hash)=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Documento inválido');return libraryCall('readCandidateRecords',id,hash);});
   handle('equipmentRecordsByHash',hash=>{
     if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
     return libraryCall('readEquipmentRecordsByHash',hash);
@@ -297,6 +298,18 @@ else app.whenReady().then(() => {
     inspecting=true;
     try{
       const result=await libraryCall('inspectOpenedDocument',path);
+      if(!result||result.alreadyCataloged)return null;
+      batch={id:randomUUID(),entries:result.entries,activePath:config.activePath};
+      return {...result,batchId:batch.id};
+    }finally{inspecting=false;}
+  });
+  handle('inspectOpenedDocuments',async paths=>{
+    if(!Array.isArray(paths)||!paths.length||paths.length>50||paths.some(p=>typeof p!=='string'||!p||p.length>32768))throw Error('Lote inválido (até 50 documentos)');
+    const config=await libraryCall('libraryConfiguration');if(!config.activePath)return null;
+    if(inspecting||organizing)throw Error('Importação em andamento');
+    inspecting=true;batch=null;
+    try{
+      const result=await libraryCall('inspectOpenedDocuments',[...new Set(paths)]);
       if(!result||result.alreadyCataloged)return null;
       batch={id:randomUUID(),entries:result.entries,activePath:config.activePath};
       return {...result,batchId:batch.id};

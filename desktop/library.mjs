@@ -394,14 +394,14 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
   const candidateRows=db.prepare(`SELECT d.id,d.data FROM documents d WHERE (${activeFilter}) AND ((json_extract(d.data,'$.candidate') IS NOT NULL) OR (json_extract(d.data,'$.identityStatus')='confirmed' AND NOT ${consolidated})) ORDER BY d.path`);
   const hasCandidateRows=db.prepare(`SELECT 1 FROM documents d WHERE ${activeFilter} AND json_extract(d.data,'$.candidate') IS NOT NULL LIMIT 1`);
   let projectionCache=null;
-  function combinedGroups(ids,query,branch,keys=null,filter='all'){
+  function combinedGroups(ids,query,branch,keys=null,filter='all',facets={}){
     if(!projectionCache||projectionCache.ids!==ids||projectionCache.version!==candidateProjectionVersion){
       const groups=projectCandidateGroups(candidateRows.all(ids).map(row=>({...JSON.parse(row.data),id:row.id})));
       for(const g of groups){const old=g.documents.find(d=>d.identityStatus==='confirmed')?.equipmentKey;if(old&&old!==g.key&&resolveLegacyKey(ids,old)===g.key)g.legacyKey=old;}
       projectionCache={ids,version:candidateProjectionVersion,groups};
     }
     const groups=projectionCache.groups;
-    const selected=groups.filter(g=>matchCandidateGroup(g,query,branch)&&documentFilter(g,filter)&&(keys===null||keys.includes(g.key)||g.legacyKey&&keys.includes(g.legacyKey)||g.legacyKeys?.some(k=>keys.includes(k))));
+    const selected=groups.filter(g=>matchCandidateGroup(g,query,branch,facets)&&documentFilter(g,filter)&&(keys===null||keys.includes(g.key)||g.legacyKey&&keys.includes(g.legacyKey)||g.legacyKeys?.some(k=>keys.includes(k))));
     selected.sort((a,b)=>(keys?Math.max(0,keys.indexOf(a.key))-Math.max(0,keys.indexOf(b.key)):0)||String(a.boardCode).localeCompare(String(b.boardCode))||a.key.localeCompare(b.key));
     return selected;
   }
@@ -569,6 +569,15 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
     },
     // Automatic recovery needs technical records, not the bytes of the board
     // already active in the renderer or the accompanying schematic.
+    async readCandidateRecords(id,hash){
+      if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
+      const entry=await catalogEntry(id);
+      if(entry.kind!=='boardview'||entry.sha256!==hash||await hashFile(entry.path)!==hash)throw Error('Boardview alterado');
+      const current=await enrichCandidate(classify(entry));
+      if(!current.candidate||current.candidate.folder!==entry.candidate?.folder)throw Error('Ficha candidata alterada; atualize o catálogo');
+      const warnings=[],records=await readTechnicalRecords(current.candidate.folder,hash,warnings);
+      return {sha256:hash,records,warnings};
+    },
     async readEquipmentRecordsByHash(hash){
       if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('SHA-256 inválido');
       const ids=JSON.stringify(listSources().map(root=>root.id));
@@ -1114,13 +1123,14 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
       if(relative(folder,await realpath(folder))!==''||!(await stat(folder)).isDirectory())throw Error('Pasta alterada');
       return folder;
     },
-    searchPlates(query,offset=0,keys=null,branch=[],documentType='all') {
+    searchPlates(query,offset=0,keys=null,branch=[],documentType='all',facets={}) {
       const q=query.trim().slice(0,240).toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
       if(keys!==null&&(!Array.isArray(keys)||keys.length>2000||keys.some(k=>typeof k!=='string'||k.length>2500)))throw Error('Filtro inválido');
       if(!['all','boardview','schematic','both'].includes(documentType))throw Error('Filtro documental inválido');
       validBranch(branch);
-      if(hasCandidateRows.get(ids)||documentType!=='all'){
-        const results=combinedGroups(ids,q,branch,keys,documentType);
+      if(!facets||typeof facets!=='object'||Array.isArray(facets)||Object.entries(facets).some(([k,v])=>!['category','manufacturer','model','revision'].includes(k)||typeof v!=='string'||v.length>120))throw Error('Filtros inválidos');
+      if(hasCandidateRows.get(ids)||documentType!=='all'||Object.values(facets).some(Boolean)){
+        const results=combinedGroups(ids,q,branch,keys,documentType,facets);
         return {total:results.length,groups:results.slice(offset,offset+30),linkError};
       }
       const filter=keys===null?null:JSON.stringify([...new Set(keys.map(k=>{try{if(JSON.parse(k)[0]==='folder')return k;}catch{}return resolveLegacyKey(ids,k)||k;}))]);

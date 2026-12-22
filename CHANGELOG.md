@@ -1,5 +1,14 @@
 # Histórico resumido
 
+## v0.5.11 — desenvolvimento (21/12/2026; não publicada)
+- Alternância TOP/BOTTOM com espelhamento automático quando as faces usam coordenadas alinhadas, ajuste manual por SHA e Espaço no canvas. A geometria nativa permanece intacta.
+- Contornos estimados discretos, corpo de três terminais quando houver oposição inequívoca e prioridade do clique nos pads reais.
+- PDF: zoom Ctrl+scroll normalizado e mais suave, seleção de texto por padrão, menu contextual e texto selecionado em Ctrl+F; Espaço continua movimentando o PDF.
+- Arraste conjunto encaminha os documentos abertos à mesma identificação de biblioteca; confirmações e cópias verificadas continuam explícitas.
+- Fichas de candidatos aceitam arquivos na raiz ou em Candidatos/, com SHA/tamanho, agrupamento conservador de títulos sem código, pesquisa por palavras e filtros recolhíveis de categoria/marca/modelo/revisão. Nenhuma confirmação elétrica automática. Registros existentes lidos apenas pelo SHA do BV escolhido e validados pelo importador.
+- Calculadora local SMD (3/4 dígitos, R/L e EIA-96), divisor ideal e feedback convencional, preenchimento manual.
+
+
 ## v0.5.10 — desenvolvimento (não publicada)
 - Biblioteca: fichas candidatas na pesquisa de placas, códigos normalizados, títulos originais, filtro BV legível/esquema/ambos, alternativas e visualizações estáticas, gestão recolhida, associação explícita por hashes e revogações.
 - Referências de esquema independentes, por hash exato, com seleção de ficha JSON local; conhecimento oficial confirmado segue separado.

@@ -31,3 +31,7 @@ Integrar fichas de candidatos somente como descoberta por código/categoria e ha
 
 ## v0.5.10 — compilação autorizada em 19/12/2026
 Proprietário autorizou compilar, não publicar. CI de testes 50557656028, commit 6015e912b8902ac51769f2aa28e853f8f56e0bdd: 107/107 lógica e 34/34 UI Windows, zero falhas ou omitidos. Usar workflow [build-v0510], repetir testes, validar desktop empacotado, gerar EXE portátil, ZIP web e checksums. Preservar v0.5.9 pública. Ensaio real de cintilação e associação do Explorer ainda pendentes.
+
+
+## v0.5.11 — desenvolvimento autorizado em 21/12/2026
+Preservar v0.5.10 pública, biblioteca local e arquivos privados. Testar em develop-v0.5 [test-v056]. Sem empacotamento/publicação sem autorização específica. Manter confirmação manual de identidade e registros vinculados a SHA-256; não inferir dados técnicos. Revisar PROJECT_STATUS.md, CHANGELOG.md, TESTING.md e ROADMAP.md.

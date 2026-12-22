@@ -120,3 +120,15 @@ header>.archive-open{flex:0 0 auto;width:auto;margin:0;white-space:nowrap}
 
 #save-indicator{display:inline-block;flex:0 0 112px;width:112px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .save-controls{position:relative}.save-controls>summary{cursor:pointer;white-space:nowrap}.save-controls[open]{position:relative;z-index:60}.save-controls[open]>label,.save-controls[open]>small,.save-controls[open]>button{display:block;margin:6px;max-width:260px}.save-controls[open]>label select{max-width:250px}
+
+#resistor-dialog{width:min(405px,calc(100vw - 24px));max-height:90vh;overflow:auto;padding:16px}
+#resistor-dialog h2{font-size:16px;margin:0;flex:1}
+#resistor-dialog label{display:grid;gap:4px;flex:1;min-width:0}
+#resistor-dialog input{width:100%;box-sizing:border-box}
+#resistor-dialog>div{margin-bottom:12px}
+#resistor-dialog [data-mode][aria-pressed=true]{border-color:var(--accent,#c0ea8a);color:var(--accent,#c0ea8a)}
+#resistor-dialog output{display:block;font-size:26px;font-weight:700;color:var(--accent,#c0ea8a);padding:9px 0}
+#resistor-dialog [hidden]{display:none!important}
+
+/* Advanced catalogue filters stay collapsed to retain a compact workspace. */
+.library-advanced{margin:4px 0 8px}.library-advanced>summary{cursor:pointer}.library-advanced>.row{flex-wrap:wrap;align-items:flex-end;padding:6px 0}.library-advanced label{display:flex;flex-direction:column;gap:4px;min-width:110px;flex:1}.library-advanced input{width:100%;box-sizing:border-box}

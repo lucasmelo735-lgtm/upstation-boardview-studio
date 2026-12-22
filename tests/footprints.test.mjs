@@ -32,3 +32,11 @@ test('center/array pads remain represented on body, unknown numbering never mark
  assert.equal(explicitFirstPin({pins:[{...p.pins[0],pin:'A1'},...p.pins.slice(1)]}).pin,'A1');
  const bdv=parseBoard(syntheticBoard,'test.bdv');assert.equal(componentGeometry(bdv.parts[0]).source,'estimated');
 });
+
+test('estimated three-pad opposing rows keep pads exposed and preserve the drawing axis',()=>{
+ const pins=[{x:0,y:0,w:.3,h:.3},{x:2,y:0,w:.3,h:.3},{x:1,y:1.4,w:.3,h:.3}];
+ const g=componentGeometry({pins});
+ assert.equal(g.source,'estimated');
+ assert.ok(g.polygon.every(p=>p.y>0&&p.y<1.4));
+ assert.ok(Math.abs(g.polygon[0].y-g.polygon[1].y)<1e-9);
+});
