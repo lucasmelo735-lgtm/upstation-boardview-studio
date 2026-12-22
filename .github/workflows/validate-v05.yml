@@ -11,7 +11,7 @@ concurrency:
 jobs:
   validate:
     # Only an explicitly authorized build commit or a manual dispatch runs.
-    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v0510]'))
+    if: github.ref == 'refs/heads/develop-v0.5' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-v0511]'))
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -43,8 +43,8 @@ jobs:
         shell: pwsh
         run: |
           $exe = Get-Item 'dist/win-unpacked/UPStation BoardView Studio.exe'
-          if ($exe.VersionInfo.ProductVersion -notmatch '^0\.5\.10($|\D)') { throw "Unexpected application version: $($exe.VersionInfo.ProductVersion)" }
-          if (!(Test-Path 'dist/UPStation-BoardView-Studio-0.5.10-Windows-x64-Portatil.exe')) { throw 'Portable executable missing' }
+          if ($exe.VersionInfo.ProductVersion -notmatch '^0\.5\.11($|\D)') { throw "Unexpected application version: $($exe.VersionInfo.ProductVersion)" }
+          if (!(Test-Path 'dist/UPStation-BoardView-Studio-0.5.11-Windows-x64-Portatil.exe')) { throw 'Portable executable missing' }
       - name: Test packaged desktop
         run: npm run test:ui -- --grep "desktop"
         env:
@@ -58,16 +58,16 @@ jobs:
           cp THIRD_PARTY.md LICENSE-* web-preview/
           printf '%s\n' "$GITHUB_SHA" > web-preview/build.txt
           cd web-preview
-          7z a ../UPStation-Web-v0.5.10.zip .
+          7z a ../UPStation-Web-v0.5.11.zip .
       - name: Record checksums
         shell: bash
-        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.10.zip > SHA256SUMS.txt
+        run: sha256sum dist/*-Portatil.exe UPStation-Web-v0.5.11.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: UPStation-BoardView-Studio-v0.5.10-validated
+          name: UPStation-BoardView-Studio-v0.5.11-validated
           path: |
             dist/*-Portatil.exe
-            UPStation-Web-v0.5.10.zip
+            UPStation-Web-v0.5.11.zip
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
