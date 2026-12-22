@@ -109,7 +109,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.10');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.11');
     await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.11');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
@@ -1233,7 +1233,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.10');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.11');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
