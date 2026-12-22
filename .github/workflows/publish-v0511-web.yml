@@ -1,0 +1,70 @@
+name: Publish validated UPStation v0.5.11
+on:
+  push:
+    branches: [develop-v0.5]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: upstation-v0511-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/develop-v0.5' && contains(github.event.head_commit.message, '[publish-v0511]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VALIDATED_SHA: 389b719cd9325ea01a3bb4287ec36d8765ad35d0
+      ARTIFACT_ID: '17500651377'
+      ARTIFACT_DIGEST: ac4356bc603d03bf3376ce0684227a6e86b4013248859c0090664f5d29d2931c
+      WEB_BRANCH: pages-v0.5.11
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Authenticate and verify the already validated artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/artifact.json"
+          jq -e --arg sha "$VALIDATED_SHA" --arg digest "sha256:$ARTIFACT_DIGEST" '.expired == false and .workflow_run.head_sha == $sha and .digest == $digest and .name == "UPStation-BoardView-Studio-v0.5.11-validated"' "$RUNNER_TEMP/artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50945202608" | jq -e --arg sha "$VALIDATED_SHA" '.conclusion == "success" and .head_sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/validated.zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$RUNNER_TEMP/validated.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/validated"
+          unzip -q "$RUNNER_TEMP/validated.zip" -d "$RUNNER_TEMP/validated"
+          cd "$RUNNER_TEMP/validated"
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test -f dist/UPStation-BoardView-Studio-0.5.11-Windows-x64-Portatil.exe
+          test -f UPStation-Web-v0.5.11.zip
+      - name: Stage the exact web package in a dedicated release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin pages-v0.5.10
+          PREVIOUS_WEB_SHA=$(git rev-parse FETCH_HEAD)
+          site="$RUNNER_TEMP/site"
+          git worktree add --detach "$site" "$PREVIOUS_WEB_SHA"
+          git -C "$site" rm -rf --quiet .
+          unzip -q "$RUNNER_TEMP/validated/UPStation-Web-v0.5.11.zip" -d "$site"
+          touch "$site/.nojekyll"
+          BUILD_SHA=$(cat "$site/build.txt")
+          test "$(git rev-parse "$BUILD_SHA^")" = "$VALIDATED_SHA"
+          test "$(git rev-parse --short=7 "$BUILD_SHA")" = d9f7848
+          grep -Fq 'UPStation Games · v0.5.11' "$site/index.html"
+          test -f "$site/assets/icon.png"
+          test -f "$site/vendor/pdfjs/pdf.mjs"
+          test -f "$site/vendor/pdfjs/pdf.worker.mjs"
+          test -f "$site/vendor/pdfjs/pdf_viewer.mjs"
+          test -f "$site/vendor/pdfjs/pdf_viewer.css"
+          git -C "$site" add -f -A
+          git -C "$site" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish exact validated UPStation web v0.5.11'
+          if git ls-remote --exit-code --heads origin "$WEB_BRANCH" >/dev/null; then
+            git fetch origin "$WEB_BRANCH"
+            test "$(git rev-parse FETCH_HEAD^{tree})" = "$(git -C "$site" rev-parse HEAD^{tree})"
+            echo 'Existing web branch matches exactly'
+          else
+            git -C "$site" push origin "HEAD:refs/heads/$WEB_BRANCH"
+          fi
