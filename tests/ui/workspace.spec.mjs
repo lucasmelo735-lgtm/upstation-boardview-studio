@@ -416,7 +416,7 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await page.locator('#import').setInputFiles(json('route.json',{board:{sha256:hash},requests:[{net:'GND',instruction:'Verificar GND',stage:'standby'}]}));
  await expect(page.locator('#requests')).toContainText('Verificar GND');
  await page.locator('#tab-diagnostic').click();
- await page.getByRole('button',{name:'Correto Verificar GND'}).click();
+ await page.getByRole('button',{name:'Correto Verificar GND',exact:true}).click();
  await page.locator('#file').setInputFiles(file('second.bdv',syntheticNetBoard));
  await expect(page.locator('#filename')).toHaveText('second.bdv');
  await page.getByRole('button',{name:'Comparar placas',exact:true}).click();
@@ -428,12 +428,12 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await compare.getByRole('button',{name:'Fechar',exact:true}).click();
  await page.locator('#board-tabs').getByRole('button',{name:'first.bdv',exact:true}).click();
  await expect(page.locator('#filename')).toHaveText('first.bdv');
- await expect(page.getByRole('button',{name:'Correto Verificar GND'})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('button',{name:'Correto Verificar GND',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise(resolve=>{const q=indexedDB.open('upstation-boardview',1);q.onsuccess=()=>resolve(q.result);});return await new Promise(resolve=>{const q=db.transaction('session').objectStore('session').get('tabs');q.onsuccess=()=>{resolve(q.result?.tabs?.length||0);db.close();};});})).toBe(2);
  await page.reload();
  await expect(page.locator('#board-tabs')).toContainText('first.bdv');
  await expect(page.locator('#board-tabs')).toContainText('second.bdv');
- await expect(page.getByRole('button',{name:'Correto Verificar GND'})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('button',{name:'Correto Verificar GND',exact:true})).toHaveAttribute('aria-pressed','true');
  await page.locator('#board-tabs').getByRole('button',{name:'Fechar second.bdv',exact:true}).click();
  await expect(page.locator('#board-tabs')).not.toContainText('second.bdv');
 });
