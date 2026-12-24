@@ -1,0 +1,33 @@
+name: Refresh validated web assets v0.5.12
+on:
+  push:
+    branches: [develop-v0.5]
+permissions:
+  contents: write
+jobs:
+  refresh:
+    if: contains(github.event.head_commit.message, '[refresh-web-v0512]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pages-v0.5.12
+          fetch-depth: 0
+      - name: Publish isolated versioned web directory
+        run: |
+          set -euo pipefail
+          test "$(cat build.txt)" = 19aff46e38d91c85b990cbdab40b3773f51df53f
+          grep -Fq 'Opacidade do corpo dos componentes' app.js
+          grep -Fq 'Tamanho dos textos' app.js
+          mkdir web-0512-r1
+          git archive HEAD | tar -x -C web-0512-r1
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('index.html')
+          s=p.read_text()
+          s=s.replace('<head>', '<head><base href="./web-0512-r1/">',1)
+          p.write_text(s)
+          PY
+          git add -f index.html web-0512-r1
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Isolate validated web assets from stale cache'
+          git push origin HEAD:pages-v0.5.12
