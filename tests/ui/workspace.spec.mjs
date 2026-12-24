@@ -109,8 +109,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.11');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.11');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.12');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.12');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -365,7 +365,10 @@ test('component bodies are visible independently of pads and select components w
   const pixel=()=>c.evaluate((canvas,p)=>Array.from(canvas.getContext('2d').getImageData(Math.floor(p.x*canvas.width/canvas.clientWidth),Math.floor(p.y*canvas.height/canvas.clientHeight),1,1).data).slice(0,3),center);
   const {boardColors}=await import('../../visualization.js');
   const rgb=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16));
-  await expect.poll(pixel).toEqual(rgb(boardColors.body)); // olive component body
+  await page.getByRole('button',{name:'Aparência',exact:true}).click();
+  await page.locator('[data-intensity=bodyOpacity]').fill('1');
+  await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
+  await expect.poll(pixel).toEqual(rgb(boardColors.body));
   await page.locator('#board-settings').click();
   await page.locator('#bodies').uncheck();
   await page.locator('#close-settings').click();
@@ -402,7 +405,7 @@ test('visual settings drawer leaves canvas width unchanged and saves custom colo
  await page.getByRole('button',{name:'Aparência',exact:true}).click();
  await expect(page.locator('#color-background')).toHaveValue('#535353');
  await page.locator('#reset-colors').click();
- await expect(page.locator('#color-background')).toHaveValue('#424242');
+ await expect(page.locator('#color-background')).toHaveValue('#292e34');
 });
 
 test('multiple board tabs, comparison, manual route progress and restoration',async({page})=>{
@@ -413,7 +416,7 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await page.locator('#import').setInputFiles(json('route.json',{board:{sha256:hash},requests:[{net:'GND',instruction:'Verificar GND',stage:'standby'}]}));
  await expect(page.locator('#requests')).toContainText('Verificar GND');
  await page.locator('#tab-diagnostic').click();
- await page.getByRole('checkbox',{name:'Concluir Verificar GND'}).check();
+ await page.getByRole('button',{name:'Correto Verificar GND'}).click();
  await page.locator('#file').setInputFiles(file('second.bdv',syntheticNetBoard));
  await expect(page.locator('#filename')).toHaveText('second.bdv');
  await page.getByRole('button',{name:'Comparar placas',exact:true}).click();
@@ -425,12 +428,12 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await compare.getByRole('button',{name:'Fechar',exact:true}).click();
  await page.locator('#board-tabs').getByRole('button',{name:'first.bdv',exact:true}).click();
  await expect(page.locator('#filename')).toHaveText('first.bdv');
- await expect(page.getByRole('checkbox',{name:'Concluir Verificar GND'})).toBeChecked();
+ await expect(page.getByRole('button',{name:'Correto Verificar GND'})).toHaveAttribute('aria-pressed','true');
  await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise(resolve=>{const q=indexedDB.open('upstation-boardview',1);q.onsuccess=()=>resolve(q.result);});return await new Promise(resolve=>{const q=db.transaction('session').objectStore('session').get('tabs');q.onsuccess=()=>{resolve(q.result?.tabs?.length||0);db.close();};});})).toBe(2);
  await page.reload();
  await expect(page.locator('#board-tabs')).toContainText('first.bdv');
  await expect(page.locator('#board-tabs')).toContainText('second.bdv');
- await expect(page.getByRole('checkbox',{name:'Concluir Verificar GND'})).toBeChecked();
+ await expect(page.getByRole('button',{name:'Correto Verificar GND'})).toHaveAttribute('aria-pressed','true');
  await page.locator('#board-tabs').getByRole('button',{name:'Fechar second.bdv',exact:true}).click();
  await expect(page.locator('#board-tabs')).not.toContainText('second.bdv');
 });
@@ -439,7 +442,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.11');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.12');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -1233,7 +1236,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.11');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.12');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1267,7 +1270,7 @@ test('v0.5.10 desktop opens Windows shell files on cold start and second instanc
 
 // Revalidate the complete Windows suite after the queue navigation correction.
 
-test('v0.5.11 manual calculator, face flip and PDF text selection shortcuts',async({page})=>{
+test('v0.5.12 manual calculator, face flip and PDF text selection shortcuts',async({page})=>{
  await page.setViewportSize({width:1280,height:820});
  await page.goto('/');
  await page.getByRole('button',{name:'Calculadora',exact:true}).click();
@@ -1298,4 +1301,51 @@ test('v0.5.11 manual calculator, face flip and PDF text selection shortcuts',asy
  await span.hover();
  await page.keyboard.press('Control+f');
  await expect(page.locator('#pdf-query')).toHaveValue('R1 VCC GND');
+});
+
+test('v0.5.12 independent route import, result, removal and undo',async({page})=>{
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.locator('#tab-diagnostic').click();
+ const route=(label)=>({board:{sha256:hash},requests:[{net:'GND',instruction:label,stage:'standby'}]});
+ await page.locator('#import').setInputFiles(json('first.json',route('Etapa A')));
+ await page.getByRole('button',{name:'Incorreto Etapa A'}).click();
+ await expect(page.getByRole('button',{name:'Incorreto Etapa A'})).toHaveAttribute('aria-pressed','true');
+ await page.locator('#import').setInputFiles(json('second.json',route('Etapa B')));
+ await page.getByRole('button',{name:'Manter separado',exact:true}).click();
+ await expect(page.locator('#requests')).toContainText('Etapa B');
+ await expect(page.locator('#requests')).not.toContainText('Etapa A');
+ await page.getByLabel('Roteiro ativo').selectOption({label:'first'});
+ await expect(page.getByRole('button',{name:'Incorreto Etapa A'})).toHaveAttribute('aria-pressed','true');
+ await page.locator('#requests summary').filter({hasText:'Gerenciar roteiro'}).click();
+ await page.getByRole('button',{name:'Remover roteiro',exact:true}).click();
+ await page.getByRole('dialog',{name:'Confirmar alteração do roteiro'}).getByRole('button',{name:'Confirmar',exact:true}).click();
+ await expect(page.locator('#requests')).toContainText('Etapa B');
+ await page.getByRole('button',{name:'Desfazer',exact:true}).click();
+ await expect(page.getByLabel('Roteiro ativo').locator('option')).toHaveCount(2);
+ await page.getByLabel('Roteiro ativo').selectOption({label:'first'});
+ await expect(page.getByRole('button',{name:'Incorreto Etapa A'})).toHaveAttribute('aria-pressed','true');
+ await page.locator('#import').setInputFiles(json('replacement.json',route('Etapa C')));
+ await page.getByRole('button',{name:'Substituir roteiro atual',exact:true}).click();
+ await expect(page.locator('#requests')).toContainText('Etapa C');
+ await expect(page.getByLabel('Roteiro ativo').locator('option')).toHaveCount(2);
+});
+
+test('v0.5.12 component opacity and optional minimap persist',async({page})=>{
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ const opacity=page.getByLabel('Opacidade do corpo dos componentes');
+ await expect(opacity).toHaveValue('0.85');
+ await opacity.fill('0.42');
+ await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
+ await page.locator('#board-settings').click();
+ await page.getByLabel('Minimapa',{exact:true}).check();
+ await page.locator('#close-settings').click();
+ await expect(page.locator('#board-minimap')).toBeVisible();
+ await page.reload();
+ await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await expect(page.getByLabel('Opacidade do corpo dos componentes')).toHaveValue('0.42');
 });

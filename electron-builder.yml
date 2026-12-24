@@ -14,6 +14,17 @@ files:
   - THIRD_PARTY.md
 win:
   icon: assets/icon.ico
-  target: portable
+  target: [portable, nsis]
 portable:
   artifactName: UPStation-BoardView-Studio-${version}-Windows-${arch}-Portatil.exe
+nsis:
+  artifactName: UPStation-BoardView-Studio-${version}-Windows-${arch}-Instalador.exe
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+fileAssociations:
+  - ext: [pcb, brd, bvr, bv, cad, bdv, fz, tvw, cae, gr, f2b]
+    name: UPStation BoardView
+    description: Documento BoardView

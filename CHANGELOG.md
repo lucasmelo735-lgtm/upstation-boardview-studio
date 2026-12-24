@@ -138,3 +138,9 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - CLI local com relatório de prévia e aprovação por SHA-256, execução e retomada, sem envio externo. Fonte protegida, destino separado ou adesão in-place autorizada.
 - Pistas adicionais PS2, Wii/Wii U, DS/3DS com evidência nativa de modelo. Compactados desktop até 4 GiB em estágio privado via streaming/7-Zip, limites de saída preservados, recuperação conservadora de estágio.
 - Validações documentadas em TESTING.md. Nenhum empacotamento/publicação neste lote; v0.5.8 pública preservada.
+
+## v0.5.12 — candidato
+- Aparência de bancada: grafite, intensidade do corpo ajustável de 0 a 100%, cores neutras do cobre, alternância cores por camada e transparência rápida; tamanho do texto ajustável, tentativa de evitar sobreposição de textos/pads, marcador triangular para pino 1/A1 explícito, pad GND grande atenuado sem modificar geometria. Preferências customizadas preservadas; padrão anterior acessível por preset. Minimapa opcional em visão única (não em integral dual).
+- Diagnóstico por roteiro separado, estados correto/incorreto/pendente e legado concluído sem classificação, observações opcionais, filtro, localização, reordenação, reinício, remoção com confirmação e desfazer/refazer. Importação oferece substituir, separar ou cancelar; exportação JSON de sessão existente inclui grupos e estados. Não modifica os documentos nem as referências de bancada.
+- Windows: alvo NSIS assistido por máquina além do portátil, associação de extensões reconhecidas; aplicação não assinada; teste de instalação silenciosa e execução no CI. Sem publicação automática.
+- Não inclui IA, extração de PDF, classificação adicional de vias/pontos de teste sem dados explícitos nem redesign amplo da barra; ajustes responsivos existentes preservados.

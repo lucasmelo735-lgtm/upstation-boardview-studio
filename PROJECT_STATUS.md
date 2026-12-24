@@ -180,3 +180,6 @@ Proprietário autorizou substituir a versão web e compilar a v0.5.8. Versioname
 - Build oficial aprovado: [50352458744](https://github.com/lucasmelo735-lgtm/upstation-boardview-studio/actions/runs/50352458744), commit 3718d1309cf92a3ebafac2359aaba04ed7f12d9a. 82/82 lógica, 27/27 UI, 5/5 desktop empacotado, metadados do EXE 0.5.8, nenhum omitido. Artefato 17251419702; publicação autorizada em workflow separado com validação do digest e checksums. Pages ainda v0.5.7 até promoção da nova branch.
 
 Proteção adicional do primeiro lote: PDF sem código no nome/pasta passa a receber pista de código único do texto nativo já indexado (seis páginas iniciais), sem confirmação automática. SHA-256 idêntico com outro código no catálogo bloqueia proposta em massa, inclusive boardview renomeado erroneamente. Testes locais mantidos 86/87; CI do lote inicial e revalidação da proteção em andamento.
+
+## v0.5.12 — candidato à compilação (24/12/2026)
+Base ff6289fa368ff5f5bf481c83799460d499653bcd. Alterações de visualização e diagnóstico, instalador NSIS e testes novos; 113/115 lógica local, 2 omitidos por ausência do decoder oficial, zero falhas; 37 cenários UI descobertos. CI Windows solicitado mediante autorização de compilação. Não publicado; versões anteriores preservadas. 

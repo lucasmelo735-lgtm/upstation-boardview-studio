@@ -156,3 +156,6 @@ Fila persistente de planos aprovados, adesão sem copiar bytes existentes, sele�
 
 ## v0.5.10 — biblioteca e estabilidade para bancada
 Escopo: integração de Documentos_Candidatos.json v1; busca normal por código e título, filtros antes da paginação, visualizações PDF estáticas separadas de BV interativo, compatibilidade explicitamente confirmada pelo técnico, fichas de esquema por SHA-256, interface administrativa recolhida, seleção por categoria/fabricante/modelo, preferências recentes/favoritos, renderização separada da persistência e modos de salvamento, abertura Explorer (início e segunda instância), pasta de dados e backup técnico existente. Extensões GR/F2B entram na triagem por assinatura, sem prometer decodificação. Validar com fixtures sintéticas, teste privado do Acer BDV e uso real; não gerar novos roteiros sem fonte, nem compilar/publicar antes da autorização. A revisão visual de esquemas e os formatos desconhecidos continuam tarefas documentais posteriores.
+
+## v0.5.12
+Escopo imediato: renderização, checklist de diagnóstico, instalador Windows. v0.5.13: extração convencional de componentes/valores do PDF; v0.5.14: referências documentadas e sequências explícitas; IA opcional futura. Validar em placas reais antes de tornar pública. 

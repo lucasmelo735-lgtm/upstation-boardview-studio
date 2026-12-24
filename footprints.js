@@ -1,3 +1,4 @@
+import {closedOutlineLoops} from './board-surface.js';
 // Graphics only. Exact per-part contours/bounds take precedence; fallback is an illustration
 // from pad placement, not a manufacturer drawing, pinout inference or copper geometry.
 const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
@@ -55,7 +56,7 @@ export function componentGeometry(part){
  const pins=(part.pins||[]).filter(valid);
  const lines=(part.bodySegments||[]).filter(s=>[s.x,s.y,s.x2,s.y2].every(Number.isFinite));
  if(lines.length){
-  const b=bounds(lines.flatMap(s=>[{x:s.x,y:s.y},{x:s.x2,y:s.y2}])),polygon=closedOutline(lines);
+  const b=bounds(lines.flatMap(s=>[{x:s.x,y:s.y},{x:s.x2,y:s.y2}])),ordered=closedOutline(lines),loops=ordered?[]:closedOutlineLoops(lines),polygon=ordered||(loops.length===1&&loops[0].length===lines.length?loops[0]:null);
   return {source:'file',bounds:b,center:center(b),polygon,lines,outline:null};
  }
  if(finiteBounds(part.bodyBounds)){
@@ -104,4 +105,15 @@ export function polygonContains(poly,p){
  let inside=false;
  for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}
  return inside;
+}
+
+// Marker lies inside the original polygon; no corner or pad is cut.
+export function firstPinTriangle(poly,pin){
+ if(!pin||!poly||poly.length!==4)return null;
+ const d=v=>Math.hypot(v.x-pin.x,v.y-pin.y),order=poly.map((v,i)=>({i,d:d(v)})).sort((a,b)=>a.d-b.d);
+ if(Math.abs(order[0].d-order[1].d)<1e-8)return null;
+ const i=order[0].i,a=poly[i],b=poly[(i+1)%4],c=poly[(i+3)%4];
+ const ab=Math.hypot(b.x-a.x,b.y-a.y),ac=Math.hypot(c.x-a.x,c.y-a.y),len=Math.min(ab,ac)*.12;
+ if(!(len>0))return null;
+ return [a,{x:a.x+(b.x-a.x)*len/ab,y:a.y+(b.y-a.y)*len/ab},{x:a.x+(c.x-a.x)*len/ac,y:a.y+(c.y-a.y)*len/ac}];
 }

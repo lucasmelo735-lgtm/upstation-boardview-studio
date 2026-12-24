@@ -35,3 +35,6 @@ Proprietário autorizou compilar, não publicar. CI de testes 50557656028, commi
 
 ## v0.5.11 — desenvolvimento autorizado em 21/12/2026
 Preservar v0.5.10 pública, biblioteca local e arquivos privados. Testar em develop-v0.5 [test-v056]. Sem empacotamento/publicação sem autorização específica. Manter confirmação manual de identidade e registros vinculados a SHA-256; não inferir dados técnicos. Revisar PROJECT_STATUS.md, CHANGELOG.md, TESTING.md e ROADMAP.md.
+
+## v0.5.12 — desenvolvimento e compilação autorizados
+Proprietário autorizou desenvolver e compilar web, Windows portátil e instalador. Não publicar, alterar main/Pages ou acervo. Visual bancado em geometria original, sem inferir dados elétricos. Roteiros separados, status e observações com remoção reversível; referências técnicas continuam distintas. Usar [build] com workflow de validação e auditoria. IA local, extração automática de componentes e sequências do PDF fora desta versão.

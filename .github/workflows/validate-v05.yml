@@ -51,10 +51,23 @@ jobs:
           $exe = Get-Item 'dist/win-unpacked/UPStation BoardView Studio.exe'
           if ($exe.VersionInfo.ProductVersion -notmatch ("^" + [regex]::Escape($env:APP_VERSION) + "($|\D)")) { throw "Unexpected application version: $($exe.VersionInfo.ProductVersion)" }
           if (!(Test-Path "dist/UPStation-BoardView-Studio-$env:APP_VERSION-Windows-x64-Portatil.exe")) { throw 'Portable executable missing' }
+          if (!(Test-Path "dist/UPStation-BoardView-Studio-$env:APP_VERSION-Windows-x64-Instalador.exe")) { throw "Installer executable missing" }
       - name: Test packaged desktop
         run: npm run test:ui -- --grep "desktop"
         env:
           UPSTATION_TEST_EXECUTABLE: dist/win-unpacked/UPStation BoardView Studio.exe
+      - name: Verify installer installs and opens
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "UPStation-Installed"
+          $installer = (Resolve-Path "dist/UPStation-BoardView-Studio-$env:APP_VERSION-Windows-x64-Instalador.exe").Path
+          $p = Start-Process -FilePath $installer -ArgumentList "/S","/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          $exe = Join-Path $target "UPStation BoardView Studio.exe"
+          if (!(Test-Path $exe)) { throw "Installed executable missing" }
+          $env:UPSTATION_TEST_EXECUTABLE = $exe
+          npm run test:ui -- --grep "desktop"
+          if ($LASTEXITCODE -ne 0) { throw "Installed desktop tests failed" }
       - name: Package web preview (artifact only)
         shell: bash
         run: |
@@ -67,12 +80,13 @@ jobs:
           7z a ../UPStation-Web-v${APP_VERSION}.zip .
       - name: Record checksums
         shell: bash
-        run: sha256sum dist/*-Portatil.exe UPStation-Web-v${APP_VERSION}.zip > SHA256SUMS.txt
+        run: sha256sum dist/*-Portatil.exe dist/*-Instalador.exe UPStation-Web-v${APP_VERSION}.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: UPStation-BoardView-Studio-v${{ env.APP_VERSION }}-validated
           path: |
             dist/*-Portatil.exe
+            dist/*-Instalador.exe
             UPStation-Web-v${{ env.APP_VERSION }}.zip
             SHA256SUMS.txt
           if-no-files-found: error

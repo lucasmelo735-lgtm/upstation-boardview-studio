@@ -132,3 +132,20 @@ header>.archive-open{flex:0 0 auto;width:auto;margin:0;white-space:nowrap}
 
 /* Advanced catalogue filters stay collapsed to retain a compact workspace. */
 .library-advanced{margin:4px 0 8px}.library-advanced>summary{cursor:pointer}.library-advanced>.row{flex-wrap:wrap;align-items:flex-end;padding:6px 0}.library-advanced label{display:flex;flex-direction:column;gap:4px;min-width:110px;flex:1}.library-advanced input{width:100%;box-sizing:border-box}
+
+/* 0.5.12: compact diagnostic checklist */
+#requests progress{width:100%;height:5px;accent-color:var(--accent);margin:3px 0 7px}
+.route-step{border-top:1px solid var(--line);padding:6px 0;display:grid;gap:4px}
+.route-step .point{margin:0;border-left:3px solid transparent}
+.route-step[data-status=correct] .point{border-left-color:#94cf75}
+.route-step[data-status=incorrect] .point{border-left-color:#e07676}
+.route-step small{color:var(--muted);overflow-wrap:anywhere}
+.route-actions{display:flex;gap:4px}
+.route-actions button{flex:1;padding:3px 6px}
+.route-actions [data-result=correct][aria-pressed=true]{background:#324c2d;color:#c1f6a0;border-color:#90c76e}
+.route-actions [data-result=incorrect][aria-pressed=true]{background:#562f32;color:#ffb8b8;border-color:#e07676}
+.route-step details{font-size:11px;color:var(--muted)}
+#requests details button{white-space:normal;margin:3px}
+#board-colors output{font-variant-numeric:tabular-nums}
+#board-minimap{position:absolute;top:9px;right:9px;width:180px;height:108px;border:1px solid #657785;border-radius:4px;z-index:1;cursor:crosshair}
+#board-minimap[hidden]{display:none!important}

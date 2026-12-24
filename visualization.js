@@ -1,9 +1,16 @@
 // Presentation only: never infer a copper route or electrical relationship.
-export const boardColors=Object.freeze({
+export const legacyBoardColors=Object.freeze({
  selected:'#ffe078',net:'#b8ed8b',component:'#e8b36b',
  normal:'#bcbeb5',neutral:'#73776e',via:'#92978b',neutralVia:'#555b52',
  measured:'#43dbab',pending:'#ed9e59',logical:'#b8ed8b',background:'#424242',surface:'#292e28',body:'#717969',bodyActive:'#838b75',reference:'#e8b36b',
 });
+export const boardColors=Object.freeze({...legacyBoardColors,background:'#292e34',surface:'#292e34',body:'#151a1e',bodyActive:'#151a1e',normal:'#a6b1bd',neutral:'#737e87',via:'#82919c',neutralVia:'#515e68',reference:'#e5c88d',inactiveTrace:'#55616d'});
+// Only visual opacity: preserve the actual pad shape and hit area.
+export function largePadOpacity(pad,geometry,tone,netLabel){
+ if(!geometry||!groundDisplayName(netLabel)||!['normal','neutral'].includes(tone))return 1;
+ const b=geometry.bounds,area=(b.maxX-b.minX)*(b.maxY-b.minY);
+ return area>0&&(pad.w||0)*(pad.h||0)/area>=.12?.25:1;
+}
 export function pointRole(point,{selected,net,part}){
  if(selected&&point.id!=null&&selected.id===point.id)return 'selected';
  if(net!=null&&net!==0&&point.net===net)return 'net';

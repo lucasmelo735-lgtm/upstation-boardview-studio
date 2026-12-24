@@ -150,3 +150,6 @@ Reforço: teste de PDF com nome genérico e código único no texto, boardview b
 - Playwright: cenários novos de estabilidade idle e modos, candidatos e associação explícita, inicialização/frio e segunda instância Windows. Binário Chromium local ausente; execução integrada Windows necessária. Testes de recuperação de câmera anteriores declaram explicitamente modo completo.
 - Ensaio sintético local com PDFs simulados verificou consultas filtradas e reutilização de hashes na indexação incremental. Não representa tempo de leitura de PDFs reais ou do armazenamento de produção.
 - 34 cenários descobertos na versão final; execução Chromium/Electron segue pendente por ausência local dos binários. npm install --package-lock-only --ignore-scripts --offline e preparação PDF concluídos; sem alterações de dependências.
+
+## v0.5.12 — validação inicial
+115 testes locais: 113 aprovados, zero falhas, 2 omitidos por ausência do 7-Zip oficial. Inclui seleção geométrica preservada, atenuação visual GND, marcador e isolamento dos roteiros. 37 cenários UI descobertos (2 novos), execução local indisponível: Chromium wrapper sem binário. CI Windows deve executar todos, auditoria, empacotamento, instalação e teste do aplicativo instalado, gerar ZIP web e checksums. Teste visual com placas reais e migração de perfil de produção ainda pendentes.

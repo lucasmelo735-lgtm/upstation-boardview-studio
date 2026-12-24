@@ -72,6 +72,20 @@
           },
           "result": {
             "type": "string"
+          },
+          "routeId": {
+            "type": "string"
+          },
+          "routeTitle": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "correct",
+              "incorrect",
+              "pending",
+              "reviewed"
+            ]
           }
         }
       }
