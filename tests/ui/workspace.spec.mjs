@@ -368,6 +368,11 @@ test('component bodies are visible independently of pads and select components w
   await page.getByRole('button',{name:'Aparência',exact:true}).click();
   await page.locator('[data-intensity=bodyOpacity]').fill('1');
   await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
+  await expect.poll(pixel).toEqual(rgb('#20262c'));
+  await page.getByRole('button',{name:'Aparência',exact:true}).click();
+  await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
+  await page.getByLabel('Colorir corpos por tipo').uncheck();
+  await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
   await expect.poll(pixel).toEqual(rgb(boardColors.body));
   await page.locator('#board-settings').click();
   await page.locator('#bodies').uncheck();
