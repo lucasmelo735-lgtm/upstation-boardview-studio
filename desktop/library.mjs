@@ -744,10 +744,11 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
       await addSources([root],'personal');
       const indexWarnings=await registerImported(plan);
       const key=JSON.stringify(['folder',plan.folder]),ids=JSON.stringify(listSources().map(r=>r.id));
-      const documents=groupDocs.all(ids,key).map(row=>JSON.parse(row.data)).filter(d=>d.change!=='unavailable').map(({kind,sha256})=>({kind,sha256}));
+      const destinationRows=groupDocs.all(ids,key).map(row=>({...JSON.parse(row.data),id:row.id})).filter(d=>d.change!=='unavailable'&&d.identityStatus==='confirmed');
+      const documents=destinationRows.map(({kind,sha256})=>({kind,sha256}));
       const verified=[...plan.proposed,...plan.existingDuplicates].every(d=>documents.some(v=>v.kind===d.kind&&v.sha256===d.sha256));
       const workspaceMigration=verified&&plan.migrationSources.length?{key,sources:plan.migrationSources,documents}:null;
-      return {...result,indexWarnings,workspaceMigration,reorganizedFrom:plan.reorganizedFrom,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
+      return {...result,indexWarnings,workspaceMigration,verifiedDestination:verified?{key,folder:plan.folder,identity:plan.identity,documents:destinationRows}:null,reorganizedFrom:plan.reorganizedFrom,existingDuplicates:plan.existingDuplicates,catalogDuplicates:plan.catalogDuplicates};
       })();
       mutationTask=operation;try{return await operation;}finally{mutationTask=null;}
     },

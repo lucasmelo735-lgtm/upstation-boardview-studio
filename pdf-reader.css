@@ -218,3 +218,10 @@ body[data-pdf-window] header .brand small{display:none}
 #pdf-panel .pdf-extra-tools-body[popover]:not(:popover-open){display:none}
 
 #pdf-panel[data-linked=true] #pdf-tabs .pdf-tab.active:before{content:'';width:5px;height:5px;flex:none;margin-left:5px;border-radius:50%;background:var(--accent)}
+
+/* v0.5.13: PDF.js calculates page width/height in content coordinates.
+   Keep the decorative page border outside those dimensions, otherwise the
+   canvas scales to a smaller rectangle than the text/font scale factor. */
+#pdf-pages.pdfViewer .page{box-sizing:content-box}
+#pdf-pages .textLayer{letter-spacing:normal;word-spacing:normal;font-weight:normal;font-style:normal}
+#pdf-pages .textLayer .highlight.selected{outline-width:1px;outline-offset:0}

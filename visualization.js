@@ -79,3 +79,23 @@ export function relatedNetCandidates(parts,net){
  }
  return out;
 }
+
+// Reference conventions are presentation hints only. Unknown labels stay neutral.
+export const componentBodyColors=Object.freeze({capacitor:'#98704b',resistor:'#2b2a30',inductor:'#666a70',ic:'#20262c',diode:'#45434d',transistor:'#30383e',fuse:'#75674c'});
+export function componentColorKind(reference){
+ const match=String(reference??'').trim().toUpperCase().match(/^(PC|PR|PL|PU|PQ|PD|PF|IC|C|R|L|U|Q|D|F)\d+[A-Z0-9_]*$/);
+ return match?({PC:'capacitor',C:'capacitor',PR:'resistor',R:'resistor',PL:'inductor',L:'inductor',PU:'ic',IC:'ic',U:'ic',PQ:'transistor',Q:'transistor',PD:'diode',D:'diode',PF:'fuse',F:'fuse'})[match[1]]:null;
+}
+export function componentBodyColor(reference,fallback,enabled,palette=componentBodyColors){
+ return enabled?(palette[componentColorKind(reference)]||fallback):fallback;
+}
+export function measurementOverlayRows(rows,type='all',source='observed'){
+ const latest=new Map();
+ for(const m of rows){
+  const kind=m.kind==='reference'?'reference':'observed';
+  if(source!=='all'&&kind!==source||type!=='all'&&m.type!==type)continue;
+  const key=JSON.stringify([m.pointId,kind,m.type,m.condition,m.repairPhase||'']);
+  latest.delete(key);latest.set(key,m);
+ }
+ return [...latest.values()].reverse();
+}

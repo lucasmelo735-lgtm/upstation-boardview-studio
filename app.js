@@ -3,11 +3,14 @@ import {closedOutlineLoops} from './board-surface.js';
 import { getAttachments, saveAttachment, deleteAttachment, saveDownload, createTechnicalBackup, readTechnicalBackup, restoreTechnicalBackup, measurementsForCase, mergeRepairCaseRecords, validateLocalRecovery } from './technical-store.js';
 import { openComparison } from './comparison.js';
 import {componentGeometry,explicitFirstPin,polygonContains,firstPinTriangle} from './footprints.js';
-import {boardColors,legacyBoardColors,largePadOpacity,pointTone,showLogical,logicalConnections,traceOpacity,visualTraceWidth,relatedNetCandidates,groundDisplayName,noConnectDisplayName} from './visualization.js';
+import {boardColors,legacyBoardColors,componentBodyColors,componentBodyColor,measurementOverlayRows,largePadOpacity,pointTone,showLogical,logicalConnections,traceOpacity,visualTraceWidth,relatedNetCandidates,groundDisplayName,noConnectDisplayName} from './visualization.js';
 import { askText } from './ui-dialog.js';
 import {worldToScreen,screenToWorld,fitScale,anchoredZoom,screenBounds,buildSpatialIndex,lineBounds,pointBounds,buildBoardSearch,pointListWindow,defaultBottomMirror,faceMirror,nextFace,padHitScore} from './navigation.js';
 const $=id=>document.getElementById(id), canvas=$('board'),ctx=canvas.getContext('2d'),vp=$('viewport');
 let visualColors={...boardColors};
+let componentColorsEnabled=localStorage.getItem('upstation-bv:component-colors')!=='false';
+let componentColors={...componentBodyColors};
+try{const saved=JSON.parse(localStorage.getItem('upstation-bv:component-palette')||'{}');for(const key of Object.keys(componentColors))if(/^#[0-9a-f]{6}$/i.test(saved[key]))componentColors[key]=saved[key];}catch{}
 const palette=['#efaa52','#d379bd','#37cfbf','#5da0ec','#c8bd5d','#9f86e9','#f488c5','#9ad76b','#dda866','#70afe0','#8bd5ba','#d0a9ef','#b8c778','#9a9cea','#61b0ac','#f07b65'];
 let board=null,name='',fingerprint='',selected=null,net=null,part=null,side='all',enabled=new Set(),measures=[],requests=[],zoom=1,cx=0,cy=0,angle=0,mirror=1,dpr=1,W=1,H=1,frame=0,worker=null,loadSeq=0;
 const status=t=>$('status').textContent=t, color=l=>layerColors.get(layerKey(l))||palette[((Number(l)-1)%16+16)%16]||palette[0], netName=id=>id?board.nets.get(id)||'NET #'+id:'Sem NET';
@@ -129,7 +132,7 @@ function drawBodies(parts){
   const box=screenBox(geomBox(g));if(box.w<3&&box.h<3)continue;
   const active=part===p.ref,estimated=g.source==='estimated';
   ctx.save();ctx.globalAlpha=active||net===null&&part===null?1:intensity.bodies;ctx.lineWidth=active?1.85:1;ctx.strokeStyle=active?visualColors.selected:estimated?'#929789':'#a3a598';
-  if(g.polygon){shapePath(g.polygon);ctx.fillStyle=visualColors.body;const alpha=ctx.globalAlpha;ctx.globalAlpha=alpha*intensity.bodyOpacity;ctx.fill();ctx.globalAlpha=alpha;ctx.stroke();}
+  if(g.polygon){shapePath(g.polygon);ctx.fillStyle=componentBodyColor(p.ref,visualColors.body,componentColorsEnabled,componentColors);const alpha=ctx.globalAlpha;ctx.globalAlpha=alpha*intensity.bodyOpacity;ctx.fill();ctx.globalAlpha=alpha;ctx.stroke();}
   if(g.lines){ctx.beginPath();for(const l of g.lines){const a=toScreen(l),b=toScreen({x:l.x2,y:l.y2});ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);}ctx.stroke();}
   if(g.outline&&(active||Math.min(box.w,box.h)>=24)){ctx.setLineDash([3,3]);ctx.strokeStyle=active?'#b8b9a7':'#929789';ctx.lineWidth=.8;shapePath(g.outline);ctx.stroke();}
   ctx.restore();
@@ -339,18 +342,22 @@ function renderMarkerTools(container){if(!board||!fingerprint)return;const hash=
  for(const m of markers){const row=el('div',undefined,'measurement');row.append(btn(m.kind+(m.label?' · '+m.label:''),()=>{const p=locate(m.pointId);if(p)focusPoint(p);}),btn('Excluir',()=>save(technicalMarkers().filter(x=>x.id!==m.id))));panel.append(row);}container.append(panel);}
 function drawMeasurementOverlay(){
  if(localStorage.getItem('upstation-measurement-overlay')!=='true')return;
- const latest=new Map();
- for(const m of visibleMeasurements())if(m.kind!=='reference')latest.set(m.pointId,m);
+ const latest=measurementOverlayRows(visibleMeasurements(),localStorage.getItem('upstation-overlay-type')||'all',localStorage.getItem('upstation-overlay-source')||'observed');
  ctx.save();ctx.font='11px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
  const occupied=new Set();let count=0;
- for(const [id,m] of latest){
-  const p=locate(id);if(!p||!visible(p)||!circuitPoint(p))continue;
+ for(const m of latest){
+  const p=locate(m.pointId);if(!p||!visible(p)||!circuitPoint(p))continue;
   const q=toScreen(p);if(q.x<0||q.x>W||q.y<0||q.y>H)continue;
-  const label=String(m.value).slice(0,40)+' '+String(m.unit).slice(0,20)+' · '+String(m.condition).slice(0,60)+(m.repairPhase==='before'?' · Antes':m.repairPhase==='after'?' · Depois':'');
-  const width=Math.min(W,ctx.measureText(label).width+10),x=Math.max(0,Math.min(W-width,q.x+8)),y=Math.max(9,Math.min(H-9,q.y-12));
-  const cells=[];for(let col=Math.floor(x/32);col<=Math.floor((x+width)/32);col++)for(let row=Math.floor((y-9)/20);row<=Math.floor((y+9)/20);row++)cells.push(col+':'+row);
-  if(cells.some(c=>occupied.has(c)))continue;cells.forEach(c=>occupied.add(c));
-  ctx.fillStyle='#202622';ctx.fillRect(x,y-9,width,18);ctx.fillStyle='#e0f2e5';ctx.fillText(label,x+5,y,Math.max(1,W-x-10));
+  const label=(m.kind==='reference'?'Ref. ':'Med. ')+String(m.value).slice(0,40)+' '+String(m.unit).slice(0,20)+' · '+String(m.condition).slice(0,60)+(m.repairPhase==='before'?' · Antes':m.repairPhase==='after'?' · Depois':'');
+  const width=Math.min(W,ctx.measureText(label).width+10),x=Math.max(0,Math.min(W-width,q.x+8));
+  let position=null;
+  for(const offset of [-12,12,-33,33]){
+   const y=Math.max(9,Math.min(H-9,q.y+offset)),cells=[];
+   for(let col=Math.floor(x/32);col<=Math.floor((x+width)/32);col++)for(let row=Math.floor((y-9)/20);row<=Math.floor((y+9)/20);row++)cells.push(col+':'+row);
+   if(!cells.some(c=>occupied.has(c))){position={y,cells};break;}
+  }
+  if(!position)continue;const {y,cells}=position;cells.forEach(c=>occupied.add(c));
+  ctx.fillStyle='#202622';ctx.fillRect(x,y-9,width,18);ctx.fillStyle=m.kind==='reference'?'#f0d6a0':'#e0f2e5';ctx.fillText(label,x+5,y,Math.max(1,W-x-10));
   if(++count>=200)break;
  }ctx.restore();
 }
@@ -429,7 +436,14 @@ function renderSelection(){let s=$('selection'),pts=$('netpoints'),cp=$('compone
  else if(net!==null)s.append(el('strong',netName(net)+(aliasFor('nets',netName(net))?' · '+aliasFor('nets',netName(net)):'')));
  else if(part)s.append(el('strong',part));else s.append(el('div','Clique em um componente, pad, via ou trilha.','muted'));
  if(part){const owner=board.parts.find(p=>p.ref===part&&(!selected||p.pins.includes(selected))),g=spatial?.geometries.get(owner);if(g)s.append(el('small',g.source==='estimated'?' · Corpo aproximado pelos pads':g.source==='file-bounds'?' · Limites fornecidos pelo arquivo':' · Contorno fornecido pelo arquivo','body-source'));}
- if(selected)s.append(btn('Medir',()=>{showInspector('measurements');$('value').focus();},'quick-measure'));const overlayLabel=el('label','Mostrar medições na placa '),overlayToggle=el('input');overlayToggle.type='checkbox';overlayToggle.checked=localStorage.getItem('upstation-measurement-overlay')==='true';overlayToggle.onchange=()=>{localStorage.setItem('upstation-measurement-overlay',String(overlayToggle.checked));schedule();};overlayLabel.append(overlayToggle);padTools.append(overlayLabel);
+ if(selected)s.append(btn('Medir',()=>{showInspector('measurements');$('value').focus();},'quick-measure'));const overlayLabel=el('label','Mostrar medições na placa '),overlayToggle=el('input');overlayToggle.type='checkbox';overlayToggle.checked=localStorage.getItem('upstation-measurement-overlay')==='true';overlayToggle.onchange=()=>{localStorage.setItem('upstation-measurement-overlay',String(overlayToggle.checked));renderSelection();schedule();};overlayLabel.append(overlayToggle);padTools.append(overlayLabel);
+ if(overlayToggle.checked){
+  const options=el('details');options.append(el('summary','Dados exibidos na placa'));
+  for(const [key,label,values,initial] of [
+   ['upstation-overlay-type','Tipo de medição',[['all','Todos'],['Tensão','Tensão'],['Resistência','Resistência'],['Modo diodo','Modo diodo'],['Frequência','Frequência'],['Continuidade','Continuidade'],['Observação','Observação']],'all'],
+   ['upstation-overlay-source','Origem da medição',[['observed','Medidas'],['reference','Referências'],['all','Medidas e referências']],'observed']
+  ]){const l=el('label',label),select=el('select');select.setAttribute('aria-label',label);for(const [v,t] of values)select.add(new Option(t,v));select.value=localStorage.getItem(key)||initial;if(!select.value)select.value=initial;select.onchange=()=>{localStorage.setItem(key,select.value);schedule();};l.append(select);options.append(l);}padTools.append(options);
+ }
  renderTargetTools(noteTools);renderInjectionDefaults(padTools);renderMarkerTools(noteTools);renderContinuityTools(netTools);renderRelatedNets(netTools);renderMultiNet(netTools);renderNotesIndex(noteTools);renderFavorites(padTools);
  if(part){const owner=board.parts.find(p=>p.ref===part&&(!selected||p.pins.includes(selected)));const pins=owner?.pins||[];cp.append(el('small',pins.length+' pads do componente','muted'));appendPointList(cp,pins,false);}else cp.append(el('small',selected?'Via selecionada. Consulte NETs para outros pontos.':'Selecione um componente ou pad.','muted'));
  if(!net&&part)pts.append(el('small','Selecione um pad para consultar a NET.','muted'));
@@ -692,6 +706,14 @@ const intensity={traces:1,dimTraces:.24,thickness:.5,logical:1,bodies:1,bodyOpac
 for(const [k,label] of Object.entries({traces:'Intensidade do cobre',dimTraces:'Cobre atenuado na seleção',thickness:'Espessura visual',logical:'Intensidade das ligações lógicas',bodies:'Intensidade dos componentes não selecionados',bodyOpacity:'Opacidade do corpo dos componentes',textSize:'Tamanho dos textos'})){const row=el('label',label),input=el('input');input.type='range';input.min='0';input.max='1';input.step=k==='bodyOpacity'?'.01':'.05';input.value=intensity[k];input.dataset.intensity=k;input.setAttribute('aria-label',label);const value=el('output',Math.round(intensity[k]*100)+'%');input.oninput=()=>{intensity[k]=Number(input.value);value.textContent=Math.round(intensity[k]*100)+'%';if(k==='bodyOpacity')fullTrace.setAttribute('aria-pressed',String(intensity.bodyOpacity===0));try{localStorage.setItem('upstation-bv:intensity',JSON.stringify(intensity));}catch{}schedule();};row.append(input,value);(['traces','dimTraces','thickness'].includes(k)?$('copper-controls'):$('board-colors')).append(row);}
 $('copper-controls').append(btn('Restaurar cobre',()=>{intensity.traces=1;intensity.dimTraces=.24;intensity.thickness=.5;for(const input of $('copper-controls').querySelectorAll('input[type=range]'))input.value=intensity[input.dataset.intensity];if(board){for(const l of board.layers)layerColors.delete(layerKey(l));layers();}saveLayerColors();try{localStorage.setItem('upstation-bv:intensity',JSON.stringify(intensity));}catch{}schedule();}));
 const colorInputs=new Map();
+const componentPalette=el('details');componentPalette.append(el('summary','Cores por tipo de componente'));
+const componentToggle=el('input');componentToggle.type='checkbox';componentToggle.checked=componentColorsEnabled;const componentLabel=el('label','Colorir corpos por tipo ');componentLabel.append(componentToggle);componentPalette.append(componentLabel);
+componentToggle.onchange=()=>{componentColorsEnabled=componentToggle.checked;localStorage.setItem('upstation-bv:component-colors',String(componentColorsEnabled));schedule();};
+for(const [key,label] of Object.entries({capacitor:'Capacitores',resistor:'Resistores',inductor:'Indutores',ic:'Circuitos integrados',diode:'Diodos',transistor:'Transistores',fuse:'Fusíveis'})){
+ const row=el('label',label),input=el('input');input.type='color';input.value=componentColors[key];input.setAttribute('aria-label','Cor: '+label);input.dataset.componentColor=key;input.oninput=()=>{componentColors[key]=input.value;localStorage.setItem('upstation-bv:component-palette',JSON.stringify(componentColors));schedule();};row.append(input);componentPalette.append(row);
+}
+componentPalette.append(btn('Restaurar cores por tipo',()=>{componentColors={...componentBodyColors};componentColorsEnabled=true;componentToggle.checked=true;componentToggle.dispatchEvent(new Event('change'));for(const input of componentPalette.querySelectorAll('[data-component-color]'))input.value=componentColors[input.dataset.componentColor];localStorage.setItem('upstation-bv:component-palette',JSON.stringify(componentColors));schedule();}));
+$('board-colors').append(componentPalette);
 try{const saved=JSON.parse(localStorage.getItem('upstation-bv:colors')||'{}');for(const key of Object.keys(colorFields))if(typeof saved?.[key]==='string'&&/^#[0-9a-f]{6}$/i.test(saved[key]))visualColors[key]=saved[key];if(Object.keys(colorFields).filter(k=>k!=='inactiveTrace').every(k=>saved[k]===legacyBoardColors[k]))visualColors={...boardColors};}catch{}
 function applyColors(){for(const [key,input] of colorInputs){input.value=visualColors[key];document.documentElement.style.setProperty('--bv-'+key,visualColors[key]);}try{localStorage.setItem('upstation-bv:colors',JSON.stringify(Object.fromEntries(Object.keys(colorFields).map(k=>[k,visualColors[k]]))));}catch{}schedule();}
 for(const [key,label] of Object.entries(colorFields)){const row=el('label',label),input=el('input');input.type='color';input.id='color-'+key;input.setAttribute('aria-label',label);input.oninput=()=>{visualColors[key]=input.value;applyColors();};row.append(input);$('board-colors').append(row);colorInputs.set(key,input);}
@@ -867,7 +889,7 @@ function measurementDelta(m,ref){
  if(m.type==='Consumo por injeção'&&JSON.stringify(m.injection||{})!==JSON.stringify(ref.injection||{}))return null;
  const x=numeric(m.value),y=numeric(ref.value);return Number.isFinite(x)&&Number.isFinite(y)?Number((x-y).toPrecision(8)):null;
 }
-let routeStage='standby',activeRoute='legacy',routeFilter='all';
+let routeStage='standby',activeRoute='legacy',routeFilter='all',routeSingle=false,routeStep=0;
 const activeRequests=()=>requests.filter(t=>routeId(t)===activeRoute);
 function editRequests(next){rememberEdit('requests',requests,next);requests=next;persist();history();schedule();}
 function confirmRoute(message){return new Promise(resolve=>{const d=el('dialog');d.setAttribute('aria-label','Confirmar alteração do roteiro');d.append(el('p',message),btn('Cancelar',()=>d.close('cancel')),btn('Confirmar',()=>d.close('yes')));document.body.append(d);d.addEventListener('close',()=>{resolve(d.returnValue==='yes');d.remove();},{once:true});d.showModal();});}
@@ -948,13 +970,17 @@ function history(){
  const groups=routeGroups(requests);if(!groups.some(g=>g.id===activeRoute))activeRoute=groups[0]?.id||'legacy';
  const group=activeRequests(),done=group.filter(t=>stepState(t)!=='pending').length;
  r.append(el('h2','Roteiro ('+done+'/'+group.length+')'));
- if(groups.length){const picker=el('select');picker.setAttribute('aria-label','Roteiro ativo');for(const g of groups)picker.add(new Option(g.title,g.id));picker.value=activeRoute;picker.onchange=()=>{activeRoute=picker.value;routeFilter='all';history();schedule();};r.append(picker);
+ if(groups.length){const picker=el('select');picker.setAttribute('aria-label','Roteiro ativo');for(const g of groups)picker.add(new Option(g.title,g.id));picker.value=activeRoute;picker.onchange=()=>{activeRoute=picker.value;routeFilter='all';routeStep=0;history();schedule();};r.append(picker);
  const progress=el('progress');progress.max=group.length;progress.value=done;progress.setAttribute('aria-label','Progresso do roteiro');r.append(progress);
- const filter=el('select');filter.setAttribute('aria-label','Filtrar etapas');for(const [v,label] of [['all','Todas'],['pending','Pendentes'],['incorrect','Incorretas'],['correct','Corretas'],['reviewed','Concluídas (legado)']])filter.add(new Option(label,v));filter.value=routeFilter;filter.onchange=()=>{routeFilter=filter.value;history();};r.append(filter);
+ const filter=el('select');filter.setAttribute('aria-label','Filtrar etapas');for(const [v,label] of [['all','Todas'],['pending','Pendentes'],['incorrect','Incorretas'],['correct','Corretas'],['reviewed','Concluídas (legado)']])filter.add(new Option(label,v));filter.value=routeFilter;filter.onchange=()=>{routeFilter=filter.value;routeStep=0;history();};r.append(filter);
  const tools=el('details');tools.append(el('summary','Gerenciar roteiro'),btn('Reiniciar diagnóstico',async()=>{const hash=fingerprint,id=activeRoute;if(await confirmRoute('Reiniciar resultados deste roteiro?')&&hash===fingerprint)editRequests(requests.map(t=>routeId(t)===id?{...setStepState(t,'pending'),result:''}:t));}),btn('Remover roteiro',async()=>{const hash=fingerprint,id=activeRoute;if(await confirmRoute('Remover o roteiro atual? As referências originais e medições serão preservadas.')&&hash===fingerprint)editRequests(requests.filter(t=>routeId(t)!==id));}));r.append(tools);
  }
  if(!group.length)r.append(el('small','Importe um roteiro ou adicione uma etapa.'));
- for(const t of group.filter(t=>routeFilter==='all'||stepState(t)===routeFilter)){
+ const filteredSteps=group.filter(t=>routeFilter==='all'||stepState(t)===routeFilter);
+ if(group.length){const mode=el('label','Uma etapa por vez '),toggle=el('input');toggle.type='checkbox';toggle.checked=routeSingle;toggle.onchange=()=>{routeSingle=toggle.checked;routeStep=0;history();};mode.append(toggle);r.append(mode);}
+ routeStep=Math.max(0,Math.min(routeStep,filteredSteps.length-1));
+ if(routeSingle&&filteredSteps.length){const nav=el('div',undefined,'row'),prev=btn('Anterior',()=>{routeStep--;history();}),next=btn('Próxima',()=>{routeStep++;history();});prev.disabled=routeStep===0;next.disabled=routeStep===filteredSteps.length-1;nav.append(prev,el('small',(routeStep+1)+' / '+filteredSteps.length),next);r.append(nav);}
+ for(const t of routeSingle?filteredSteps.slice(routeStep,routeStep+1):filteredSteps){
   const p=locate(t.pointId),target=p?pointLabel(p):t.netId!=null&&board.nets.has(t.netId)?netName(t.netId):'Ponto indisponível',row=el('div',undefined,'route-step');
   row.dataset.status=stepState(t);
   const focus=btn(target,()=>{if(p)focusPoint(p);else if(board.nets.has(t.netId)){selectNet(t.netId);fitNet();}},'point target');
@@ -1092,7 +1118,7 @@ export async function openFile(f,key='',switching=false,catalog=true){
   persist();clearTimeout(saveTimer);clearTimeout(navTimer);hideHover();
   board=decoded.board;surfaceBoard=null;surfaceLoops=[];boardSearchIndex=null;searchAliases=null;worker=null;buildIndexes();name=f.name;fingerprint=fp;loadAliases();renderKnowledge();
   $('value').value='';$('notes').value='';referenceSource.value='';recordKind.value='observed';referenceLabel.hidden=true;for(const id of ['injection-voltage','injection-limit','injection-polarity'])$(id).value='';
-  routeStage='standby';activeRoute='legacy';routeFilter='all';measurementFilter='all';measurementLimit=50;selected=null;net=null;part=null;angle=0;side='all';readOrientation();enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(sessionSnapshot(fp));measures=Array.isArray(m.measures)?m.measures.filter(x=>{const p=x&&locate(x.pointId);return p&&p.net===x.netId&&String(p.ref||'VIA')===String(x.ref)&&String(p.pin||p.id)===String(x.pin);}):[];requests=Array.isArray(m.requests)?m.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];if(stages.some(([k])=>k===m.view?.routeStage))routeStage=m.view.routeStage;else if(!requests.some(r=>requestStage(r)===routeStage))routeStage=requestStage(requests[0]||{});if(inspectorTabs.some(b=>b.id==='tab-'+m.view?.inspector))showInspector(m.view.inspector);$('symptom').value=typeof m.symptom==='string'?m.symptom:'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all',true);try{const v=JSON.parse(sessionSnapshot(fp)).view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=[0,90,180,270].includes(v.angle)?v.angle:0;if(!localStorage.getItem('upstation-face-orientation:'+fingerprint)){mirror=v.orientationVersion===1?(v.mirror===-1?-1:1):faceMirror(v.mirror,v.side,autoBottomMirror);}updateMirrorControls();updateFitScale();enabled=new Set((Array.isArray(v.enabled)?v.enabled:board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;if(selected){net=board.nets.has(selected.net)?selected.net:null;part=board.parts.some(p=>p.ref===selected.ref)?selected.ref:null;}layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
+  routeStage='standby';activeRoute='legacy';routeFilter='all';routeStep=0;measurementFilter='all';measurementLimit=50;selected=null;net=null;part=null;angle=0;side='all';readOrientation();enabled=new Set(board.layers);measures=[];requests=[];$('symptom').value='';try{let m=JSON.parse(sessionSnapshot(fp));measures=Array.isArray(m.measures)?m.measures.filter(x=>{const p=x&&locate(x.pointId);return p&&p.net===x.netId&&String(p.ref||'VIA')===String(x.ref)&&String(p.pin||p.id)===String(x.pin);}):[];requests=Array.isArray(m.requests)?m.requests.flatMap(r=>{try{return [normalizeRequest(r)];}catch{return [];}}):[];if(stages.some(([k])=>k===m.view?.routeStage))routeStage=m.view.routeStage;else if(!requests.some(r=>requestStage(r)===routeStage))routeStage=requestStage(requests[0]||{});if(inspectorTabs.some(b=>b.id==='tab-'+m.view?.inspector))showInspector(m.view.inspector);$('symptom').value=typeof m.symptom==='string'?m.symptom:'';}catch{}$('filename').textContent=name;$('empty').hidden=true;$('search').value='';$('results').replaceChildren();$('stats').textContent=board.parts.length+' componentes · '+board.pins.length+' pads · '+board.nets.size+' NETs · '+board.traces.length+' segmentos · '+board.vias.length+' vias';layers();renderSelection();history();setSide(board.aligned&&board.pins.some(p=>p.side==='TOP')?'TOP':'all',true);try{const v=JSON.parse(sessionSnapshot(fp)).view;if(v&&Number.isFinite(v.zoom)&&v.zoom>0&&Number.isFinite(v.cx)&&Number.isFinite(v.cy)){setSide(['all','TOP','BOTTOM'].includes(v.side)?v.side:'all');zoom=v.zoom;cx=v.cx;cy=v.cy;angle=[0,90,180,270].includes(v.angle)?v.angle:0;if(!localStorage.getItem('upstation-face-orientation:'+fingerprint)){mirror=v.orientationVersion===1?(v.mirror===-1?-1:1):faceMirror(v.mirror,v.side,autoBottomMirror);}updateMirrorControls();updateFitScale();enabled=new Set((Array.isArray(v.enabled)?v.enabled:board.layers).filter(l=>board.layers.includes(l)));selected=locate(v.pointId)||null;net=board.nets.has(v.net)?v.net:null;part=board.parts.some(p=>p.ref===v.part)?v.part:null;if(selected){net=board.nets.has(selected.net)?selected.net:null;part=board.parts.some(p=>p.ref===selected.ref)?selected.ref:null;}layers();renderSelection();schedule();}}catch{}status(board.warnings.join(' · ')||'Placa carregada · faces inferidas pela geometria');
  window.dispatchEvent(new Event('upstation-board-ready'));
  boardTabs.set(fp,f);if(key)encryptedTabs.add(fp);else encryptedTabs.delete(fp);renderBoardTabs();queueTabCache();
  if(!switching&&catalog&&!new URLSearchParams(location.search).has('demo'))window.dispatchEvent(new CustomEvent('upstation-document-opened',{detail:f}));

@@ -71,11 +71,19 @@ jobs:
       - name: Package web preview (artifact only)
         shell: bash
         run: |
-          mkdir -p web-preview
-          cp *.html *.js *.css web-preview/
-          cp -r vendor assets web-preview/
-          cp THIRD_PARTY.md LICENSE-* web-preview/
+          target="web-preview/web-v${APP_VERSION}"
+          mkdir -p "$target"
+          cp *.html *.js *.css "$target/"
+          cp -r vendor assets "$target/"
+          cp THIRD_PARTY.md LICENSE-* "$target/"
           git rev-parse HEAD > web-preview/build.txt
+          cp web-preview/build.txt "$target/build.txt"
+          # Navigate into the versioned directory rather than changing only
+          # <base>: detached PDF windows must share the same origin/path.
+          printf '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>UPStation BoardView Studio v%s</title><script>location.replace("./web-v%s/index.html"+location.search+location.hash)</script><a href="./web-v%s/index.html">Abrir BoardView Studio v%s</a></html>\n' "$APP_VERSION" "$APP_VERSION" "$APP_VERSION" "$APP_VERSION" > web-preview/index.html
+          test -f "$target/vendor/pdfjs/pdf.worker.mjs"
+          test -f "$target/app.js"
+          test -f "$target/pdf-window.html"
           cd web-preview
           7z a ../UPStation-Web-v${APP_VERSION}.zip .
       - name: Record checksums

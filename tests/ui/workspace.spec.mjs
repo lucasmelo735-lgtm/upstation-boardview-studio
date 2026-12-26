@@ -109,8 +109,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.12');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.12');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.13');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.13');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -442,7 +442,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.12');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.13');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -1236,7 +1236,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.12');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.13');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1247,6 +1247,27 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
   await expect(page.locator('#filename')).toHaveText('board.bdv');await expect(page.locator('#pdf-status')).toHaveText('schematic.pdf');
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await card.getByRole('button',{name:'Abrir equipamento',exact:true}).click();await expect(page.locator('#library-panel')).toBeHidden();
+  // Explicit physical association uses the same confirmed import transaction.
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await card.locator('summary').filter({hasText:'Documentos e alternativas'}).click();
+  await card.getByRole('button',{name:'Escolher documentos',exact:true}).click();
+  await picker.getByRole('checkbox').check();
+  await picker.getByRole('button',{name:'Confirmar e organizar',exact:true}).click();
+  const organize=page.locator('#library-panel dialog[open]').filter({has:page.getByRole('heading',{name:'Identificar placa',exact:true})});
+  await expect(organize).toBeVisible();
+  for(const [field,value] of [['category','Notebook'],['manufacturer','Acer'],['family','Nitro'],['boardCode','LA-K181P']])await organize.locator('input[name="'+field+'"]').fill(value);
+  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});
+  await organize.getByRole('button',{name:'Revisar destino'}).click();
+  await expect(page.locator('#library-panel')).toBeHidden();
+  const {readFile}=await import('node:fs/promises');
+  expect(await readFile(join(folder,'Boardview.bdv'))).toEqual(syntheticBoard);
+  expect(await readFile(join(folder,'Esquema.pdf'))).toEqual(pdf);
+  expect(await readFile(join(candidate,'board.bdv'))).toEqual(syntheticBoard);
+  expect(await readFile(join(candidate,'schematic.pdf'))).toEqual(pdf);
+  await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
+  await expect(card).toHaveCount(1);
+  await card.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
+  await expect(page.locator('#library-panel')).toBeHidden();
  }finally{await app.close();}
 });
 
@@ -1348,4 +1369,57 @@ test('v0.5.12 component opacity and optional minimap persist',async({page})=>{
  await page.reload();
  await page.getByRole('button',{name:'Aparência',exact:true}).click();
  await expect(page.getByLabel('Opacidade do corpo dos componentes')).toHaveValue('0.42');
+});
+
+test('v0.5.13 PDF canvas and selectable text retain common page coordinates after zoom and rotation',async({page})=>{
+ await page.goto('/');
+ await page.getByLabel('Área de trabalho').selectOption('pdf');
+ await page.locator('#pdf-files').setInputFiles(file('alignment.pdf',syntheticPdf(),'application/pdf'));
+ const pdfPage=page.locator('#pdf-pages .page[data-page-number="1"]');
+ await expect(pdfPage.locator('.textLayer span').first()).toContainText('R1 VCC GND');
+ const aligned=async(rotated=false)=>{
+  await expect.poll(async()=>pdfPage.evaluate((el,rotated)=>{
+   const c=el.querySelector('canvas'),t=el.querySelector('.textLayer'),span=t?.querySelector('span');
+   if(!c||!t||!span||!c.width)return false;
+   const s=parseFloat(getComputedStyle(el).getPropertyValue('--scale-factor'));
+   if(!Number.isFinite(s))return false;
+   const b=c.getBoundingClientRect(),r=t.getBoundingClientRect();
+   const width=(rotated?160:250)*s,height=(rotated?250:160)*s;
+   return getComputedStyle(el).boxSizing==='content-box'&&Math.abs(b.width-width)<=2&&Math.abs(b.height-height)<=2&&Math.abs(r.width-b.width)<=2&&Math.abs(r.height-b.height)<=2&&Math.abs(r.left-b.left)<=2&&Math.abs(r.top-b.top)<=2;
+  },rotated)).toBe(true);
+ };
+ await aligned();
+ // Check an actual DOM selection against dark glyph pixels on the rendered PDF,
+ // not merely the presence of a searchable string.
+ await expect.poll(()=>pdfPage.evaluate(el=>{
+  const span=el.querySelector('.textLayer span'),c=el.querySelector('canvas');
+  if(!span?.firstChild||span.firstChild.nodeType!==Node.TEXT_NODE||!c)return false;
+  const i=span.textContent.indexOf('VCC');if(i<0)return false;
+  const range=document.createRange();range.setStart(span.firstChild,i);range.setEnd(span.firstChild,i+3);
+  const r=range.getBoundingClientRect(),b=c.getBoundingClientRect();
+  const x=Math.max(0,Math.floor((r.x-b.x)*c.width/b.width)),y=Math.max(0,Math.floor((r.y-b.y)*c.height/b.height));
+  const w=Math.min(c.width-x,Math.ceil(r.width*c.width/b.width)),h=Math.min(c.height-y,Math.ceil(r.height*c.height/b.height));
+  if(w<1||h<1)return false;
+  const pixels=c.getContext('2d').getImageData(x,y,w,h).data;let ink=0;
+  for(let j=0;j<pixels.length;j+=4)if(pixels[j]<100&&pixels[j+1]<100&&pixels[j+2]<100&&pixels[j+3]>128)ink++;
+  return ink>5&&range.toString()==='VCC';
+ })).toBe(true);
+ await page.locator('#pdf-plus').click();await page.locator('#pdf-plus').click();
+ await aligned();
+ await pdfMenuAction(page,'#pdf-rotate');
+ await aligned(true);
+ await openPdfSearch(page);await page.locator('#pdf-query').fill('VCC');await page.locator('#pdf-find').click();
+ await expect(pdfPage.locator('.highlight.selected')).toHaveText('VCC');
+});
+
+test('v0.5.13 component coloring can be disabled and persists',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
+ const toggle=page.getByLabel('Colorir corpos por tipo');
+ await expect(toggle).toBeChecked();await toggle.uncheck();
+ await page.reload();
+ await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
+ await expect(page.getByLabel('Colorir corpos por tipo')).not.toBeChecked();
 });
