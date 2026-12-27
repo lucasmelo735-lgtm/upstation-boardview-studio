@@ -59,14 +59,15 @@ test('v0.5.13 selected candidate pair returns verified manifest-backed destinati
 
 test('v0.5.14 graphical navigation preserves candidate/confirmed exact documents and returns original plate keys',async t=>{
  const root=await realpath(await mkdtemp(join(tmpdir(),'upstation-v0514-')));
- t.after(async()=>rm(root,{recursive:true,force:true}));
+ let api;
+ t.after(async()=>{try{api?.close();}finally{await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100});}});
  const bytes=syntheticPdf(),hash=createHash('sha256').update(bytes).digest('hex');
  for(const [manufacturer,model,code] of [['Sony','PS5 FAT','EDM-010'],['PlayStation','PlayStation 5 Fat','EDM-020']]){
   const folder=join(root,'Videogame',manufacturer,model,code);await mkdir(folder,{recursive:true});await writeFile(join(folder,'Esquema.pdf'),bytes);
   await writeFile(join(folder,'Documentos_Candidatos.json'),JSON.stringify({schemaVersion:1,category:'Videogame',groupKey:code.replace('-',''),displayCode:code,manufacturerFolder:manufacturer,modelFolder:model,candidateDocuments:[{path:'Esquema.pdf',sizeBytes:bytes.length,sha256:hash,originalName:code+'.pdf',kinds:['esquema'],revisions:['A']}]}));
  }
- const api=openLibrary(join(root,'catalog.sqlite'),{getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>({numPages:1,getPage:async()=>({getTextContent:async()=>({items:[{str:'fixture'}]}),cleanup(){}}),destroy:async()=>{}})});
- t.after(()=>api.close());await api.scan();
+ api=openLibrary(join(root,'catalog.sqlite'),{getSources:()=>[{id:'fixture',path:root,type:'personal'}],saveSources:async()=>{},loadPdf:async()=>({numPages:1,getPage:async()=>({getTextContent:async()=>({items:[{str:'fixture'}]}),cleanup(){}}),destroy:async()=>{}})});
+ await api.scan();
  const all=api.searchPlates('').groups;
  assert.equal(all.length,2);
  const result=api.searchPlates('',0,null,['Videogame','Sony','PlayStation 5 Fat'],'all',{},true);
