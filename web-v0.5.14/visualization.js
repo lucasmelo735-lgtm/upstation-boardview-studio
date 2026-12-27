@@ -6,8 +6,8 @@ export const legacyBoardColors=Object.freeze({
 });
 export const boardColors=Object.freeze({...legacyBoardColors,background:'#292e34',surface:'#292e34',body:'#151a1e',bodyActive:'#151a1e',normal:'#a6b1bd',neutral:'#737e87',via:'#82919c',neutralVia:'#515e68',reference:'#e5c88d',inactiveTrace:'#55616d'});
 // Only visual opacity: preserve the actual pad shape and hit area.
-export function largePadOpacity(pad,geometry,tone,netLabel){
- if(!geometry||!groundDisplayName(netLabel)||!['normal','neutral'].includes(tone))return 1;
+export function largePadOpacity(pad,geometry,tone,netLabel,pinCount=0){
+ if(!geometry||(!groundDisplayName(netLabel)&&pinCount<5)||!['normal','neutral'].includes(tone))return 1;
  const b=geometry.bounds,area=(b.maxX-b.minX)*(b.maxY-b.minY);
  return area>0&&(pad.w||0)*(pad.h||0)/area>=.12?.25:1;
 }
@@ -16,11 +16,12 @@ export function pointRole(point,{selected,net,part}){
  if(net!=null&&net!==0&&point.net===net)return 'net';
  // A component search is not a net selection. Never illuminate the entire
  // package merely because the selected pad belongs to it.
- if(!selected&&net==null&&part!=null&&point.ref===part)return 'component';
+ if(!selected&&net==null&&part!=null&&point.ref===part)return 'normal';
  return 'neutral';
 }
 export function pointTone(point,selection,{measured=false,pending=false,via=false,colors=boardColors}={}){
  const role=pointRole(point,selection),active=Boolean(selection.selected||selection.net!=null||selection.part!=null);
+ if(role==='normal')return {role:pending?'pending':measured?'measured':'normal',color:pending?colors.pending:measured?colors.measured:via?colors.via:colors.normal};
  if(role!=='neutral')return {role,color:colors[role]};
  if(active)return {role,color:via?colors.neutralVia:colors.neutral};
  return {role:pending?'pending':measured?'measured':'normal',color:pending?colors.pending:measured?colors.measured:via?colors.via:colors.normal};
@@ -99,3 +100,14 @@ export function measurementOverlayRows(rows,type='all',source='observed'){
  }
  return [...latest.values()].reverse();
 }
+
+// Fit the label to CSS screen pixels, independent of file units and fit zoom.
+export function referenceFontSize(width,height,ratio,scale=.5){
+ const max=12+Math.max(0,Math.min(1,scale))*24;
+ return Math.floor(Math.min(max,height*.78,width*.92/Math.max(.1,ratio)));
+}
+export function pulseStyle(size,progress,strength=.5){
+ const p=Math.max(0,Math.min(1,progress)),alpha=Math.sin(Math.PI*p)*Math.max(0,Math.min(1,strength));
+ return {alpha,width:Math.max(2,Math.min(12,12-Math.max(0,size)/18)),active:p<1};
+}
+export function pulseAllowed(netLabel){return !groundDisplayName(netLabel)&&!noConnectDisplayName(netLabel);}

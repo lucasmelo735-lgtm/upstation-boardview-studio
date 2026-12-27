@@ -102,18 +102,70 @@ toggle.after(view);
 const panels=document.createElement('button');
 panels.textContent='Painéis da placa';
 view.after(panels);
-function showBoardPanels(show){
- main.classList.toggle('board-panels-hidden',!show);
- panels.hidden=standalone||view.value==='pdf';
- panels.setAttribute('aria-pressed',String(show));
- if(!standalone)localStorage.setItem('upstation-board-panels',String(show));queueEquipmentLayout();
+// One inspector DOM, three presentation modes. Technical state stays intact.
+const inspector=main.querySelector('.right');
+const inspectorModeKey='upstation-inspector-mode',inspectorRectKey='upstation-inspector-float';
+let inspectorMode='fixed',lastExpanded='fixed',floatRect={x:null,y:10,w:295,h:440,opacity:1};
+try{const saved=JSON.parse(localStorage.getItem(inspectorRectKey)||'{}');for(const k of Object.keys(floatRect))if(Number.isFinite(saved[k]))floatRect[k]=saved[k];const last=localStorage.getItem('upstation-inspector-expanded');if(last==='floating')lastExpanded=last;}catch{}
+const inspectorControl=document.createElement('select');inspectorControl.id='inspector-mode';inspectorControl.setAttribute('aria-label','Modo do painel da placa');
+for(const [value,label] of [['fixed','Fixo'],['floating','Flutuante'],['collapsed','Recolhido']])inspectorControl.add(new Option(label,value));
+panels.after(inspectorControl);inspectorControl.hidden=standalone;
+const rail=document.createElement('div');rail.id='inspector-rail';rail.hidden=true;rail.setAttribute('aria-label','Atalhos do painel recolhido');
+const dragbar=document.createElement('div');dragbar.className='inspector-float-bar';
+const dragHandle=document.createElement('button');dragHandle.type='button';dragHandle.textContent='Mover painel';dragHandle.title='Arraste ou use as setas do teclado';
+const floatReset=document.createElement('button');floatReset.type='button';floatReset.textContent='Restaurar posição';
+const opacity=document.createElement('input');opacity.type='range';opacity.min='.4';opacity.max='1';opacity.step='.05';opacity.value=String(floatRect.opacity);opacity.title='Opacidade do painel flutuante';opacity.setAttribute('aria-label','Opacidade do painel flutuante');
+const resizeHandle=document.createElement('button');resizeHandle.type='button';resizeHandle.className='inspector-resize';resizeHandle.textContent='↘';resizeHandle.setAttribute('aria-label','Redimensionar painel flutuante');resizeHandle.title='Arraste ou use as setas do teclado';
+function saveFloat(){try{localStorage.setItem(inspectorRectKey,JSON.stringify(floatRect));}catch{}}
+function clampFloat(){
+ if(!inspector||inspectorMode!=='floating')return;
+ const b=main.getBoundingClientRect();if(b.width<2||b.height<2)return;
+ const maxW=Math.max(1,b.width-8),maxH=Math.max(1,b.height-8);
+ const w=Math.min(maxW,Math.max(Math.min(220,maxW),floatRect.w)),h=Math.min(maxH,Math.max(Math.min(170,maxH),floatRect.h));
+ const x=Math.max(4,Math.min(b.width-w-4,floatRect.x??b.width-w-12)),y=Math.max(4,Math.min(b.height-h-4,floatRect.y));
+ inspector.style.setProperty('--inspector-x',x+'px');inspector.style.setProperty('--inspector-y',y+'px');inspector.style.setProperty('--inspector-w',w+'px');inspector.style.setProperty('--inspector-h',h+'px');inspector.style.setProperty('--inspector-opacity',Math.max(.4,Math.min(1,floatRect.opacity)));
+ return {x,y,w,h};
+}
+function installFloatGesture(handle,resize){
+ let gesture=null;
+ handle.addEventListener('pointerdown',e=>{if(inspectorMode!=='floating'||e.button!==0)return;const r=clampFloat();if(!r)return;gesture={...r,px:e.clientX,py:e.clientY};handle.setPointerCapture(e.pointerId);e.preventDefault();});
+ handle.addEventListener('pointermove',e=>{if(!gesture||!handle.hasPointerCapture(e.pointerId))return;const dx=e.clientX-gesture.px,dy=e.clientY-gesture.py;Object.assign(floatRect,resize?{w:gesture.w+dx,h:gesture.h+dy}:{x:gesture.x+dx,y:gesture.y+dy});clampFloat();});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(event,()=>{if(gesture){const r=clampFloat();if(r)Object.assign(floatRect,r);gesture=null;saveFloat();}});
+ handle.addEventListener('keydown',e=>{const delta={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key];if(!delta||inspectorMode!=='floating')return;e.preventDefault();const r=clampFloat();if(!r)return;Object.assign(floatRect,resize?{w:r.w+delta[0],h:r.h+delta[1]}:{x:r.x+delta[0],y:r.y+delta[1]});Object.assign(floatRect,clampFloat()||{});saveFloat();});
+}
+function setInspectorMode(mode){
+ if(standalone||!inspector)return;
+ inspectorMode=['fixed','floating','collapsed'].includes(mode)?mode:'fixed';if(inspectorMode!=='collapsed')lastExpanded=inspectorMode;
+ main.classList.toggle('board-panels-hidden',inspectorMode==='collapsed');
+ main.classList.toggle('board-panels-floating',inspectorMode==='floating');
+ panels.setAttribute('aria-pressed',String(inspectorMode!=='collapsed'));inspectorControl.value=inspectorMode;
+ rail.hidden=inspectorMode!=='collapsed';dragbar.hidden=resizeHandle.hidden=inspectorMode!=='floating';
+ if(inspectorMode==='floating')clampFloat();
+ try{localStorage.setItem(inspectorModeKey,inspectorMode);localStorage.setItem('upstation-inspector-expanded',lastExpanded);localStorage.setItem('upstation-board-panels',String(inspectorMode!=='collapsed'));}catch{}
+ queueEquipmentLayout();
+}
+function showBoardPanels(show){if(standalone)return;setInspectorMode(show?(inspectorMode==='collapsed'?lastExpanded:inspectorMode):'collapsed');}
+if(inspector){
+ dragbar.append(dragHandle,floatReset,opacity);inspector.prepend(dragbar);inspector.append(resizeHandle);
+ for(const [key,short,label] of [['pads','P','Pads'],['nets','N','NETs'],['measurements','V','Medições'],['diagnostic','D','Diagnóstico'],['repairs','R','Reparos'],['notes','✎','Notas']]){
+  const b=document.createElement('button');b.type='button';b.textContent=short;b.title=label;b.setAttribute('aria-label','Exibir painel: '+label);
+  b.onclick=()=>{showBoardPanels(true);document.getElementById('tab-'+key)?.click();};rail.append(b);
+ }
+ main.querySelector('#viewport')?.append(rail);
+ installFloatGesture(dragHandle,false);installFloatGesture(resizeHandle,true);
+ floatReset.onclick=()=>{floatRect={x:null,y:10,w:295,h:440,opacity:1};opacity.value='1';clampFloat();saveFloat();};
+ opacity.oninput=()=>{floatRect.opacity=Number(opacity.value);clampFloat();saveFloat();};
+ new ResizeObserver(clampFloat).observe(main);
+ inspectorControl.onchange=()=>setInspectorMode(inspectorControl.value);
+ window.addEventListener('upstation-show-inspector',()=>showBoardPanels(true));
+ window.addEventListener('keydown',e=>{if(e.altKey&&e.key.toLowerCase()==='i'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();showBoardPanels(inspectorMode==='collapsed');}});
+ setInspectorMode(localStorage.getItem(inspectorModeKey)||(localStorage.getItem('upstation-board-panels')==='false'||innerWidth<=650?'collapsed':'fixed'));
 }
 view.hidden=standalone;
-showBoardPanels(localStorage.getItem('upstation-board-panels')!=='false');
-panels.onclick=()=>showBoardPanels(main.classList.contains('board-panels-hidden'));
+panels.onclick=()=>showBoardPanels(inspectorMode==='collapsed');
 function setMode(mode){
  if(layoutInitialized&&mode==='board'&&!root.hidden)snapshot();
- if(standalone)mode='pdf';view.value=mode;root.hidden=mode==='board';panels.hidden=mode==='pdf';if(!standalone){$('board-settings').hidden=mode==='pdf';if(mode==='pdf'){$('board-options').hidden=true;$('board-settings').setAttribute('aria-expanded','false');}}
+ if(standalone)mode='pdf';view.value=mode;root.hidden=mode==='board';panels.hidden=standalone||mode==='pdf';inspectorControl.hidden=standalone||mode==='pdf';if(!standalone){$('board-settings').hidden=mode==='pdf';if(mode==='pdf'){$('board-options').hidden=true;$('board-settings').setAttribute('aria-expanded','false');}}
  main.classList.toggle('pdf-open',mode==='both');
  main.classList.toggle('pdf-only',mode==='pdf');
  if(!standalone)localStorage.setItem('upstation-view',mode);if(!root.hidden&&viewer)requestAnimationFrame(()=>{if(viewReady&&active?.fit)viewer.currentScaleValue=active.fit;viewer.update();});queueEquipmentLayout();
@@ -121,7 +173,7 @@ function setMode(mode){
 const divider=document.createElement('div');divider.id='reader-divider';divider.tabIndex=0;divider.setAttribute('role','separator');divider.setAttribute('aria-label','Ajustar divisão entre leitores');main.append(divider);
 let split=50;try{const n=Number(localStorage.getItem('upstation-reader-split'));if(n>=20&&n<=80)split=n;}catch{}
 function applySplit(){main.style.setProperty('--reader-board',split+'fr');main.style.setProperty('--reader-pdf',(100-split)+'fr');divider.setAttribute('aria-valuenow',String(Math.round(split)));divider.setAttribute('aria-valuemin','20');divider.setAttribute('aria-valuemax','80');divider.setAttribute('aria-orientation',innerWidth<=650?'horizontal':'vertical');try{localStorage.setItem('upstation-reader-split',String(split));}catch{}queueEquipmentLayout();}
-function moveDivider(e){const b=main.getBoundingClientRect(),vertical=innerWidth<=650;const available=vertical?b.height-(main.classList.contains('board-panels-hidden')?0:main.querySelector('.right').offsetHeight):b.width-(innerWidth>1100&&!main.classList.contains('board-panels-hidden')?main.querySelector('.right').offsetWidth:0);if(available>0)split=Math.max(20,Math.min(80,100*(vertical?e.clientY-b.top:e.clientX-b.left)/available));applySplit();}
+function moveDivider(e){const b=main.getBoundingClientRect(),vertical=innerWidth<=650;const available=vertical?b.height-((main.classList.contains('board-panels-hidden')||main.classList.contains('board-panels-floating'))?0:main.querySelector('.right').offsetHeight):b.width-(innerWidth>1100&&!main.classList.contains('board-panels-hidden')&&!main.classList.contains('board-panels-floating')?main.querySelector('.right').offsetWidth:0);if(available>0)split=Math.max(20,Math.min(80,100*(vertical?e.clientY-b.top:e.clientX-b.left)/available));applySplit();}
 divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);moveDivider(e);};divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))moveDivider(e);};divider.onkeydown=e=>{if(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();split=Math.max(20,Math.min(80,split+(['ArrowLeft','ArrowUp'].includes(e.key)?-5:5)));applySplit();}};window.addEventListener('resize',applySplit);applySplit();layoutInitialized=true;
 const initialMode=standalone?'pdf':localStorage.getItem('upstation-view');
 setMode(['board','pdf','both'].includes(initialMode)?initialMode:'board');

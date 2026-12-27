@@ -1,0 +1,294 @@
+{
+  "logos": [
+    "playstation",
+    "xbox",
+    "nintendo",
+    "dell",
+    "samsung",
+    "asus",
+    "acer",
+    "hp",
+    "lenovo",
+    "msi",
+    "lg",
+    "sony",
+    "sega",
+    "microsoft",
+    "apple",
+    "toshiba"
+  ],
+  "logoSource": "https://github.com/simple-icons/simple-icons/tree/11.15.0",
+  "logoLicense": "CC0-1.0 (trademarks remain the property of their owners)",
+  "photos": [
+    {
+      "id": "ps5",
+      "title": "File:Playstation 5.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Playstation_5.jpg",
+      "author": "Ryan Bennett",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps3-fat",
+      "title": "File:Sony-PlayStation-3-CECHA01-Console-FR.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Sony-PlayStation-3-CECHA01-Console-FR.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps3-slim",
+      "title": "File:PS3-slim-console.png",
+      "source": "https://commons.wikimedia.org/wiki/File:PS3-slim-console.png",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps3-super-slim",
+      "title": "File:Sony-PlayStation-PS3-SuperSlim-Console-FR.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Sony-PlayStation-PS3-SuperSlim-Console-FR.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps2",
+      "title": "File:PS2-Fat-Console-Set.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:PS2-Fat-Console-Set.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps2-slim",
+      "title": "File:Sony-PlayStation-2-70001-Console-FL.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Sony-PlayStation-2-70001-Console-FL.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xboxone",
+      "title": "File:Microsoft-Xbox-One-Console-Set-wKinect.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Microsoft-Xbox-One-Console-Set-wKinect.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps4",
+      "title": "File:Sony-PlayStation-4-PS4-Console-BL.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Sony-PlayStation-4-PS4-Console-BL.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps4-pro",
+      "title": "File:Sony-PlayStation4-Pro-Console-BR.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Sony-PlayStation4-Pro-Console-BR.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xbox",
+      "title": "File:Xbox-Console-BR.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Xbox-Console-BR.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xbox360",
+      "title": "File:Xbox-360-Pro-wController.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Xbox-360-Pro-wController.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xbox360-slim",
+      "title": "File:Xbox-360S-Console-Set.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Xbox-360S-Console-Set.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xbox-series-x",
+      "title": "File:Xbox Series X 2.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Xbox_Series_X_2.jpg",
+      "author": "Der. Bellemer",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "switch",
+      "title": "File:Nintendo-Switch-wJoyCons-BlRd-Standing-FL.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Nintendo-Switch-wJoyCons-BlRd-Standing-FL.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "switch-oled",
+      "title": "File:Nintendo Switch OLED.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED.jpg",
+      "author": "KK IN HK",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "wii",
+      "title": "File:Wii-Console.png",
+      "source": "https://commons.wikimedia.org/wiki/File:Wii-Console.png",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "n64",
+      "title": "File:N64-Console-Set.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:N64-Console-Set.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "gamecube",
+      "title": "File:GameCube-Set.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:GameCube-Set.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "nds",
+      "title": "File:Nintendo-DS-Lite-Black-Open.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Nintendo-DS-Lite-Black-Open.jpg",
+      "author": "Evan-Amos",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "3ds",
+      "title": "File:Nintendo-3DS-AquaOpen.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Nintendo-3DS-AquaOpen.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "psvita",
+      "title": "File:PlayStation-Vita-1101-FL.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:PlayStation-Vita-1101-FL.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xboxone-s",
+      "title": "File:Microsoft-Xbox-One-S-Console-FL.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Microsoft-Xbox-One-S-Console-FL.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xboxone-x",
+      "title": "File:Microsoft-Xbox-One-X-Console-Set.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Microsoft-Xbox-One-X-Console-Set.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "xbox-series-s",
+      "title": "File:Xbox Series S with controller.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Xbox_Series_S_with_controller.jpg",
+      "author": "AsmodeanUnderscore",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps4-slim",
+      "title": "File:PlayStation 4 Slim video game console.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:PlayStation_4_Slim_video_game_console.jpg",
+      "author": "Mtsan43558918",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps5-slim",
+      "title": "File:Playstation 5 modèle slim (édition standard avec lecteur de disque amovible.png",
+      "source": "https://commons.wikimedia.org/wiki/File:Playstation_5_mod%C3%A8le_slim_(%C3%A9dition_standard_avec_lecteur_de_disque_amovible.png",
+      "author": "Back to our history",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "ps5-pro",
+      "title": "File:PlayStation 5 Pro no disc drive.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:PlayStation_5_Pro_no_disc_drive.jpg",
+      "author": "BeatEmUps",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "switch-lite",
+      "title": "File:Nintendo Switch Lite Grey - 01.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Lite_Grey_-_01.jpg",
+      "author": "DYVER",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "wiiu",
+      "title": "File:Nintendo-Wii-U-Console-FL.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Nintendo-Wii-U-Console-FL.jpg",
+      "author": "Evan-Amos",
+      "license": "Public domain",
+      "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "changes": "Redimensionada e convertida para WebP."
+    },
+    {
+      "id": "psp",
+      "title": "File:PSP-1000.png",
+      "source": "https://commons.wikimedia.org/wiki/File:PSP-1000.png",
+      "author": "Psp-1000.jpg: Evan-Amos\nderivative work: Alphathon™ (talk)",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "changes": "Redimensionada e convertida para WebP."
+    }
+  ]
+}
