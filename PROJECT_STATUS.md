@@ -1,5 +1,13 @@
 # Estado do projeto — 17/12/2026
 
+## Estado vigente — v0.5.14 candidata
+- Desenvolvimento e compilação autorizados; enviar ao GitHub Actions sem acompanhar a execução, com testes obrigatórios antes de criar ZIP web, portátil e instalador. Não publicar nem alterar main/Pages ou biblioteca física.
+- Renderização: referências por dimensões em pixels, prioridade de textos, seleção por contorno sem colorir todo o encapsulamento, atenuação visual de grandes pads (sem alterar geometria), halo adaptativo opcional de 720 ms em canvas separado, sem GND/NC, sem animação contínua.
+- Biblioteca: grade/lista, 16 logos e 30 fotos locais licenciadas, navegação normalizada por categoria/marca/família mantendo chaves originais, pesquisa global/na pasta, indicadores de candidatos, par escolhido e verificação técnica sob demanda por hash. Preserva a organização copy-only e as ferramentas de revisão, duplicatas e quarentena; nenhuma exclusão ou confirmação automática. Fotos ausentes usam ícone genérico.
+- Inspector: fixo, recolhido com atalhos, flutuante redimensionável/móvel com transparência, restauração de posição e preferência persistente. PDF mantém divisão já existente.
+- Verificação local: 121/123 testes lógicos aprovados, 2 omitidos por ausência do 7-Zip oficial, zero falhas; 41 cenários UI descobertos. Chromium local ausente. Windows/empacotamento ainda não aprovados; ensaio com acervo real e placas de bancada permanece necessário.
+
+
 ## Estado vigente — v0.5.11 em desenvolvimento (21/12/2026)
 - Código desenvolvido sobre a v0.5.10 publicada. Ver CHANGELOG.md e TESTING.md. A versão web/desktop anterior, a biblioteca ativa, os manifestos e as informações técnicas do proprietário não foram modificados.
 - Validação local: 110/112 testes de lógica aprovados, 2 omitidos (7-Zip oficial indisponível), nenhum erro; PDF.js preparado. Playwright não iniciou o navegador local: binário Chromium indisponível. CI Windows exclusivamente de testes necessário; sem empacotamento/publicação.

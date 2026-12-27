@@ -26,7 +26,7 @@ let nextCall = 0;
 const archives=createArchiveService();
 let archiveQuit=false;
 const pending = new Map();
-const mime = { '.png': 'image/png', '.svg':'image/svg+xml', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
+const mime = { '.png': 'image/png', '.webp':'image/webp', '.svg':'image/svg+xml', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8' };
 const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function libraryCall(method, ...args) {
@@ -225,8 +225,8 @@ else app.whenReady().then(() => {
   handle('listCatalogArchives',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('listCatalogArchives',offset,query);});
   handle('inspectCatalogArchive',(id,selection=null)=>{if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Compactado inválido');if(selection!==null&&(!selection||typeof selection.archiveSha256!=='string'||!/^[a-f0-9]{64}$/.test(selection.archiveSha256)||!Array.isArray(selection.ids)||selection.ids.length<1||selection.ids.length>100||selection.ids.some(v=>!Number.isSafeInteger(v)||v<0)||new Set(selection.ids).size!==selection.ids.length))throw Error('Seleção de compactado inválida');return libraryCall('inspectCatalogArchive',id,selection);});
   handle('bulkProposals',(offset,query='')=>{if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');return libraryCall('bulkProposals',offset,query);});
-  handle('searchPlates',(query,offset,keys=null,branch=[],documentType='all',facets={})=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch,documentType,facets);});
-  handle('browsePlateFolders',(branch,offset,query,documentType='all')=>libraryCall('browsePlateFolders',branch,offset,query,documentType));
+  handle('searchPlates',(query,offset,keys=null,branch=[],documentType='all',facets={},graphical=false)=>{if(typeof query!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('Consulta inválida');return libraryCall('searchPlates',query,offset,keys,branch,documentType,facets,graphical===true);});
+  handle('browsePlateFolders',(branch,offset,query,documentType='all',graphical=false)=>libraryCall('browsePlateFolders',branch,offset,query,documentType,graphical===true));
   handle('readSchematicEvidence',(id,hash)=>libraryCall('readSchematicEvidence',id,hash));
   handle('openEquipmentFolder',async(id,sha256)=>{
     const folder=await libraryCall('equipmentFolder',id,sha256);

@@ -14,7 +14,8 @@ test('selection highlights only selected pad and matching net, not all pads on c
  assert.notEqual(pointTone(p27,s).color,pointTone(rf5,s).color);
 });
 test('component search and no-net pad selection do not impersonate electrical connectivity',()=>{
- assert.equal(pointRole(p28,{selected:null,net:null,part:'UE1'}),'component');
+ assert.equal(pointRole(p28,{selected:null,net:null,part:'UE1'}),'normal');
+ assert.equal(pointTone(p28,{selected:null,net:null,part:'UE1'}).color,boardColors.normal);
  const isolated={...p27,net:0};
  assert.equal(pointRole(isolated,{selected:isolated,net:null,part:'UE1'}),'selected');
  assert.equal(pointRole(p28,{selected:isolated,net:null,part:'UE1'}),'neutral');

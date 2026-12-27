@@ -1,4 +1,10 @@
 # UPStation local library v0.4
+
+## v0.5.14 — apresentação gráfica sem migração física
+- A hierarquia visual agrupa apenas por metadados de categoria/marca/modelo normalizados, com aliases conservadores. Cada ficha conserva a chave original, documentos, proveniência, SHA-256, revisão, confirmação e estado. Não reorganiza nem associa arquivos por imagem/nome. Os não classificados permanecem pesquisáveis.
+- Grade e lista são opções de apresentação; pesquisa global por padrão, restrição explícita à pasta, filtros atuais, favoritos e recentes preservados. As fotos/ícones são ativos locais licenciados, ilustrativos, e não fazem parte dos dados de identidade.
+- Diferenciar documentos disponíveis, candidatos, falhas e par previamente escolhido. Conferir dados técnicos sob demanda com SHA exato; não inferir presença de sequência nem buscar arquivos externos. Auditoria e pendências continuam disponíveis, nenhuma exclusão automática.
+
 Original sources are read-only. Never upload private files or move/delete originals automatically.
 Each source has a stable id, absolute local path and type (course, personal, incoming).
 Catalog entries contain path, source, name, kind, size, mtimeMs, sha256 and change. The v0.5.5 desktop catalog accepts only schematics and boardviews; firmware and archives are out of scope.

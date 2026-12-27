@@ -1,5 +1,12 @@
 # Histórico resumido
 
+## v0.5.14 — candidata
+- Biblioteca gráfica/compacta, navegação dinâmica, logos e fotos locais com créditos, aliases sem mesclar códigos ou revisões, busca global ou na pasta, situação dos documentos e dados técnicos verificáveis.
+- Referências mais cedo conforme a geometria na tela, seleção de componente pelo contorno, pads preservados, realce térmico visual, indicação de orientação refinada; halo de localização adaptativo e opcional, sem animação persistente.
+- Inspector fixo/flutuante/recolhido; atalhos, arraste, tamanho, transparência e restauração de posição persistentes.
+- Mantém procedimentos copy-only e SHA-256, revisão de duplicatas e origens, dados técnicos existentes. Metadados de versão 0.5.14; testes e empacotamento automatizados, publicação não autorizada nesta etapa.
+
+
 ## v0.5.11 — desenvolvimento (21/12/2026; não publicada)
 - Alternância TOP/BOTTOM com espelhamento automático quando as faces usam coordenadas alinhadas, ajuste manual por SHA e Espaço no canvas. A geometria nativa permanece intacta.
 - Contornos estimados discretos, corpo de três terminais quando houver oposição inequívoca e prioridade do clique nos pads reais.

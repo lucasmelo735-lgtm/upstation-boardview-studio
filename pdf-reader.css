@@ -225,3 +225,25 @@ body[data-pdf-window] header .brand small{display:none}
 #pdf-pages.pdfViewer .page{box-sizing:content-box}
 #pdf-pages .textLayer{letter-spacing:normal;word-spacing:normal;font-weight:normal;font-style:normal}
 #pdf-pages .textLayer .highlight.selected{outline-width:1px;outline-offset:0}
+
+/* v0.5.14: float without reserving a grid column. Existing tabs and forms are
+   never cloned or detached. Collapse exposes a compact direct-access rail. */
+#inspector-mode{width:auto;max-width:116px;margin:0;padding:5px;font-size:11px}
+#inspector-rail{position:absolute;right:5px;top:5px;z-index:7;display:flex;flex-direction:column;gap:3px;padding:3px;background:#242a2eeb;border:1px solid var(--line);border-radius:6px}
+#inspector-rail[hidden],.inspector-float-bar[hidden],.inspector-resize[hidden]{display:none!important}
+#inspector-rail button{width:29px;height:28px;padding:2px;font-weight:650}
+main>.workspace{position:relative}
+main.board-panels-floating:not(.pdf-open):not(.pdf-only){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+main.pdf-open.board-panels-floating{grid-template-columns:minmax(0,var(--reader-board,50fr)) 7px minmax(0,var(--reader-pdf,50fr));grid-template-rows:minmax(0,1fr)}
+main.pdf-open.board-panels-floating>#pdf-panel{grid-area:1/3}
+main.board-panels-floating:not(.pdf-only)>.right{position:absolute;z-index:10;grid-area:auto;left:var(--inspector-x,10px);top:var(--inspector-y,10px);width:var(--inspector-w,295px);height:var(--inspector-h,440px);max-width:calc(100% - 8px);max-height:calc(100% - 8px);opacity:var(--inspector-opacity,1);border:1px solid #687476;border-radius:8px;box-shadow:0 10px 30px #0008;display:flex}
+.inspector-float-bar{display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:5px;border-bottom:1px solid var(--line);flex:none;background:#222829}
+.inspector-float-bar button{font-size:10px;padding:4px}
+.inspector-float-bar button:first-child{cursor:move;touch-action:none;flex:1}
+.inspector-float-bar input{width:62px;margin:0;padding:0;accent-color:var(--accent)}
+.inspector-resize{align-self:flex-end;flex:none;cursor:nwse-resize;touch-action:none;font-size:15px;padding:0 7px;color:var(--muted);margin:2px}
+@media(max-width:650px){
+ main.pdf-open.board-panels-floating{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,var(--reader-board,50fr)) 7px minmax(0,var(--reader-pdf,50fr))}
+ main.pdf-open.board-panels-floating>#pdf-panel{grid-area:3/1}
+ #inspector-rail{top:5px}
+}

@@ -38,3 +38,6 @@ Preservar v0.5.10 pública, biblioteca local e arquivos privados. Testar em deve
 
 ## v0.5.12 — desenvolvimento e compilação autorizados
 Proprietário autorizou desenvolver e compilar web, Windows portátil e instalador. Não publicar, alterar main/Pages ou acervo. Visual bancado em geometria original, sem inferir dados elétricos. Roteiros separados, status e observações com remoção reversível; referências técnicas continuam distintas. Usar [build] com workflow de validação e auditoria. IA local, extração automática de componentes e sequências do PDF fora desta versão.
+
+## v0.5.14 — implementação, testes e compilação autorizados
+Proprietário autorizou v0.5.14 e solicitou somente envio de link do GitHub Actions, sem aguardar testes ou compilação. Usar [build] na develop-v0.5, testes Windows bloqueiam empacotamento se houver falhas. Não publicar, alterar main/Pages ou biblioteca real. Grade/lista e aliases visuais sem fundir chaves/revisões nem confirmar candidatos; preservar fluxo copy-only e SHA. Ativos locais com licenças e créditos. Sem IA, texturas ou exclusão em massa.

@@ -1,5 +1,11 @@
 # Validação
 
+## v0.5.14 — critérios de validação
+- Local: 121/123 testes Node aprovados, 2 omitidos pelo 7-Zip ausente, zero falhas. 41 testes Playwright descobertos; Chromium local indisponível. Novos ensaios: aliases sem unir identidades, busca/filtros, integridade e licença dos ativos, tamanho das referências, pads, pulso finito e GND/NC.
+- UI Windows: alternar grade e lista, confirmar carregamento offline das imagens no Electron e pacotes, modos do inspector com persistência e restauração, ativação/fim do pulso. Repetir toda a regressão da v0.5.13, PDF, associações, diagnóstico e importação. Workflow [build] deve bloquear pacote em qualquer falha.
+- Testes de bancada pendentes: placas densas, fontes GenCAD/PCB/BRD/BDV e PDFs reais; rolagem e zoom sem cintilação; desempenho do catálogo real. Preservar dados e originais.
+
+
 ## v0.5.11 — 21/12/2026
 - `npm run prepare:pdf` e `npm test`: 112 cenários, 110 aprovados, dois omitidos por falta do 7-Zip oficial, zero falhas. Fixtures sintéticas incluem decodificação SMD, divisor/feedback, orientação, pad hit, zoom PDF, contorno 3-pad, títulos, fichas consolidadas, filtros e registros de candidatos por hash.
 - Novo cenário Playwright: calculadora, duas alternâncias de face por teclado e seleção de texto com Ctrl+F. Execução local indisponível (launcher Chromium sem binário); executar CI Windows [test-v056] antes da release.

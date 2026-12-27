@@ -1,5 +1,9 @@
 # Roadmap v0.5.7
 
+## v0.5.14 — revisão final do escopo
+Grade gráfica com ativos locais, aliases de navegação e busca, fichas originais intactas, indicadores confirmados/candidatos, conferência de JSON somente sob demanda. Rótulos por pixels reais, contorno e halo temporário opt-in, painel híbrido. Preservar v0.5.13; executar lógica, UI, auditoria, pacote e instalador Windows antes de publicação separada. IA, extração automática, texturas, sincronização e limpeza destrutiva continuam fora do escopo.
+
+
 ## v0.5.11 — lote de bancada
 Priorizar integração com biblioteca consolidada, melhorias incrementais de visualização, ergonomia do PDF e calculadora manual. Não alterar geometria elétrica nem inferir identificações. Candidatos são alternativas até verificação explícita. Não migrar fisicamente múltiplas identidades confirmadas para uma única pasta sem schema e teste isolado. Filtro por presença de registros, formatos CAD/TVW incompatíveis e Google Drive ficam em etapas posteriores; requerem evidências/amostras ou projeto separado. Testar Windows, validar em bancada e solicitar autorização específica antes do empacotamento/publicação.
 

@@ -1,3 +1,4 @@
+import {matchesDisplayBranch,displayFolders,matchesDisplayQuery} from '../library-navigation.js';
 import {quarantineDuplicate,restoreDuplicate,listQuarantine} from '../library/quarantine.mjs';
 import {auditCollection} from '../library/acervo.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -394,14 +395,14 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
   const candidateRows=db.prepare(`SELECT d.id,d.data FROM documents d WHERE (${activeFilter}) AND ((json_extract(d.data,'$.candidate') IS NOT NULL) OR (json_extract(d.data,'$.identityStatus')='confirmed' AND NOT ${consolidated})) ORDER BY d.path`);
   const hasCandidateRows=db.prepare(`SELECT 1 FROM documents d WHERE ${activeFilter} AND json_extract(d.data,'$.candidate') IS NOT NULL LIMIT 1`);
   let projectionCache=null;
-  function combinedGroups(ids,query,branch,keys=null,filter='all',facets={}){
+  function combinedGroups(ids,query,branch,keys=null,filter='all',facets={},graphical=false){
     if(!projectionCache||projectionCache.ids!==ids||projectionCache.version!==candidateProjectionVersion){
       const groups=projectCandidateGroups(candidateRows.all(ids).map(row=>({...JSON.parse(row.data),id:row.id})));
       for(const g of groups){const old=g.documents.find(d=>d.identityStatus==='confirmed')?.equipmentKey;if(old&&old!==g.key&&resolveLegacyKey(ids,old)===g.key)g.legacyKey=old;}
       projectionCache={ids,version:candidateProjectionVersion,groups};
     }
     const groups=projectionCache.groups;
-    const selected=groups.filter(g=>matchCandidateGroup(g,query,branch,facets)&&documentFilter(g,filter)&&(keys===null||keys.includes(g.key)||g.legacyKey&&keys.includes(g.legacyKey)||g.legacyKeys?.some(k=>keys.includes(k))));
+    const selected=groups.filter(g=>(matchCandidateGroup(g,query,branch,facets)||graphical&&matchCandidateGroup(g,'',branch,facets)&&matchesDisplayQuery(g,query))&&documentFilter(g,filter)&&(keys===null||keys.includes(g.key)||g.legacyKey&&keys.includes(g.legacyKey)||g.legacyKeys?.some(k=>keys.includes(k))));
     selected.sort((a,b)=>(keys?Math.max(0,keys.indexOf(a.key))-Math.max(0,keys.indexOf(b.key)):0)||String(a.boardCode).localeCompare(String(b.boardCode))||a.key.localeCompare(b.key));
     return selected;
   }
@@ -1096,12 +1097,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
       }
       return prepared;
     },
-    browsePlateFolders(branch=[],offset=0,query='',documentType='all'){
+    browsePlateFolders(branch=[],offset=0,query='',documentType='all',graphical=false){
       const filter=validBranch(branch);
       if(!['all','boardview','schematic','both'].includes(documentType))throw Error('Filtro documental inválido');
       if(!Number.isSafeInteger(offset)||offset<0||typeof query!=='string'||query.length>240)throw Error('Consulta inválida');
       if(branch.length===3)return {total:0,folders:[]};
       const ids=JSON.stringify(listSources().map(root=>root.id)),q=query.trim().toLowerCase(),normal=normalizeBoardQuery(q);
+      if(graphical===true){const folders=displayFolders(combinedGroups(ids,q,[],null,documentType,{},true),branch);return {total:folders.length,folders:folders.slice(offset,offset+50)};}
       if(hasCandidateRows.get(ids)||documentType!=='all'){
         const groups=combinedGroups(ids,q,branch,null,documentType),field=['category','manufacturer','family'][branch.length],counts=new Map();
         for(const group of groups){const names=new Set(group.documents.filter(d=>(d.candidate||d.layout===3)&&d.change!=='unavailable'&&branch.every((v,i)=>String(d[['category','manufacturer','family'][i]]||'')===v)).map(d=>d[field]||''));for(const name of names)counts.set(name,(counts.get(name)||0)+1);}
@@ -1124,12 +1126,13 @@ export function openLibrary(database, { loadPdf, getSources, saveSources, getEvi
       if(relative(folder,await realpath(folder))!==''||!(await stat(folder)).isDirectory())throw Error('Pasta alterada');
       return folder;
     },
-    searchPlates(query,offset=0,keys=null,branch=[],documentType='all',facets={}) {
+    searchPlates(query,offset=0,keys=null,branch=[],documentType='all',facets={},graphical=false) {
       const q=query.trim().slice(0,240).toLowerCase(),normal=normalizeBoardQuery(q),ids=JSON.stringify(listSources().map(root=>root.id));
       if(keys!==null&&(!Array.isArray(keys)||keys.length>2000||keys.some(k=>typeof k!=='string'||k.length>2500)))throw Error('Filtro inválido');
       if(!['all','boardview','schematic','both'].includes(documentType))throw Error('Filtro documental inválido');
       validBranch(branch);
       if(!facets||typeof facets!=='object'||Array.isArray(facets)||Object.entries(facets).some(([k,v])=>!['category','manufacturer','model','revision'].includes(k)||typeof v!=='string'||v.length>120))throw Error('Filtros inválidos');
+      if(graphical===true){const results=combinedGroups(ids,q,[],keys,documentType,facets,true).filter(g=>matchesDisplayBranch(g,branch));return {total:results.length,groups:results.slice(offset,offset+30),linkError};}
       if(hasCandidateRows.get(ids)||documentType!=='all'||Object.values(facets).some(Boolean)){
         const results=combinedGroups(ids,q,branch,keys,documentType,facets);
         return {total:results.length,groups:results.slice(offset,offset+30),linkError};

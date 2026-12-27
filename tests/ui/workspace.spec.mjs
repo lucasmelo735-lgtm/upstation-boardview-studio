@@ -109,8 +109,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.13');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.13');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.14');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.14');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -447,7 +447,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.13');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.14');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -812,7 +812,12 @@ test('desktop physical library uses four required identification fields and cons
   expect(await readFile(join(pdfs,'EDM-010_manual.pdf'))).toEqual(syntheticPdf());
   if(!await page.locator('[data-role=folder-tree]').evaluate(d=>d.open))await page.getByText('Navegar por pastas',{exact:true}).click();
   await page.getByRole('button',{name:'Videogame (1)',exact:true}).click();
+  await expect.poll(()=>page.getByRole('button',{name:'Sony (1)',exact:true}).locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole('button',{name:'Sony (1)',exact:true}).click();
+  await expect.poll(()=>page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  await page.getByRole('button',{name:'Lista compacta',exact:true}).click();
+  await expect(page.getByRole('button',{name:'PlayStation 5 (1)',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Grade gráfica',exact:true}).click();
   await page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Caminho da biblioteca'})).toContainText('PlayStation 5');
   await expect(page.locator('.equipment-card')).toHaveCount(1);
@@ -1241,7 +1246,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.13');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.14');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1427,4 +1432,29 @@ test('v0.5.13 component coloring can be disabled and persists',async({page})=>{
  await page.getByRole('button',{name:'Aparência',exact:true}).click();
  await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
  await expect(page.getByLabel('Colorir corpos por tipo')).not.toBeChecked();
+});
+
+test('v0.5.14 inspector modes preserve one inspector, collapsed rail, float movement and reset',async({page})=>{
+ await page.setViewportSize({width:1280,height:800});await page.goto('/');
+ const mode=page.getByLabel('Modo do painel da placa');
+ await expect(mode).toHaveValue('fixed');
+ await mode.selectOption('collapsed');await expect(page.locator('aside.right')).toBeHidden();await expect(page.locator('#inspector-rail')).toBeVisible();
+ await page.getByRole('button',{name:'Exibir painel: Medições'}).click();await expect(mode).toHaveValue('fixed');await expect(page.locator('#panel-measurements')).toBeVisible();
+ await mode.selectOption('floating');await expect(page.locator('aside.right')).toBeVisible();await expect(page.locator('main')).toHaveClass(/board-panels-floating/);
+ const before=await page.locator('aside.right').boundingBox();await page.getByRole('button',{name:'Mover painel'}).press('ArrowLeft');const after=await page.locator('aside.right').boundingBox();expect(after.x).toBeLessThan(before.x);
+ await page.getByLabel('Opacidade do painel flutuante').fill('0.65');await expect(page.locator('aside.right')).toHaveCSS('opacity','0.65');
+ await page.reload();await expect(mode).toHaveValue('floating');await expect(page.locator('aside.right')).toHaveCSS('opacity','0.65');
+ await page.getByRole('button',{name:'Restaurar posição'}).click();await expect(page.locator('aside.right')).toHaveCSS('opacity','1');
+ await mode.selectOption('fixed');await expect(page.locator('aside.right')).toHaveCount(1);await expect(page.locator('main')).not.toHaveClass(/board-panels-floating/);
+});
+test('v0.5.14 optional pulse ends and selection does not animate indefinitely',async({page})=>{
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await page.locator('#location-pulse-enabled').check();
+ await page.locator('dialog[open]').getByRole('button',{name:'Fechar',exact:true}).click();
+ await page.emulateMedia({reducedMotion:'no-preference'});const activated=await page.evaluate(async()=>{const m=await import('/app.js');return m.exactBoardTarget('R1',true)&&!document.getElementById('location-pulse').hidden;});expect(activated).toBe(true);
+ await expect(page.locator('#location-pulse')).toBeHidden({timeout:3000});
+ await expect(page.locator('#selection')).toContainText('R1');
 });
