@@ -1460,6 +1460,7 @@ test('v0.5.14 optional pulse ends and selection does not animate indefinitely',a
 });
 
 test('v0.5.15 authored diagnostic imports name and keeps measurement results separate',async({page})=>{
+ await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#tab-diagnostic').click();
