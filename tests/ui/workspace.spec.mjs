@@ -23,6 +23,17 @@ async function openPdfSearch(page){
 }
 
 
+async function openTechnicalSettings(page,legacy=false){
+ await page.locator('#tab-diagnostic').click();
+ const settings=page.locator('#technical-settings');
+ if(!await settings.isVisible())await page.getByRole('button',{name:'Gerenciar dados técnicos'}).click();
+ if(legacy&&!await settings.locator('details').filter({has:page.getByText('Registros e roteiros anteriores',{exact:true})}).evaluate(d=>d.open))await settings.getByText('Registros e roteiros anteriores',{exact:true}).click();
+ return settings;
+}
+async function closeTechnicalSettings(page){
+ const settings=page.locator('#technical-settings');if(await settings.isVisible())await settings.getByRole('button',{name:'Fechar',exact:true}).click();
+}
+
 async function bench(page) {
   await page.locator('#file').setInputFiles(file('synthetic.bdv', syntheticBoard));
   await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
@@ -109,8 +120,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.15');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.15');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.16');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.16');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -155,7 +166,9 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await page.locator('#library-panel .equipment-card').getByRole('button',{name:'Abrir equipamento',exact:true}).click();
     await expect(page.locator('#filename')).toHaveText('EDM-044-synthetic.bdv');
     await page.locator('#tab-diagnostic').click();
+    await openTechnicalSettings(page,true);
     await expect(page.getByText('Start sintético',{exact:true})).toBeVisible();
+    await closeTechnicalSettings(page);
     await bench(page);
     await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
     // Restore a previous measurement version and confirm both storage layers agree.
@@ -169,6 +182,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#history')).toContainText('4.4 V');
     await expect.poll(()=>page.evaluate(async hash=>(await window.upstationLibrary.readRecord(hash,'measurements'))?.measurements?.length,hash)).toBe(2);
     await page.locator('#tab-diagnostic').click();
+    await openTechnicalSettings(page);
     await page.getByRole('button',{name:'Backup técnico',exact:true}).click();
     await page.getByRole('button',{name:'Consultar versões locais',exact:true}).click();
     const recovery=page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Backups locais da placa'})});
@@ -177,7 +191,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await recovery.getByRole('button',{name:'Restaurar esta versão'}).click();
     await expect(recovery).toContainText('Versão restaurada.');
     await recovery.getByRole('button',{name:'Fechar',exact:true}).click();
-    await page.locator('dialog[open]').getByRole('button',{name:'Fechar',exact:true}).click();
+    await page.locator('dialog[open]').filter({has:page.getByRole('heading',{name:'Backup e restauração'})}).getByRole('button',{name:'Fechar',exact:true}).click();
+    await closeTechnicalSettings(page);
     await expect(page.locator('#history')).not.toContainText('4.4 V');
     await expect(page.locator('#history')).toContainText('3.3 V');
     await expect.poll(()=>page.evaluate(async hash=>(await window.upstationLibrary.readRecord(hash,'measurements'))?.measurements?.length,hash)).toBe(1);
@@ -420,8 +435,9 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await expect(page.locator('#filename')).toHaveText('first.bdv');
  await page.locator('#import').setInputFiles(json('route.json',{board:{sha256:hash},requests:[{net:'GND',instruction:'Verificar GND',stage:'standby'}]}));
  await expect(page.locator('#requests')).toContainText('Verificar GND');
- await page.locator('#tab-diagnostic').click();
+ await openTechnicalSettings(page,true);
  await page.getByRole('button',{name:'Correto Verificar GND',exact:true}).click();
+ await closeTechnicalSettings(page);
  await page.locator('#file').setInputFiles(file('second.bdv',syntheticNetBoard));
  await expect(page.locator('#filename')).toHaveText('second.bdv');
  await page.getByRole('button',{name:'Comparar placas',exact:true}).click();
@@ -433,12 +449,16 @@ test('multiple board tabs, comparison, manual route progress and restoration',as
  await compare.getByRole('button',{name:'Fechar',exact:true}).click();
  await page.locator('#board-tabs').getByRole('button',{name:'first.bdv',exact:true}).click();
  await expect(page.locator('#filename')).toHaveText('first.bdv');
+ await openTechnicalSettings(page,true);
  await expect(page.getByRole('button',{name:'Correto Verificar GND',exact:true})).toHaveAttribute('aria-pressed','true');
+ await closeTechnicalSettings(page);
  await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise(resolve=>{const q=indexedDB.open('upstation-boardview',1);q.onsuccess=()=>resolve(q.result);});return await new Promise(resolve=>{const q=db.transaction('session').objectStore('session').get('tabs');q.onsuccess=()=>{resolve(q.result?.tabs?.length||0);db.close();};});})).toBe(2);
  await page.reload();
  await expect(page.locator('#board-tabs')).toContainText('first.bdv');
  await expect(page.locator('#board-tabs')).toContainText('second.bdv');
+ await openTechnicalSettings(page,true);
  await expect(page.getByRole('button',{name:'Correto Verificar GND',exact:true})).toHaveAttribute('aria-pressed','true');
+ await closeTechnicalSettings(page);
  await page.locator('#board-tabs').getByRole('button',{name:'Fechar second.bdv',exact:true}).click();
  await expect(page.locator('#board-tabs')).not.toContainText('second.bdv');
 });
@@ -447,7 +467,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.15');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.16');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -815,9 +835,11 @@ test('desktop physical library uses four required identification fields and cons
   await expect.poll(()=>page.getByRole('button',{name:'Sony (1)',exact:true}).locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole('button',{name:'Sony (1)',exact:true}).click();
   await expect.poll(()=>page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Lista compacta',exact:true}).click();
   await expect(page.getByRole('button',{name:'PlayStation 5 (1)',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Grade gráfica',exact:true}).click();
+  await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Caminho da biblioteca'})).toContainText('PlayStation 5');
   await expect(page.locator('.equipment-card')).toHaveCount(1);
@@ -1246,7 +1268,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.15');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.16');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1340,6 +1362,7 @@ test('v0.5.12 independent route import, result, removal and undo',async({page})=
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#tab-diagnostic').click();
  const route=(label)=>({board:{sha256:hash},requests:[{net:'GND',instruction:label,stage:'standby'}]});
+ await openTechnicalSettings(page,true);
  await page.locator('#import').setInputFiles(json('first.json',route('Etapa A')));
  await page.getByRole('button',{name:'Incorreto Etapa A'}).click();
  await expect(page.getByRole('button',{name:'Incorreto Etapa A'})).toHaveAttribute('aria-pressed','true');
@@ -1353,7 +1376,9 @@ test('v0.5.12 independent route import, result, removal and undo',async({page})=
  await page.getByRole('button',{name:'Remover roteiro',exact:true}).click();
  await page.getByRole('dialog',{name:'Confirmar alteração do roteiro'}).getByRole('button',{name:'Confirmar',exact:true}).click();
  await expect(page.locator('#requests')).toContainText('Etapa B');
+ await closeTechnicalSettings(page);
  await page.getByRole('button',{name:'Desfazer',exact:true}).click();
+ await openTechnicalSettings(page,true);
  await expect(page.getByLabel('Roteiro ativo').locator('option')).toHaveCount(2);
  await page.getByLabel('Roteiro ativo').selectOption({label:'first'});
  await expect(page.getByRole('button',{name:'Incorreto Etapa A'})).toHaveAttribute('aria-pressed','true');
@@ -1459,18 +1484,31 @@ test('v0.5.14 optional pulse ends and selection does not animate indefinitely',a
  await expect(page.locator('#selection')).toContainText('R1');
 });
 
-test('v0.5.15 authored diagnostic imports name and keeps measurement results separate',async({page})=>{
+test('v0.5.16 symptom-first diagnostic: exact target, protected references and independent case results',async({page})=>{
  await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#tab-diagnostic').click();
  await expect(page.locator('.technical-panel').first()).toContainText('Nenhum diagnóstico cadastrado');
+ await expect(page.getByRole('button',{name:'Backup técnico',exact:true})).toBeHidden();
+ const settings=await openTechnicalSettings(page);
+ await expect(settings.getByText('Proteger listagens técnicas contra edição')).toBeVisible();
+ await expect(settings.getByRole('checkbox').first()).toBeChecked();
+ await expect(settings.getByRole('button',{name:'+ Novo método',exact:true})).toBeHidden();
  page.once('dialog',d=>d.accept());
- await page.getByLabel('Importar conhecimento v0.5.15').setInputFiles(json('method.json',{schema:'upstation-technical/v1',board:{sha256:hash},methods:[{id:'test-method',version:1,title:'Teste sintético',kind:'symptom',steps:[{id:'one',instruction:'Primeiro teste',status:'inferred',evidence:[]},{id:'two',instruction:'Segundo teste',status:'inferred',evidence:[]}]}]}));
- await page.locator('#panel-diagnostic .technical-panel summary').filter({hasText:'Teste sintético'}).click();
- await expect(page.locator('.technical-activity')).toContainText('Primeiro teste');
+ await page.getByLabel('Importar material técnico').setInputFiles(json('method.json',{schema:'upstation-technical/v1',board:{sha256:hash},methods:[{id:'test-method',version:1,title:'START · Standby',kind:'start',routes:['standby'],steps:[{id:'one',signal:'GND',reference:'0 V',instruction:'Primeiro teste',status:'documented',evidence:['synthetic'],condition:'Standby',target:{kind:'net',id:'2'}},{id:'two',signal:'Segundo sinal',reference:'3,3 V',instruction:'Segundo teste',status:'inferred',evidence:[]}]}]}));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(1);
+ await closeTechnicalSettings(page);
+ await page.getByRole('button',{name:'Não liga',exact:true}).click();
+ await expect(page.locator('.diagnostic-signal')).toContainText('GND');
+ await expect(page.locator('.diagnostic-signal')).toContainText('0 V');
  await page.getByRole('button',{name:'✓ Correto',exact:true}).click();
- await expect(page.locator('.technical-activity')).toContainText('Segundo teste');
+ await expect(page.locator('.diagnostic-signal')).toContainText('Segundo sinal');
+ await page.locator('.diagnostic-step').first().click();
+ await expect(page.locator('.diagnostic-signal')).toContainText('GND');
+ await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
+ await page.getByRole('button',{name:'Imagem no fundo',exact:true}).click();
+ await expect(page.locator('.diagnostic-home')).toContainText('Nenhuma sequência cadastrada');
  const saved=await page.evaluate(h=>({knowledge:JSON.parse(localStorage.getItem('upstation-technical:'+h)),activity:JSON.parse(localStorage.getItem('upstation-technical-activity:'+h))}),hash);
  expect(saved.knowledge.methods[0].steps[0].result).toBeUndefined();
  expect(Object.values(saved.activity)[0].results.one.result).toBe('correct');

@@ -191,3 +191,6 @@ Proteção adicional do primeiro lote: PDF sem código no nome/pasta passa a rec
 
 ## v0.5.12 — candidato à compilação (24/12/2026)
 Base ff6289fa368ff5f5bf481c83799460d499653bcd. Alterações de visualização e diagnóstico, instalador NSIS e testes novos; 113/115 lógica local, 2 omitidos por ausência do decoder oficial, zero falhas; 37 cenários UI descobertos. CI Windows solicitado mediante autorização de compilação. Não publicado; versões anteriores preservadas. 
+
+## v0.5.16 — desenvolvimento (28/12/2026)
+Interface simplificada de diagnóstico e biblioteca. Listagens acionadas por vínculo explícito de sintoma, por SHA. Proteção padrão de edição, resultados separados; nenhuma alteração no acervo real nem nos arquivos de placa. Não há autorização de compilação/publicação nesta etapa; execução de testes apenas na branch de desenvolvimento. Materiais técnicos antigos precisam de campos curtos e vínculos de sintomas para aparecer no novo fluxo.

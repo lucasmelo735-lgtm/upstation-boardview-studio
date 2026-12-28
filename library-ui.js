@@ -40,15 +40,14 @@ function updateGraphicView(){panel.classList.toggle('graphic-library',graphicVie
 graphicSwitch.onclick=()=>{graphicView=!graphicView;try{localStorage.setItem('upstation-library-view',graphicView?'graphic':'compact');}catch{}updateGraphicView();void search();};
 const creditsButton=itemButton('Créditos das imagens',()=>{const d=document.createElement('dialog');d.className='library-credits';d.append(line('Imagens locais para identificação visual. As marcas pertencem aos respectivos proprietários.'),line('Logos: Simple Icons, CC0-1.0 · '+graphicCredits.logoSource));for(const p of graphicCredits.photos)d.append(line(p.title+' — '+p.author+' · '+p.license+' · '+p.changes),line(p.source+' · '+p.licenseUrl));d.append(itemButton('Fechar',()=>d.close()));panel.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();});
 management.append(creditsButton);
-const inspectButton=itemButton('Pendências',()=>{if(get('review').hidden)action('review').click();else get('review').scrollIntoView({block:'start'});});
-inspectButton.disabled=!api?.reviewQueue;graphicSwitch.disabled=!api?.browsePlateFolders;
-const formatControls=document.createElement('div');formatControls.className='library-view-controls';formatControls.append(graphicSwitch,inspectButton);
+graphicSwitch.disabled=!api?.browsePlateFolders;
+const formatControls=document.createElement('div');formatControls.className='library-view-controls';management.append(graphicSwitch);
 filters.after(formatControls);updateGraphicView();
 const globalScopeLabel=document.createElement('label'),searchHere=document.createElement('input');searchHere.type='checkbox';searchHere.setAttribute('aria-label','Pesquisar somente nesta pasta');globalScopeLabel.className='library-search-here';globalScopeLabel.append(searchHere,document.createTextNode(' Somente nesta pasta'));globalScopeLabel.hidden=true;formatControls.append(globalScopeLabel);
 searchHere.onchange=()=>{if(!searchHere.checked&&get('query').value.trim())folderBranch=[];plateOffset=folderOffset=0;void search();};
 const advanced=document.createElement('details');advanced.className='library-advanced';
 advanced.innerHTML='<summary>Mais filtros</summary><div class="row"><label>Categoria <input data-facet="category" maxlength="120"></label><label>Marca <input data-facet="manufacturer" maxlength="120"></label><label>Modelo <input data-facet="model" maxlength="120"></label><label>Revisão <input data-facet="revision" maxlength="120"></label><button type="button">Limpar</button></div>';
-filters.after(advanced);
+management.append(advanced);
 const currentFacets=()=>Object.fromEntries([...advanced.querySelectorAll('[data-facet]')].map(x=>[x.dataset.facet,x.value.trim()]));
 let facetTimer;
 advanced.addEventListener('input',()=>{clearTimeout(facetTimer);facetTimer=setTimeout(()=>{plateOffset=folderOffset=0;void search();},200);});
@@ -407,9 +406,9 @@ function renderPlates(result,seq){
   if(group.candidateGroup||group.documents.some(d=>d.candidate))addBadge('Candidatos para revisão','candidate');
   if(group.identityConflict)addBadge('Identidades divergentes','candidate');
 
-  const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Documentos e alternativas';detail.append(summary);
+  const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Detalhes e documentos';detail.append(summary);
   const displayed=group.documents.filter(d=>!d.candidate||!group.documents.some(v=>v.kind===d.kind&&v.sha256===d.sha256&&v.identityStatus==='confirmed'&&availableDoc(v)));
-  const preferred=preferredDocs(group);if(preferred.confirmedPair&&boards.some(d=>availableDoc(d)&&d.sha256===preferred.board)&&pdfs.some(d=>availableDoc(d)&&d.sha256===preferred.pdf))addBadge('Par escolhido','available');
+  const preferred=preferredDocs(group);
   for(const row of displayed){const l=line(displayName(row)+(row.revision?' · rev. '+row.revision:'')+(row.candidate?' · candidato':'')+((row.kind==='boardview'&&preferred.board===row.sha256||row.kind==='schematic'&&preferred.pdf===row.sha256)&&preferred.confirmedPair?' · par escolhido':'')+(row.indexError?' · falha de leitura':'')+(row.candidate?.staticBoard?' · PDF estático':'')+(row.virtual?' · vínculo local':'')+(row.change==='unavailable'?' · indisponível':''));l.title=[row.path,...(row.candidate?.origins||[]).map(o=>o.archive+' / '+o.entry)].join('\n');
    if(group.candidateGroup&&row.change!=='unavailable')l.append(' ',itemButton('Abrir',()=>openCandidatePlate(group,row.kind==='boardview'?row:null,row.kind==='schematic'?row:null)));
    if(api.readSchematicEvidence&&row.kind==='schematic'&&!row.candidate?.staticBoard&&row.change!=='unavailable')l.append(' ',itemButton('Referências',()=>viewSchematicEvidence(row)));
@@ -426,7 +425,7 @@ function renderPlates(result,seq){
     try{const record=technicalBoard.candidate&&api.candidateRecords?await api.candidateRecords(technicalBoard.id,technicalBoard.sha256):await api.equipmentRecordsByHash(technicalBoard.sha256);
      if(record?.sha256!==technicalBoard.sha256){feedback.textContent='Registros não localizados de forma inequívoca.';return;}
      const kinds=record.records.filter(r=>r.data?.board?.sha256===technicalBoard.sha256);
-     const start=kinds.some(r=>/^Sequencia_Start/i.test(r.name)&&Array.isArray(r.data.requests)&&r.data.requests.length);
+     const start=kinds.some(r=>(/^Sequencia_Start/i.test(r.name)&&Array.isArray(r.data.requests)&&r.data.requests.length)||r.data.kind==='start-sequence'||r.data.methods?.some(m=>m.kind==='start'));
      if(start&&!badges.querySelector('[data-start]')){addBadge('Start vinculado por SHA','available');badges.lastChild.dataset.start='true';}
      feedback.textContent=(kinds.length?kinds.map(r=>r.name).join(' · '):'Nenhum JSON vinculado encontrado.')+(record.warnings?.length?' · '+record.warnings.length+' aviso(s)':'');
     }catch(e){feedback.textContent=friendlyError(e.message);}finally{inspect.disabled=false;}
@@ -443,7 +442,7 @@ function renderPlates(result,seq){
   if(api.excludeCatalog&&available)detail.append(removalButton(available,'folder'));
   const primary=itemButton('Abrir equipamento',async()=>{primary.disabled=true;try{await choosePlate(group);}catch(e){status(e.message);}finally{primary.disabled=false;}});primary.disabled=!group.documents.some(availableDoc);primary.className='primary';
   const fav=itemButton(preferred.favorite?'★':'☆',()=>{saveWorkspace(group.key,{favorite:!preferred.favorite});void search();});fav.className='equipment-favorite';fav.title=fav.textContent==='★'?'Remover dos favoritos':'Adicionar aos favoritos';fav.setAttribute('aria-label',fav.title);fav.setAttribute('aria-pressed',String(fav.textContent==='★'));
-  item.append(title,fav,info,badges,primary,detail);box.append(item);
+  item.ondblclick=e=>{if(!primary.disabled&&!e.target.closest('button,summary,details,a,input'))primary.click();};item.append(title,fav,info,badges,primary,detail);box.append(item);
  }
  if(!result.groups.length)box.append(line(get('scope').value==='favorites'?'Nenhum favorito nesta busca.':get('scope').value==='recent'?'Nenhum equipamento recente nesta busca.':'Nenhuma placa corresponde à busca e aos filtros.'));
  const previous=itemButton('Anterior',()=>{plateOffset=Math.max(0,plateOffset-30);void search();}),next=itemButton('Próxima',()=>{plateOffset+=30;void search();});previous.disabled=plateOffset===0;next.disabled=plateOffset+30>=result.total;

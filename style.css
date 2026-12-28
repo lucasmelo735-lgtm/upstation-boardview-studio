@@ -164,3 +164,43 @@ header>.archive-open{flex:0 0 auto;width:auto;margin:0;white-space:nowrap}
 .technical-dialog {width:min(660px,90vw);max-height:85vh;overflow:auto;}
 .technical-dialog form {display:grid;gap:8px;}
 .technical-dialog fieldset{display:grid;gap:6px;min-width:0;}
+
+/* Bancada: o conteúdo técnico primário é uma lista, não um formulário. */
+.inspector-body{overflow-x:hidden}
+#panel-diagnostic{position:relative;min-width:0;overflow-wrap:anywhere}
+.technical-menu-button{position:absolute;right:0;top:0;padding:2px 9px;min-height:25px;font-size:18px;line-height:1;background:none}
+.diagnostic-heading{display:flex;align-items:center;gap:6px;min-width:0;padding-right:34px;min-height:30px}
+.diagnostic-heading strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.diagnostic-heading small{white-space:nowrap;font-variant-numeric:tabular-nums}
+.diagnostic-heading button{padding:2px 8px}
+.diagnostic-tabs,.diagnostic-marks,.diagnostic-nav{display:flex;gap:4px;margin:6px 0}
+.diagnostic-tabs button,.diagnostic-marks button,.diagnostic-nav button{flex:1;min-width:0;padding:6px 3px;white-space:normal;font-size:11px}
+.diagnostic-tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.diagnostic-symptoms{display:grid;gap:4px;margin-top:8px}
+.diagnostic-method{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:7px 8px;margin-bottom:3px}
+.diagnostic-current{border:1px solid var(--line);border-radius:6px;padding:9px;background:var(--bg);min-width:0}
+.diagnostic-signal{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.diagnostic-signal strong{font-size:13px;min-width:0}
+.diagnostic-signal span{font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.diagnostic-locate{margin-top:5px;font-size:11px}
+.diagnostic-marks [data-result=correct][aria-pressed=true]{background:#324c2d;color:#c1f6a0;border-color:#90c76e}
+.diagnostic-marks [data-result=incorrect][aria-pressed=true]{background:#562f32;color:#ffb8b8;border-color:#e07676}
+.diagnostic-source{font-size:11px;color:var(--muted);margin:6px 0}
+.diagnostic-source summary{cursor:pointer}
+.diagnostic-steps{display:grid;margin-top:7px;gap:0}
+.diagnostic-step{display:grid;grid-template-columns:16px minmax(0,1fr) minmax(48px,auto);gap:6px;align-items:center;text-align:left;min-width:0;width:100%;padding:6px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;white-space:normal;font-size:11px}
+.diagnostic-step span{min-width:0;overflow-wrap:anywhere}
+.diagnostic-step span:last-child{text-align:right;max-width:88px;font-variant-numeric:tabular-nums}
+.diagnostic-step[aria-current=step]{box-shadow:inset 2px 0 var(--accent);background:#39463b;color:var(--accent)}
+.diagnostic-step[data-result=correct] .diagnostic-result{color:#a4df8f}
+.diagnostic-step[data-result=incorrect] .diagnostic-result{color:#ff9d9d}
+#technical-settings{width:min(520px,92vw);overflow:auto;max-height:85vh}
+#technical-settings h2{font-size:17px;margin:0 0 12px}
+#technical-settings>button,#technical-settings>.file,#technical-settings>.technical-management{margin:5px 0}
+.technical-management{display:grid;gap:6px}
+.technical-manage-row{padding:5px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:5px}
+.technical-manage-row strong{flex-basis:100%;overflow-wrap:anywhere}
+.technical-dialog .route-check{display:flex;align-items:center;gap:6px}
+.technical-dialog .route-check input{width:auto;flex:none}
+#technical-settings details{overflow-wrap:anywhere}
+#technical-settings .row{flex-wrap:wrap}

@@ -158,3 +158,9 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - Diagnóstico por roteiro separado, estados correto/incorreto/pendente e legado concluído sem classificação, observações opcionais, filtro, localização, reordenação, reinício, remoção com confirmação e desfazer/refazer. Importação oferece substituir, separar ou cancelar; exportação JSON de sessão existente inclui grupos e estados. Não modifica os documentos nem as referências de bancada.
 - Windows: alvo NSIS assistido por máquina além do portátil, associação de extensões reconhecidas; aplicação não assinada; teste de instalação silenciosa e execução no CI. Sem publicação automática.
 - Não inclui IA, extração de PDF, classificação adicional de vias/pontos de teste sem dados explícitos nem redesign amplo da barra; ajustes responsivos existentes preservados.
+
+## 0.5.16 — desenvolvimento
+- Diagnóstico por sintomas, START e circuitos; sinal/referência em lista clicável, indicação de resultado por análise e localização automática.
+- Referências no desenho somente em pads com evidência e condição explícitas; detalhes recolhidos.
+- Menu discreto de administração com edição protegida por padrão, importação unificada, backups e ferramentas antigas preservadas.
+- Biblioteca mais compacta, manutenção e filtros avançados recolhidos, remoção de atalho redundante de pendências e abertura por duplo clique.

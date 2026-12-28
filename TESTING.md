@@ -163,3 +163,6 @@ Reforço: teste de PDF com nome genérico e código único no texto, boardview b
 
 ## v0.5.12 — validação inicial
 115 testes locais: 113 aprovados, zero falhas, 2 omitidos por ausência do 7-Zip oficial. Inclui seleção geométrica preservada, atenuação visual GND, marcador e isolamento dos roteiros. 37 cenários UI descobertos (2 novos), execução local indisponível: Chromium wrapper sem binário. CI Windows deve executar todos, auditoria, empacotamento, instalação e teste do aplicativo instalado, gerar ZIP web e checksums. Teste visual com placas reais e migração de perfil de produção ainda pendentes.
+
+## v0.5.16
+Testes de lógica: roteamento explícito, compatibilidade com registro antigo sem inferência, validação de campos e sobreposição restrita a pad/condição/evidência. Teste UI: botão de sintoma, entrada compacta, marcação separada, ausência de backlight sem cadastro e proteção padrão. A suíte Windows/Chromium deve ser executada no CI antes de liberar compilação.

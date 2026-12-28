@@ -167,3 +167,6 @@ Escopo: integração de Documentos_Candidatos.json v1; busca normal por código 
 
 ## v0.5.12
 Escopo imediato: renderização, checklist de diagnóstico, instalador Windows. v0.5.13: extração convencional de componentes/valores do PDF; v0.5.14: referências documentadas e sequências explícitas; IA opcional futura. Validar em placas reais antes de tornar pública. 
+
+## v0.5.16 — bancada simplificada
+Priorizar a navegação por defeito e a lista técnica curta, sem novas funções de bancada. Dados de sintoma/condição devem ser declarados pelos autores dos registros; materiais antigos sem essa informação não são classificados automaticamente. Manutenção e edição em configuração discreta, leitura preservada. Testes Windows e revisão visual antes de autorizar compilação/publicação.

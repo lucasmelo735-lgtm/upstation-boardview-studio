@@ -115,3 +115,18 @@
 #library-panel .equipment-badge.missing{color:#b2babd;border-color:#4d5558}
 #library-panel .library-credits{max-width:min(760px,92vw);max-height:80vh;overflow:auto;overflow-wrap:anywhere}
 @media(max-width:650px){#library-panel.graphic-library [data-role=folder-children]{grid-template-columns:repeat(3,minmax(0,1fr));max-height:35vh}#library-panel.graphic-library .library-folder{min-height:85px}.library-folder-name{font-size:11px}#library-panel .library-folder-art.photo{height:45px}#library-panel .library-folder-art{width:45px;height:35px}}
+
+/* Navegação compacta do acervo; administração continua recolhida. */
+#library-panel .library-view-controls:has(.library-search-here[hidden]){display:none}
+#library-panel .library-management{max-width:min(520px,85vw)}
+#library-panel .library-management .library-advanced{margin:6px 0}
+#library-panel.graphic-library [data-role=folder-children]{grid-template-columns:repeat(auto-fill,minmax(min(160px,46%),1fr));gap:5px;max-height:260px}
+#library-panel.graphic-library .library-folder{min-height:66px;padding:6px 8px;display:grid;grid-template-columns:45px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;text-align:left;justify-items:start}
+#library-panel .library-folder-art,#library-panel .library-folder-art.brand-logo,#library-panel .library-folder-art.photo{width:45px;height:38px;max-width:100%;grid-row:1/3;align-self:center}
+#library-panel .library-folder-name{align-self:end;overflow-wrap:anywhere}
+#library-panel .library-folder small{align-self:start}
+#library-panel .equipment-card{padding:7px 3px;gap:2px 8px}
+#library-panel .equipment-card strong{font-size:14px}
+#library-panel .equipment-card details:not([open]){font-size:11px}
+#library-panel .equipment-badge{font-size:10px;padding:1px 4px}
+#library-panel .library-search-here{margin:0}

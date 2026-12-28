@@ -10,6 +10,33 @@ const evidence=v=>list(v,30)&&v.every(s=>text(s));
 const states=['inferred','documented','repair-observed','validated'];
 const validEvidence=x=>states.includes(x.status)&&evidence(x.evidence)&&(x.status==='inferred'||x.evidence.length>0);
 const keys=['corrections','methods','repairs','profiles'];
+// Routing is authored, not inferred from a symptom or a component's name.
+export const diagnosticRoutes=Object.freeze([
+ ['standby','Não liga','START · Standby'],['post-standby','Liga e desliga','START · Pós-standby'],
+ ['backlight','Imagem no fundo','Backlight'],['no-image','Liga sem imagem','Imagem'],
+ ['charging','Não carrega','Carga'],['dock','Sem imagem na dock','Dock / vídeo externo'],
+ ['blue-screen','Tela azul','Tela azul'],['orange-screen','Tela laranja','Tela laranja'],
+ ['touch','Touch sem resposta','Touch'],['storage','Falha de armazenamento','Armazenamento'],
+ ['other','Outros','Outros']
+]);
+export function methodsForRoute(methods,route){return methods.filter(m=>m.routes?.includes(route));}
+// Legacy content remains readable, but only authored short references can become pad overlays.
+export function stepDisplay(step,describe=()=>null){
+ const short=(s,n)=>typeof s==='string'&&s.length<=n&& !/[\r\n]/.test(s)?s.trim():'';
+ return {signal:step.signal||short(step.instruction,54)||describe(step.target)?.signal||'Etapa técnica',
+ reference:step.reference||short(step.expected,48)||'Consultar detalhes',
+ condition:short(step.condition,70),uncertain:step.status==='inferred'||step.status==='repair-observed'};
+}
+export function overlayReferences(method,step){
+ if(!method||!step||!step.condition)return [];
+ const byPad=new Map(),ambiguous=new Set();
+ for(const s of method.steps){
+  if(s.target?.kind!=='pad'||!s.reference||s.condition!==step.condition||!['documented','validated'].includes(s.status))continue;
+  const k=s.target.id,prior=byPad.get(k);
+  if(prior&&prior.reference!==s.reference){ambiguous.add(k);continue;}byPad.set(k,s);
+ }
+ return [...byPad.values()].filter(s=>!ambiguous.has(s.target.id));
+}
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 function checkTarget(target,board){
  if(!object(target)||!['component','net','pad'].includes(target.kind)||!id(target.id))fail('Alvo inválido');
@@ -21,8 +48,9 @@ function versioned(x){if(!object(x)||!id(x.id)||!Number.isSafeInteger(x.version)
 function checkMethod(x,board){
  versioned(x);
  if(!text(x.title,200)||!['start','circuit','symptom'].includes(x.kind)||!optional(x.symptom)||!optional(x.partNumber,200)||!optional(x.platform,200)||!optional(x.circuit,200)||!list(x.steps,300)||!x.steps.length)fail('Método inválido');
+ if(x.routes!==undefined&&(!list(x.routes,diagnosticRoutes.length)||new Set(x.routes).size!==x.routes.length||!x.routes.every(r=>diagnosticRoutes.some(([id])=>id===r))))fail('Sintoma de acesso inválido');
  const ids=new Set();
- for(const s of x.steps){if(!object(s)||!id(s.id)||ids.has(s.id)||!text(s.instruction)||!optional(s.expected)||!optional(s.condition)||!validEvidence(s))fail('Etapa inválida ou repetida');ids.add(s.id);if(s.target)checkTarget(s.target,board);}
+ for(const s of x.steps){if(!object(s)||!id(s.id)||ids.has(s.id)||!text(s.instruction)||!optional(s.expected)||!optional(s.condition)||!optional(s.signal,120)||!optional(s.reference,100)||!validEvidence(s))fail('Etapa inválida ou repetida');ids.add(s.id);if(s.target)checkTarget(s.target,board);}
  const positions=new Map(x.steps.map((s,i)=>[s.id,i]));
  for(const [i,s] of x.steps.entries())for(const k of ['onCorrect','onIncorrect'])if(s[k]!==undefined&&s[k]!==''&&s[k]!=='end'&&(!positions.has(s[k])||positions.get(s[k])<=i))fail('Desvio precisa apontar para etapa posterior ou fim');
 }
@@ -58,4 +86,4 @@ export function correctionIndex(data,enabled=true){const result={components:Obje
 export function nextStep(method,stepId,result){const i=method.steps.findIndex(s=>s.id===stepId);if(i<0)return null;const step=method.steps[i],branch=result==='correct'?step.onCorrect:result==='incorrect'?step.onIncorrect:'';return branch==='end'?null:branch||method.steps[i+1]?.id||null;}
 export function compatibleMethods(documents,query){const q=String(query||'').trim().toLowerCase();if(!q)return [];return documents.flatMap(d=>d.methods.filter(m=>[m.partNumber,m.platform,m.circuit].some(v=>v?.toLowerCase()===q)).map(m=>({method:m,hash:d.board.sha256})));}
 // Reuse instructions only. All geometry targets and prior branches/results must be reviewed on destination.
-export function adaptMethod(method,newId){return {...structuredClone(method),id:newId,version:1,title:method.title+' (adaptar)',steps:method.steps.map(({target,...s})=>({...s,status:'inferred',evidence:[...s.evidence,'Adaptado de outro equipamento; confirmar localmente.']}))};}
+export function adaptMethod(method,newId){return {...structuredClone(method),id:newId,version:1,routes:[],title:method.title+' (adaptar)',steps:method.steps.map(({target,...s})=>({...s,status:'inferred',evidence:[...s.evidence,'Adaptado de outro equipamento; confirmar localmente.']}))};}
