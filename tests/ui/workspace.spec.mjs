@@ -474,16 +474,19 @@ test('red branding, local attachments and unified technical search',async({page}
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
  await page.locator('#tab-notes').click();
  await page.getByRole('button',{name:'Anexos técnicos',exact:true}).click();
- const modal=page.locator('.technical-dialog');
- await modal.locator('input[type=file]').setInputFiles(file('observacao.txt',Buffer.from('captura de bancada sintética'),'text/plain'));
- await modal.getByPlaceholder('Descrição opcional').fill('Teste de anexo');
- await modal.getByRole('button',{name:'Anexar',exact:true}).click();
- await expect(modal).toContainText('observacao.txt');
- await modal.getByRole('button',{name:'Fechar',exact:true}).click();
+ const attachments=page.locator('dialog.technical-dialog[open]').filter({has:page.getByRole('heading',{name:'Anexos · synthetic.bdv',exact:true})});
+ await expect(attachments).toBeVisible();
+ await attachments.locator('input[type=file]').setInputFiles(file('observacao.txt',Buffer.from('captura de bancada sintética'),'text/plain'));
+ await attachments.getByPlaceholder('Descrição opcional').fill('Teste de anexo');
+ await attachments.getByRole('button',{name:'Anexar',exact:true}).click();
+ await expect(attachments).toContainText('observacao.txt');
+ await attachments.getByRole('button',{name:'Fechar',exact:true}).click();
  await page.getByRole('button',{name:'Pesquisa técnica',exact:true}).click();
- await modal.locator('input').fill('Teste de anexo');
- await modal.getByRole('button',{name:'Pesquisar',exact:true}).click();
- await expect(modal).toContainText('observacao.txt');
+ const search=page.locator('dialog.technical-dialog[open]').filter({has:page.getByRole('heading',{name:'Pesquisa técnica',exact:true})});
+ await expect(search).toBeVisible();
+ await search.getByPlaceholder('Referência, NET, defeito, leitura ou texto').fill('Teste de anexo');
+ await search.getByRole('button',{name:'Pesquisar',exact:true}).click();
+ await expect(search).toContainText('observacao.txt');
 });
 
 test('technical backup restores missing local records and attachments without replacing conflicts',async({page})=>{
@@ -1281,7 +1284,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
   await card.getByRole('button',{name:'Abrir equipamento',exact:true}).click();await expect(page.locator('#library-panel')).toBeHidden();
   // Explicit physical association uses the same confirmed import transaction.
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
-  await card.locator('summary').filter({hasText:'Documentos e alternativas'}).click();
+  await card.getByText('Detalhes e documentos',{exact:true}).click();
   await card.getByRole('button',{name:'Escolher documentos',exact:true}).click();
   await picker.getByRole('checkbox').check();
   await picker.getByRole('button',{name:'Confirmar e organizar',exact:true}).click();

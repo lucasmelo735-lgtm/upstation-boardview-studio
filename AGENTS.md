@@ -45,3 +45,6 @@ Proprietário autorizou desenvolver e compilar web, Windows portátil e instalad
 
 ## v0.5.14 — implementação, testes e compilação autorizados
 Proprietário autorizou v0.5.14 e solicitou somente envio de link do GitHub Actions, sem aguardar testes ou compilação. Usar [build] na develop-v0.5, testes Windows bloqueiam empacotamento se houver falhas. Não publicar, alterar main/Pages ou biblioteca real. Grade/lista e aliases visuais sem fundir chaves/revisões nem confirmar candidatos; preservar fluxo copy-only e SHA. Ativos locais com licenças e créditos. Sem IA, texturas ou exclusão em massa.
+
+## v0.5.16 — continuidade autorizada em 28/12/2026
+Proprietário autorizou dar continuidade após o envio da versão e a informação de que a compilação ainda não havia sido iniciada. Executar compilação Windows portátil/instalador e ZIP web pela develop-v0.5 [build], com validações completas bloqueando artefatos se houver falhas. Não publicar, alterar main/Pages ou acervo real. Preservar correções, medições e dados locais; não inserir arquivos de placas no Git.

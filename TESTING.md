@@ -166,3 +166,6 @@ Reforço: teste de PDF com nome genérico e código único no texto, boardview b
 
 ## v0.5.16
 Testes de lógica: roteamento explícito, compatibilidade com registro antigo sem inferência, validação de campos e sobreposição restrita a pad/condição/evidência. Teste UI: botão de sintoma, entrada compacta, marcação separada, ausência de backlight sem cadastro e proteção padrão. A suíte Windows/Chromium deve ser executada no CI antes de liberar compilação.
+
+### CI v0.5.16 — primeiro ciclo Windows (28/12/2026)
+Run 52368673643, commit 745a4d4cae636879a9a516daac051121bcbd086a: 131/131 testes lógicos (zero omitidos), 40/42 UI. As duas falhas foram seletores legados: diálogo genérico de anexo/pesquisa passou a coincidir com o painel administrativo persistente, e o resumo da ficha mudou para “Detalhes e documentos”. Revisão limita os seletores aos diálogos abertos com seus títulos e usa o novo texto da ficha; preserva anexar, pesquisar, abrir par e confirmar/organizar. A validação completa, os testes do portátil/instalado e os checksums seguem como barreiras da compilação autorizada, sem publicação.

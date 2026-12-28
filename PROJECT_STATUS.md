@@ -194,3 +194,6 @@ Base ff6289fa368ff5f5bf481c83799460d499653bcd. Alterações de visualização e 
 
 ## v0.5.16 — desenvolvimento (28/12/2026)
 Interface simplificada de diagnóstico e biblioteca. Listagens acionadas por vínculo explícito de sintoma, por SHA. Proteção padrão de edição, resultados separados; nenhuma alteração no acervo real nem nos arquivos de placa. Não há autorização de compilação/publicação nesta etapa; execução de testes apenas na branch de desenvolvimento. Materiais técnicos antigos precisam de campos curtos e vínculos de sintomas para aparecer no novo fluxo.
+
+### v0.5.16 — continuidade autorizada (28/12/2026)
+O teste Windows 52368673643 aprovou 131/131 testes lógicos e 40/42 UI. Foram corrigidos os dois seletores de teste afetados pela interface compacta, mantendo todas as verificações funcionais. Prosseguir com [build] na develop-v0.5; workflow valida auditoria, lógica, UI, pacote Windows e instalação antes dos artefatos. Não publicar nem alterar main/Pages ou acervo real. Revisão de bancada e adaptação do material técnico seguem pendentes.
