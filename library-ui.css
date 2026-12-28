@@ -130,3 +130,72 @@
 #library-panel .equipment-card details:not([open]){font-size:11px}
 #library-panel .equipment-badge{font-size:10px;padding:1px 4px}
 #library-panel .library-search-here{margin:0}
+
+/* v0.5.17 — separate daily catalog navigation from administrative actions. */
+#library-panel.library-workspace-v2{inset:12px 18px 12px;padding:0;background:#202623;border-color:#48554c;border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+#library-panel.library-workspace-v2[hidden]{display:none!important}
+#library-panel.library-workspace-v2>header{flex:none;padding:12px 16px;border-bottom:1px solid #3d4840;min-height:52px;background:#252d28;margin:0;gap:8px;z-index:4;position:relative}
+#library-panel.library-workspace-v2>header>strong{font-size:18px;letter-spacing:.1px;margin-right:auto}
+#library-panel.library-workspace-v2 .library-actions{flex-wrap:nowrap;gap:5px}
+#library-panel.library-workspace-v2 .library-management{position:relative;padding:0;margin:0;max-width:none}
+#library-panel.library-workspace-v2 .library-management>summary{list-style:none;padding:6px 9px;border:1px solid #526055;border-radius:5px;background:#303a33;white-space:nowrap;font-size:12px}
+#library-panel.library-workspace-v2 .library-management[open]>summary{margin:0}
+#library-panel.library-workspace-v2 .library-management[open]{position:relative;max-width:none}
+#library-panel.library-workspace-v2 .library-management[open]>:not(summary){display:block}
+#library-panel.library-workspace-v2 .library-management[open]{background:#29352c;border-radius:6px;min-width:0}
+#library-panel.library-workspace-v2 .library-search{flex:none;margin:0;padding:11px 16px 7px;gap:10px;background:#202623;flex-wrap:wrap}
+#library-panel.library-workspace-v2 .library-search input{min-width:180px;background:#18221b;border-color:#46584b;padding:8px 12px;border-radius:6px;font-size:13px}
+#library-panel .library-scope-tabs{display:flex;align-items:center;gap:3px;padding:3px;background:#161d18;border:1px solid #39463c;border-radius:7px}
+#library-panel .library-scope-tabs button{background:transparent;border:1px solid transparent;padding:5px 10px;white-space:nowrap;font-size:12px}
+#library-panel .library-scope-tabs button[aria-pressed=true]{background:#40533c;border-color:#5b7651;color:#d7f7bc}
+#library-panel.library-workspace-v2 .library-document-filters{padding:0 16px 8px;margin:0;flex:none;gap:5px}
+#library-panel.library-workspace-v2 .library-document-filters button{padding:4px 9px;font-size:11px;border-radius:5px}
+#library-panel.library-workspace-v2 .library-view-controls{padding:0 16px;margin:0 0 7px}
+#library-panel.library-workspace-v2>p[data-role=status]{flex:none;margin:0;padding:5px 16px;color:#a9bbab;font-size:11px;border-bottom:1px solid #3b4840}
+#library-panel .library-catalog-layout{display:grid;grid-template-columns:minmax(215px,286px) minmax(0,1fr);flex:1;min-height:0;overflow:hidden;gap:0;border-top:1px solid #344139}
+#library-panel .library-catalog-layout:has([data-role=browse][hidden]){grid-template-columns:minmax(0,1fr)}
+#library-panel .library-navigation-pane{overflow:auto;padding:13px 14px;background:#1b241e;border-right:1px solid #3b4840}
+#library-panel .library-navigation-pane:has([data-role=browse][hidden]){display:none}
+#library-panel .library-collection-pane{min-width:0;overflow:auto;padding:12px 16px;background:#222a25}
+#library-panel .library-collection-title{font-size:16px;margin:0 0 10px;color:#dce7dc}
+#library-panel.library-workspace-v2.graphic-library [data-role=folder-children]{grid-template-columns:minmax(0,1fr);max-height:none;gap:6px}
+#library-panel.library-workspace-v2.graphic-library .library-folder{min-height:62px;grid-template-columns:54px minmax(0,1fr);background:#29352d;border-color:#45594a;padding:8px;gap:1px 9px}
+#library-panel.library-workspace-v2.graphic-library .library-folder:hover{background:#35463a;border-color:#8bad75}
+#library-panel.library-workspace-v2 .library-folder-art,#library-panel.library-workspace-v2 .library-folder-art.photo,#library-panel.library-workspace-v2 .library-folder-art.brand-logo{width:50px;height:40px}
+#library-panel.library-workspace-v2 .library-folder-name{font-size:13px;align-self:end}
+#library-panel .library-leaf{display:none}
+#library-panel.library-workspace-v2 [data-role=results]{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:9px;align-items:start}
+#library-panel.library-workspace-v2 .equipment-card{padding:13px;border:1px solid #47584c;background:#2a342d;border-radius:8px;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px}
+#library-panel.library-workspace-v2 .equipment-card strong{font-size:16px;line-height:1.2}
+#library-panel.library-workspace-v2 .equipment-card .equipment-favorite{grid-area:1/2/3/3;justify-self:end;align-self:start;border:0;padding:3px 6px;background:transparent;color:#d6e5c6}
+#library-panel.library-workspace-v2 .equipment-card .primary{grid-area:auto/1/-1/-1;justify-self:start;font-size:12px;padding:6px 10px;max-width:none}
+#library-panel.library-workspace-v2 .equipment-card details{border:0;border-top:1px solid #405045;padding-top:5px;font-size:11px;grid-column:1/-1}
+#library-panel.library-workspace-v2 .equipment-docs{grid-column:1/-1}
+#library-panel.library-workspace-v2 .equipment-card .muted{line-height:1.4;font-size:11px}
+#library-panel.library-workspace-v2 .library-pagination{margin:11px 0}
+#library-panel.library-workspace-v2 [data-role=results]>div{grid-column:1/-1}
+@media(max-width:760px){#library-panel.library-workspace-v2{inset:5px}#library-panel .library-catalog-layout{display:flex;flex-direction:column;overflow:auto}#library-panel .library-navigation-pane{max-height:35vh;flex:none;border-right:0;border-bottom:1px solid #3b4840}#library-panel .library-collection-pane{overflow:visible;flex:1}#library-panel.library-workspace-v2.graphic-library [data-role=folder-children]{grid-template-columns:repeat(2,minmax(0,1fr))}#library-panel.library-workspace-v2 .library-search{padding:8px}#library-panel.library-workspace-v2 .library-scope-tabs{flex-wrap:wrap}}
+#library-panel.library-workspace-v2 .library-management-body{position:absolute;right:0;top:calc(100% + 6px);width:min(420px,85vw);max-height:72vh;overflow:auto;background:#28352c;border:1px solid #526b57;border-radius:8px;padding:10px;box-shadow:0 16px 35px #0009;z-index:6}
+#library-panel.library-workspace-v2 .library-management-body button{font-size:12px;margin:2px}
+#library-panel.library-workspace-v2 .library-management-body [data-role=import-drop]{padding:8px!important;font-size:11px}
+#library-panel.library-workspace-v2 .library-management-body [data-role=library-location]{margin:5px 0}
+
+/* Catalog: folder hierarchy is the navigation, not an administration dashboard. */
+#library-panel.library-workspace-v2 .library-navigation-pane{padding:9px 10px;background:#202822}
+#library-panel.library-workspace-v2 .library-catalog-layout{grid-template-columns:minmax(185px,245px) minmax(0,1fr)}
+#library-panel.library-workspace-v2 .library-catalog-layout:has([data-role=browse][hidden]){grid-template-columns:minmax(0,1fr)}
+#library-panel.library-workspace-v2 .library-scope-tabs{gap:2px}
+#library-panel.library-workspace-v2 .library-folder{min-height:42px;padding:6px 8px}
+#library-panel.library-workspace-v2.graphic-library .library-folder{min-height:52px;grid-template-columns:42px minmax(0,1fr)}
+#library-panel.library-workspace-v2 .library-folder-art,#library-panel.library-workspace-v2 .library-folder-art.photo,#library-panel.library-workspace-v2 .library-folder-art.brand-logo{width:38px;height:32px}
+#library-panel.library-workspace-v2 .library-collection-pane{padding:12px 14px}
+#library-panel.library-workspace-v2 .library-collection-title{font-size:16px;font-weight:650}
+#library-panel.library-workspace-v2 .equipment-card{padding:10px 12px;gap:5px 8px}
+#library-panel.library-workspace-v2 .equipment-card strong{font-size:15px}
+#library-panel.library-workspace-v2 .library-management>summary{color:#b7c7b7}
+#library-panel.library-workspace-v2 .library-view-controls{display:flex;align-items:center;gap:8px;padding:0 14px 7px;margin:0}
+#library-panel.library-workspace-v2 .library-view-controls #library-view-mode{margin-left:auto;font-size:11px}
+#library-panel.library-workspace-v2 .equipment-card .equipment-photo{grid-column:1/-1;width:100%;height:98px;object-fit:contain;border-radius:5px;background:#202822}
+#library-panel.library-workspace-v2:not(.graphic-library) [data-role=results]{grid-template-columns:minmax(0,1fr)}
+#library-panel.library-workspace-v2:not(.graphic-library) .equipment-card{padding:8px 10px;border-radius:5px}
+#library-panel.library-workspace-v2 .equipment-card:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

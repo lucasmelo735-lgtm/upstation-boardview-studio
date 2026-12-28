@@ -19,5 +19,5 @@ test('v0.5.16 branding assets use a square transparent PNG and multi-resolution 
  for(const size of [16,20,24,32,40,48,64,128,256])assert.ok(sizes.has(size),'Missing '+size+'px ICO frame');
  assert.match(vector.toString(),/monograma UP/);
  const pkg=JSON.parse(manifest),locked=JSON.parse(lock);
- assert.equal(pkg.version,'0.5.16');assert.equal(locked.version,pkg.version);assert.equal(locked.packages[''].version,pkg.version);
+ assert.equal(pkg.version,'0.5.17');assert.equal(locked.version,pkg.version);assert.equal(locked.packages[''].version,pkg.version);
 });

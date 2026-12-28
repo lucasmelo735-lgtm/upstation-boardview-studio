@@ -98,3 +98,9 @@ export function pdfWheelFactor(deltaY,deltaMode=0,viewportHeight=800){
  const pixels=Number(deltaY)*(deltaMode===1?16:deltaMode===2?Math.max(1,viewportHeight):1);
  return Number.isFinite(pixels)?Math.exp(-Math.max(-160,Math.min(160,pixels))*.00135):1;
 }
+
+// Keep the user's preferred width when the window becomes temporarily smaller.
+export function fixedInspectorWidth(preferred,available){
+ const max=Math.max(1,Math.floor(available/2)),min=Math.min(260,max);
+ return Math.max(min,Math.min(max,Number.isFinite(preferred)&&preferred>0?Math.round(preferred):320));
+}

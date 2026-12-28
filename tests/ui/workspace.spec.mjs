@@ -23,10 +23,31 @@ async function openPdfSearch(page){
 }
 
 
+
+async function openSettings(page){
+ if(!await page.locator('#board-options').isVisible())await page.locator('#board-settings').click();
+}
+async function openAppearance(page){
+ await openSettings(page);
+ await page.getByRole('button',{name:'Aparência',exact:true}).click();
+}
+async function chooseInspectorMode(page,mode){
+ await openSettings(page);
+ await page.getByLabel('Modo do painel da placa').selectOption(mode);
+ await page.locator('#close-settings').click();
+}
+async function chooseWorkspace(page,mode){
+ await page.locator('[data-workspace-mode="'+mode+'"]').click();
+}
+async function openSecondaryInspector(page,label){
+ await page.locator('#studio-more summary').click();
+ await page.getByRole('button',{name:label,exact:true}).click();
+}
+
 async function openTechnicalSettings(page,legacy=false){
  await page.locator('#tab-diagnostic').click();
  const settings=page.locator('#technical-settings');
- if(!await settings.isVisible())await page.getByRole('button',{name:'Gerenciar dados técnicos'}).click();
+ if(!await settings.isVisible()){await openSettings(page);await page.getByRole('button',{name:'Gerenciar dados técnicos',exact:true}).click();}
  if(legacy&&!await settings.locator('details').filter({has:page.getByText('Registros e roteiros anteriores',{exact:true})}).evaluate(d=>d.open))await settings.getByText('Registros e roteiros anteriores',{exact:true}).click();
  return settings;
 }
@@ -57,7 +78,7 @@ async function bench(page) {
     board: { sha256: hash }, requests: [{ net: 'GND', instruction: 'Conferir referência', condition: 'Standby' }],
   }));
   await expect(page.locator('#requests')).toContainText('Conferir referência');
-  await page.getByLabel('Área de trabalho').selectOption('pdf');
+  await chooseWorkspace(page,'pdf');
   await expect(page.locator('#viewport')).toBeHidden();
   await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf', syntheticPdf(), 'application/pdf'));
   await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
@@ -94,7 +115,7 @@ test('Chromium offline workspace, measurements, aliases, routes, PDF search and 
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('#library-panel [data-role="status"]')).toContainText('versão desktop');
   await page.locator('#library-panel [data-action="close"]').click();
-  await page.getByLabel('Área de trabalho').selectOption('both');
+  await chooseWorkspace(page,'both');
   await expect(page.locator('#search')).toBeVisible();
   await page.getByRole('button', { name: 'Painéis da placa' }).click();
   await expect(page.locator('aside.right')).toBeHidden();
@@ -120,8 +141,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.16');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.16');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.17');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.17');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -134,7 +155,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#library-panel [data-role="sources"]')).toContainText('synthetic-materials');
     if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
     await page.getByRole('button', { name: 'Atualizar catálogo' }).click();
-    await page.getByLabel('Tipo de pesquisa').selectOption('files');
+    await page.locator('.library-scope-tabs').getByRole('button',{name:'Arquivos',exact:true}).click();
     await expect(page.locator('#library-panel [data-role="results"]')).toContainText('EDM-044-synthetic.bdv');
     await page.locator('#library-panel [data-role="results"] > div').filter({hasText:'EDM-044-synthetic.bdv'}).getByRole('button',{name:'Catalogar',exact:true}).click();
     const catalogDialog=page.locator('#library-panel dialog');
@@ -160,7 +181,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#library-panel [data-role="changes"]')).toContainText('0 novos');
     await page.getByLabel('Pesquisar biblioteca').fill('');
     await expect(page.getByRole('button',{name:'Abrir equipamento',exact:true}).first()).toBeVisible();
-    await page.getByLabel('Tipo de pesquisa').selectOption('plates');
+    await page.locator('.library-scope-tabs').getByRole('button',{name:'Pastas',exact:true}).click();
     await page.getByLabel('Pesquisar biblioteca').fill('EDM044');
     await expect(page.locator('#library-panel .equipment-card')).toHaveCount(1);
     await page.locator('#library-panel .equipment-card').getByRole('button',{name:'Abrir equipamento',exact:true}).click();
@@ -172,7 +193,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await bench(page);
     await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
     // Restore a previous measurement version and confirm both storage layers agree.
-    await page.getByLabel('Área de trabalho').selectOption('both');
+    await chooseWorkspace(page,'both');
     await page.locator('#search').fill('R1.1');
     await page.locator('#results button').first().click();
     await expect.poll(()=>page.evaluate(async hash=>(await window.upstationLibrary.readRecord(hash,'measurements'))?.measurements?.length,hash)).toBe(1);
@@ -196,7 +217,7 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
     await expect(page.locator('#history')).not.toContainText('4.4 V');
     await expect(page.locator('#history')).toContainText('3.3 V');
     await expect.poll(()=>page.evaluate(async hash=>(await window.upstationLibrary.readRecord(hash,'measurements'))?.measurements?.length,hash)).toBe(1);
-    await page.getByLabel('Área de trabalho').selectOption('pdf');
+    await chooseWorkspace(page,'pdf');
     page.on('pageerror',error=>console.log('PDF renderer error:',error.message));
     page.on('console',message=>{if(message.type()==='error')console.log('PDF console:',message.text());});
     await app.evaluate(({app})=>{app.on('web-contents-created',(_,contents)=>console.log('PDF web contents created',contents.id));});
@@ -380,11 +401,11 @@ test('component bodies are visible independently of pads and select components w
   const pixel=()=>c.evaluate((canvas,p)=>Array.from(canvas.getContext('2d').getImageData(Math.floor(p.x*canvas.width/canvas.clientWidth),Math.floor(p.y*canvas.height/canvas.clientHeight),1,1).data).slice(0,3),center);
   const {boardColors}=await import('../../visualization.js');
   const rgb=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16));
-  await page.getByRole('button',{name:'Aparência',exact:true}).click();
+  await openAppearance(page);
   await page.locator('[data-intensity=bodyOpacity]').fill('1');
   await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
   await expect.poll(pixel).toEqual(rgb('#20262c'));
-  await page.getByRole('button',{name:'Aparência',exact:true}).click();
+  await openAppearance(page);
   await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
   await page.getByLabel('Colorir corpos por tipo').uncheck();
   await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
@@ -416,13 +437,13 @@ test('visual settings drawer leaves canvas width unchanged and saves custom colo
  await page.locator('#board-settings').click();
  await expect(menu).toBeVisible();
  expect((await canvas.boundingBox()).width).toBeCloseTo(width,0);
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  await page.locator('#color-background').fill('#535353');
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('upstation-bv:colors')).background)).toBe('#535353');
  await page.getByRole('dialog',{name:'Aparência da placa'}).getByRole('button',{name:'Fechar',exact:true}).click();
  await page.reload();
  await expect(menu).toBeHidden();
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  await expect(page.locator('#color-background')).toHaveValue('#535353');
  await page.locator('#reset-colors').click();
  await expect(page.locator('#color-background')).toHaveValue('#292e34');
@@ -467,12 +488,12 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.16');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.17');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.locator('#tab-notes').click();
+ await openSecondaryInspector(page,'Notas e marcadores');
  await page.getByRole('button',{name:'Anexos técnicos',exact:true}).click();
  const attachments=page.locator('dialog.technical-dialog[open]').filter({has:page.getByRole('heading',{name:'Anexos · synthetic.bdv',exact:true})});
  await expect(attachments).toBeVisible();
@@ -481,7 +502,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await attachments.getByRole('button',{name:'Anexar',exact:true}).click();
  await expect(attachments).toContainText('observacao.txt');
  await attachments.getByRole('button',{name:'Fechar',exact:true}).click();
- await page.getByRole('button',{name:'Pesquisa técnica',exact:true}).click();
+ await page.locator('#studio-more summary').click();await page.getByRole('button',{name:'Pesquisa técnica',exact:true}).click();
  const search=page.locator('dialog.technical-dialog[open]').filter({has:page.getByRole('heading',{name:'Pesquisa técnica',exact:true})});
  await expect(search).toBeVisible();
  await search.getByPlaceholder('Referência, NET, defeito, leitura ou texto').fill('Teste de anexo');
@@ -550,7 +571,7 @@ test('combined drop opens synthetic board and PDF together',async({page})=>{
  await page.locator('#viewport').dispatchEvent('drop',{dataTransfer:transfer});
  await expect(page.locator('#filename')).toHaveText('combined.bdv');
  await expect(page.locator('#pdf-status')).toHaveText('combined.pdf');
- await expect(page.getByLabel('Área de trabalho')).toHaveValue('both');
+ await expect(page.locator('select[aria-label="Área de trabalho"]')).toHaveValue('both');
  await expect(page.locator('#pdf-association')).toHaveText('PDF vinculado à placa atual');
 });
 test('corrupt ZIP reports failure without opening a document',async({page})=>{
@@ -583,7 +604,7 @@ for(const corrupt of [false,true])test('ZIP stored PDF '+(corrupt?'rejects incor
 test('ZIP picker selects entries before extraction and can cancel',async({page})=>{
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  const bytes=zipFixture([{name:'clean.pdf',bytes:syntheticPdf(),method:8},{name:'corrupt.pdf',bytes:syntheticPdf(),corrupt:true},{name:'ignored.exe',bytes:Buffer.from('not executable')}]);
- const input=page.getByLabel('Abrir compactado');
+ const input=page.locator('#file');
  await input.setInputFiles(file('fixture.zip',bytes));
  const picker=page.locator('.archive-picker');
  await expect(picker).toBeVisible();
@@ -605,7 +626,7 @@ test('desktop archive selection with official RAR5 decoder',async({},testInfo)=>
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+testInfo.outputPath('archive-profile')]});
  try{
   const page=await app.firstWindow();
-  await page.getByLabel('Abrir compactado').setInputFiles(file('fixture.rar',rar5([{name:'selected.pdf',bytes:syntheticPdf()},{name:'unselected.pdf',bytes:syntheticPdf()},{name:'ignored.exe',bytes:Buffer.from('not executable')}])));
+  await page.locator('#file').setInputFiles(file('fixture.rar',rar5([{name:'selected.pdf',bytes:syntheticPdf()},{name:'unselected.pdf',bytes:syntheticPdf()},{name:'ignored.exe',bytes:Buffer.from('not executable')}])));
   const picker=page.locator('.archive-picker');await expect(picker).toBeVisible();
   await picker.locator('label').filter({hasText:'unselected.pdf'}).locator('input').uncheck();
   await picker.getByRole('button',{name:'Abrir selecionados'}).click();
@@ -618,7 +639,7 @@ test('repair case OS and before/after measurements survive reload',async({page})
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.locator('#tab-repairs').click();
+ await openSecondaryInspector(page,'Histórico de reparos');
  await page.locator('#repair-cases summary').filter({hasText:'Casos de reparo'}).click();
  await page.getByRole('button',{name:'Novo caso',exact:true}).click();
  await page.locator('dialog[open] input').fill('Sem imagem');
@@ -657,17 +678,17 @@ test('v0.5.8 inspector keeps selection while switching tabs and closes PDF separ
  await expect(page.locator('#selection')).toContainText('R1');
  await expect(page.locator('#panel-pads')).toBeHidden();
  await expect(page.locator('#panel-nets')).toBeVisible();
- await page.getByLabel('Área de trabalho').selectOption('both');
+ await chooseWorkspace(page,'both');
  await page.locator('#pdf-files').setInputFiles(file('synthetic.pdf',syntheticPdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('synthetic.pdf');
  await pdfMenuAction(page,'#pdf-hide');
  await expect(page.locator('#pdf-panel')).toBeHidden();
- await page.getByLabel('Área de trabalho').selectOption('both');
+ await chooseWorkspace(page,'both');
  await expect(page.locator('#pdf-tabs')).toContainText('synthetic.pdf');
  await page.locator('#pdf-close').click();
  await expect(page.locator('#pdf-panel')).toBeHidden();
  await expect(page.locator('#pdf-tabs')).not.toContainText('synthetic.pdf');
- await expect(page.getByLabel('Área de trabalho')).toHaveValue('board');
+ await expect(page.locator('select[aria-label="Área de trabalho"]')).toHaveValue('board');
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
 });
 
@@ -676,7 +697,7 @@ test('compact split workspace keeps measurement buttons reachable',async({page})
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('compact.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('compact.bdv');
- await page.getByLabel('Área de trabalho').selectOption('both');
+ await chooseWorkspace(page,'both');
  await page.locator('#pdf-files').setInputFiles(file('compact.pdf',syntheticPdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('compact.pdf');
  await expect.poll(()=>page.locator('#pdf-reader-body').evaluate(el=>el.clientHeight)).toBeGreaterThan(110);
@@ -713,7 +734,7 @@ test('desktop library scan cancellation is available without expanding managemen
   await expect(page.getByRole('button',{name:'Cancelar indexação'})).toBeHidden();
   await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
-  await page.getByLabel('Tipo de pesquisa').selectOption('files');
+  await page.locator('.library-scope-tabs').getByRole('button',{name:'Arquivos',exact:true}).click();
   await expect(page.locator('#library-panel [data-role="results"]')).toContainText('fixture-0.bdv');
  }finally{await app.close();}
 });
@@ -738,7 +759,7 @@ test('desktop consolidated folders, favorites, recents and PDF position recovery
   if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
-  await page.getByLabel('Tipo de pesquisa').selectOption('files');
+  await page.locator('.library-scope-tabs').getByRole('button',{name:'Arquivos',exact:true}).click();
   await page.getByLabel('Selecionar fixture.bdv para organizar').check();
   await page.getByLabel('Selecionar manual.pdf para organizar').check();
   await page.getByRole('button',{name:'Organizar selecionados (2)'}).click();
@@ -748,7 +769,7 @@ test('desktop consolidated folders, favorites, recents and PDF position recovery
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await expect(page.locator('.equipment-card')).toContainText('EDM-010');
   await page.getByRole('button',{name:'Adicionar aos favoritos'}).click();
-  await page.getByLabel('Tipo de pesquisa').selectOption('favorites');
+  await page.locator('.library-scope-tabs').getByRole('button',{name:'Favoritos',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
   await expect(page.locator('#filename')).toHaveText('Boardview.bdv');
@@ -760,28 +781,28 @@ test('desktop consolidated folders, favorites, recents and PDF position recovery
   await page.locator('#pdf-close').click();
   await expect(page.locator('#pdf-status')).toHaveText('Nenhum PDF aberto');
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
-  await page.getByLabel('Tipo de pesquisa').selectOption('recent');
+  await page.locator('.library-scope-tabs').getByRole('button',{name:'Recentes',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
   await expect(page.locator('#pdf-page')).toHaveValue('2');
   await app.close();app=null;app=await launch();page=await app.firstWindow();
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
-  await page.getByLabel('Tipo de pesquisa').selectOption('favorites');
+  await page.locator('.library-scope-tabs').getByRole('button',{name:'Favoritos',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
   await expect(page.locator('#pdf-page')).toHaveValue('2');
-  await expect(page.getByRole('button',{name:'Fechar equipamento',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Fechar equipamento',exact:true})).not.toHaveAttribute('hidden','');
   await page.getByRole('tab',{name:'Diagnóstico',exact:true}).click();
   await pdfMenuAction(page,'#pdf-hide');
-  await expect(page.getByLabel('Área de trabalho')).toHaveValue('board');
+  await expect(page.locator('select[aria-label="Área de trabalho"]')).toHaveValue('board');
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('upstation-equipment-workspaces-v1')||'[]')[0]?.[1]?.layout?.mode)).toBe('board');
-  await page.getByRole('button',{name:'Fechar equipamento',exact:true}).click();
+  await page.locator('#studio-more summary').click();await page.getByRole('button',{name:'Fechar equipamento',exact:true}).click();
   await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
-  await expect(page.getByLabel('Área de trabalho')).toHaveValue('board');
+  await expect(page.locator('select[aria-label="Área de trabalho"]')).toHaveValue('board');
   await expect(page.getByRole('tab',{name:'Diagnóstico',exact:true})).toHaveAttribute('aria-selected','true');
-  await page.getByLabel('Área de trabalho').selectOption('both');
+  await chooseWorkspace(page,'both');
   await expect(page.locator('#pdf-page')).toHaveValue('2');
  }finally{await app?.close();}
 });
@@ -838,11 +859,10 @@ test('desktop physical library uses four required identification fields and cons
   await expect.poll(()=>page.getByRole('button',{name:'Sony (1)',exact:true}).locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole('button',{name:'Sony (1)',exact:true}).click();
   await expect.poll(()=>page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).locator('img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
-  if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Lista compacta',exact:true}).click();
   await expect(page.getByRole('button',{name:'PlayStation 5 (1)',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Grade gráfica',exact:true}).click();
-  await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'PlayStation 5 (1)',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Caminho da biblioteca'})).toContainText('PlayStation 5');
   await expect(page.locator('.equipment-card')).toHaveCount(1);
@@ -906,7 +926,7 @@ test('multiple board and PDF sessions recover independent selections and pages',
  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
  const boardB=Buffer.from(syntheticBoard.toString().replace('Part R1','Part R2'));
  const openBoard=async(name,buffer)=>{await page.locator('#file').setInputFiles(file(name,buffer));await expect(page.locator('#filename')).toHaveText(name);};
- const openSchematic=async(name,buffer,count)=>{await page.getByLabel('Área de trabalho').selectOption('both');await page.locator('#pdf-files').setInputFiles(file(name,buffer,'application/pdf'));await expect(page.locator('#pdf-status')).toHaveText(name);await expect(page.locator('#pdf-count')).toHaveText('/ '+count);await pdfMenuAction(page,'#pdf-associate');};
+ const openSchematic=async(name,buffer,count)=>{await chooseWorkspace(page,'both');await page.locator('#pdf-files').setInputFiles(file(name,buffer,'application/pdf'));await expect(page.locator('#pdf-status')).toHaveText(name);await expect(page.locator('#pdf-count')).toHaveText('/ '+count);await pdfMenuAction(page,'#pdf-associate');};
  const select=async(ref,value)=>{await page.locator('#search').fill(ref+'.1');await page.locator('#results button').first().click();await page.getByRole('tab',{name:'Medições',exact:true}).click();await page.locator('#value').fill(value);await page.locator('#save').click();await expect(page.locator('#history')).toContainText(value+' V');};
  const navigate=async(n)=>{await page.locator('#pdf-page').fill(String(n));await page.locator('#pdf-page').press('Enter');await expect(page.locator('#pdf-page')).toHaveValue(String(n));};
  await openBoard('alpha.bdv',syntheticBoard);await select('R1','3.3');await openSchematic('alpha.pdf',multipagePdf(2),2);await navigate(2);
@@ -930,7 +950,7 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.getByLabel('Área de trabalho').selectOption('both');
+ await chooseWorkspace(page,'both');
  await page.locator('#pdf-files').setInputFiles(file('multipage.pdf',multipagePdf(),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('multipage.pdf');
  await pdfMenuAction(page,'#pdf-associate');
@@ -984,7 +1004,7 @@ test('v0.5.8 compact PDF retains controls in one menu, clean mode and search wor
  await page.setViewportSize({width:900,height:560});await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.getByLabel('Área de trabalho').selectOption('both');
+ await chooseWorkspace(page,'both');
  await page.locator('#pdf-files').setInputFiles(file('compact.pdf',multipagePdf(4),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('compact.pdf');
  await pdfMenuAction(page,'#pdf-associate');
@@ -1027,7 +1047,7 @@ test('v0.5.8 compact PDF retains controls in one menu, clean mode and search wor
 
 test('v0.5.8 return after locating a PDF occurrence restores exact zoom, page and scroll',async({page,context})=>{
  await page.setViewportSize({width:1200,height:800});await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
- await page.getByLabel('Área de trabalho').selectOption('pdf');
+ await chooseWorkspace(page,'pdf');
  await page.locator('#pdf-files').setInputFiles(file('history.pdf',multipagePdf(4),'application/pdf'));
  await expect(page.locator('#pdf-status')).toHaveText('history.pdf');
  await expect(page.locator('#pdf-pages .page')).toHaveCount(4);
@@ -1271,7 +1291,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.16');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.17');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1329,7 +1349,7 @@ test('v0.5.10 desktop opens Windows shell files on cold start and second instanc
 test('v0.5.12 manual calculator, face flip and PDF text selection shortcuts',async({page})=>{
  await page.setViewportSize({width:1280,height:820});
  await page.goto('/');
- await page.getByRole('button',{name:'Calculadora',exact:true}).click();
+ await page.locator('#studio-more summary').click();await page.getByRole('button',{name:'Calculadora',exact:true}).click();
  await page.locator('#resistor-code').fill('75B');
  await expect(page.locator('#resistor-result')).toHaveText('5,9 kΩ');
  await page.locator('#resistor-code').fill('1004');
@@ -1348,7 +1368,7 @@ test('v0.5.12 manual calculator, face flip and PDF text selection shortcuts',asy
  await expect(page.locator('[data-side="BOTTOM"]')).toHaveAttribute('aria-pressed','true');
  await page.keyboard.press('Space');
  await expect(page.locator('[data-side="TOP"]')).toHaveAttribute('aria-pressed','true');
- await page.getByLabel('Área de trabalho').selectOption('pdf');
+ await chooseWorkspace(page,'pdf');
  await page.locator('#pdf-files').setInputFiles(file('selection.pdf',syntheticPdf(),'application/pdf'));
  const span=page.locator('#pdf-pages .textLayer span').first();
  await expect(span).toContainText('R1 VCC GND');
@@ -1380,7 +1400,7 @@ test('v0.5.12 independent route import, result, removal and undo',async({page})=
  await page.getByRole('dialog',{name:'Confirmar alteração do roteiro'}).getByRole('button',{name:'Confirmar',exact:true}).click();
  await expect(page.locator('#requests')).toContainText('Etapa B');
  await closeTechnicalSettings(page);
- await page.getByRole('button',{name:'Desfazer',exact:true}).click();
+ await page.locator('#studio-more summary').click();await page.getByRole('button',{name:'Desfazer',exact:true}).click();
  await openTechnicalSettings(page,true);
  await expect(page.getByLabel('Roteiro ativo').locator('option')).toHaveCount(2);
  await page.getByLabel('Roteiro ativo').selectOption({label:'first'});
@@ -1395,7 +1415,7 @@ test('v0.5.12 component opacity and optional minimap persist',async({page})=>{
  await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  const opacity=page.getByLabel('Opacidade do corpo dos componentes');
  await expect(opacity).toHaveValue('0.85');
  await opacity.fill('0.42');
@@ -1405,13 +1425,13 @@ test('v0.5.12 component opacity and optional minimap persist',async({page})=>{
  await page.locator('#close-settings').click();
  await expect(page.locator('#board-minimap')).toBeVisible();
  await page.reload();
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  await expect(page.getByLabel('Opacidade do corpo dos componentes')).toHaveValue('0.42');
 });
 
 test('v0.5.13 PDF canvas and selectable text retain common page coordinates after zoom and rotation',async({page})=>{
  await page.goto('/');
- await page.getByLabel('Área de trabalho').selectOption('pdf');
+ await chooseWorkspace(page,'pdf');
  await page.locator('#pdf-files').setInputFiles(file('alignment.pdf',syntheticPdf(),'application/pdf'));
  const pdfPage=page.locator('#pdf-pages .page[data-page-number="1"]');
  await expect(pdfPage.locator('.textLayer span').first()).toContainText('R1 VCC GND');
@@ -1452,12 +1472,12 @@ test('v0.5.13 PDF canvas and selectable text retain common page coordinates afte
 
 test('v0.5.13 component coloring can be disabled and persists',async({page})=>{
  await page.goto('/');
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
  const toggle=page.getByLabel('Colorir corpos por tipo');
  await expect(toggle).toBeChecked();await toggle.uncheck();
  await page.reload();
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  await page.locator('summary').filter({hasText:'Cores por tipo de componente'}).click();
  await expect(page.getByLabel('Colorir corpos por tipo')).not.toBeChecked();
 });
@@ -1466,20 +1486,20 @@ test('v0.5.14 inspector modes preserve one inspector, collapsed rail, float move
  await page.setViewportSize({width:1280,height:800});await page.goto('/');
  const mode=page.getByLabel('Modo do painel da placa');
  await expect(mode).toHaveValue('fixed');
- await mode.selectOption('collapsed');await expect(page.locator('aside.right')).toBeHidden();await expect(page.locator('#inspector-rail')).toBeVisible();
+ await chooseInspectorMode(page,'collapsed');await expect(page.locator('aside.right')).toBeHidden();await expect(page.locator('#inspector-rail')).toBeVisible();
  await page.getByRole('button',{name:'Exibir painel: Medições'}).click();await expect(mode).toHaveValue('fixed');await expect(page.locator('#panel-measurements')).toBeVisible();
- await mode.selectOption('floating');await expect(page.locator('aside.right')).toBeVisible();await expect(page.locator('main')).toHaveClass(/board-panels-floating/);
+ await chooseInspectorMode(page,'floating');await expect(page.locator('aside.right')).toBeVisible();await expect(page.locator('main')).toHaveClass(/board-panels-floating/);
  const before=await page.locator('aside.right').boundingBox();await page.getByRole('button',{name:'Mover painel'}).press('ArrowLeft');const after=await page.locator('aside.right').boundingBox();expect(after.x).toBeLessThan(before.x);
  await page.getByLabel('Opacidade do painel flutuante').fill('0.65');await expect(page.locator('aside.right')).toHaveCSS('opacity','0.65');
  await page.reload();await expect(mode).toHaveValue('floating');await expect(page.locator('aside.right')).toHaveCSS('opacity','0.65');
  await page.getByRole('button',{name:'Restaurar posição'}).click();await expect(page.locator('aside.right')).toHaveCSS('opacity','1');
- await mode.selectOption('fixed');await expect(page.locator('aside.right')).toHaveCount(1);await expect(page.locator('main')).not.toHaveClass(/board-panels-floating/);
+ await chooseInspectorMode(page,'fixed');await expect(page.locator('aside.right')).toHaveCount(1);await expect(page.locator('main')).not.toHaveClass(/board-panels-floating/);
 });
 test('v0.5.14 optional pulse ends and selection does not animate indefinitely',async({page})=>{
  await page.goto('/');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
- await page.getByRole('button',{name:'Aparência',exact:true}).click();
+ await openAppearance(page);
  await page.locator('#location-pulse-enabled').check();
  await page.locator('dialog[open]').getByRole('button',{name:'Fechar',exact:true}).click();
  await page.emulateMedia({reducedMotion:'no-preference'});const activated=await page.evaluate(async()=>{const m=await import('/app.js');return m.exactBoardTarget('R1',true)&&!document.getElementById('location-pulse').hidden;});expect(activated).toBe(true);
@@ -1510,9 +1530,111 @@ test('v0.5.16 symptom-first diagnostic: exact target, protected references and i
  await page.locator('.diagnostic-step').first().click();
  await expect(page.locator('.diagnostic-signal')).toContainText('GND');
  await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
- await page.getByRole('button',{name:'Imagem no fundo',exact:true}).click();
+ await page.locator('.diagnostic-unavailable summary').click();await page.getByRole('button',{name:'Imagem no fundo',exact:true}).click();
  await expect(page.locator('.diagnostic-home')).toContainText('Nenhuma sequência cadastrada');
  const saved=await page.evaluate(h=>({knowledge:JSON.parse(localStorage.getItem('upstation-technical:'+h)),activity:JSON.parse(localStorage.getItem('upstation-technical-activity:'+h))}),hash);
  expect(saved.knowledge.methods[0].steps[0].result).toBeUndefined();
  expect(Object.values(saved.activity)[0].results.one.result).toBe('correct');
+});
+
+test('v0.5.17 reference layer stays visible outside diagnostics with type, condition and enable controls',async({page})=>{
+ await page.addInitScript(()=>{
+  const original=CanvasRenderingContext2D.prototype.fillText;
+  window.measureDraws=[];
+  CanvasRenderingContext2D.prototype.fillText=function(value,...args){if(this.canvas.id==='board'&&['3,3 V','0,42 V','470 Ω'].includes(value))window.measureDraws.push(value);return original.call(this,value,...args);};
+ });
+ await page.goto('/');
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ const step=(id,reference,measurementType)=>({id,signal:'VIN',reference,measurementType,instruction:'Synthetic',status:'documented',evidence:['synthetic'],condition:'Standby',target:{kind:'pad',id:'p0'}});
+ await openTechnicalSettings(page);page.once('dialog',d=>d.accept());
+ await page.getByLabel('Importar material técnico').setInputFiles(json('values.json',{schema:'upstation-technical/v1',board:{sha256:hash},methods:[{id:'layer',version:1,title:'Synthetic',kind:'circuit',steps:[step('v','3,3 V','Tensão'),step('d','0,42 V','Modo diodo'),step('r','470 Ω','Resistência')]}]}));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(1);
+ await closeTechnicalSettings(page);
+ await page.locator('#tab-pads').click();
+ // Focus and magnify the synthetic pad until pad-sized glyphs fit.
+ await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
+ for(let i=0;i<10;i++)await page.locator('#zoom-in').click();
+ await expect(page.locator('#measure-layer-toggle')).toHaveAttribute('aria-pressed','true');
+ await expect.poll(()=>page.evaluate(()=>window.measureDraws.includes('3,3 V'))).toBeTruthy();
+ await page.evaluate(()=>window.measureDraws=[]);
+ await page.locator('#measure-layer-type').selectOption('Modo diodo');
+ await expect.poll(()=>page.evaluate(()=>window.measureDraws.includes('0,42 V'))).toBeTruthy();
+ await page.evaluate(()=>window.measureDraws=[]);
+ await page.locator('#measure-layer-type').selectOption('Resistência');
+ await expect.poll(()=>page.evaluate(()=>window.measureDraws.includes('470 Ω'))).toBeTruthy();
+ await page.locator('#measure-layer-toggle').click();await expect(page.locator('#measure-layer-toggle')).toHaveAttribute('aria-pressed','false');
+ await page.evaluate(()=>window.measureDraws=[]);
+ await page.locator('#zoom-out').click();await page.waitForTimeout(150);
+ expect(await page.evaluate(()=>window.measureDraws)).toEqual([]);
+ await page.reload();await expect(page.locator('#measure-layer-toggle')).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('#measure-layer-type')).toHaveValue('Resistência');
+});
+
+test('v0.5.17 manual import recovers missing route without replacing local steps',async({page})=>{
+ await page.goto('/');await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ const step={id:'a',signal:'Local',reference:'3,3 V',instruction:'Local edit',status:'documented',evidence:['synthetic'],condition:'Standby',target:{kind:'pad',id:'p0'}};
+ const base={id:'dock',version:2,title:'Dock local',kind:'symptom',steps:[step]};
+ const doc=m=>({schema:'upstation-technical/v1',board:{sha256:hash},methods:[m]});
+ await openTechnicalSettings(page);page.once('dialog',d=>d.accept());await page.getByLabel('Importar material técnico').setInputFiles(json('local.json',doc(base)));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(1);
+ const listener=d=>d.accept();page.on('dialog',listener);
+ await page.getByLabel('Importar material técnico').setInputFiles(json('route.json',doc({...base,title:'Imported',routes:['dock'],steps:[{...step,reference:'1,8 V'}]})));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)).methods[0].routes,hash)).toEqual(['dock']);page.off('dialog',listener);
+ await closeTechnicalSettings(page);await page.getByRole('button',{name:'Sem imagem na dock',exact:true}).click();
+ await expect(page.locator('.diagnostic-signal')).toContainText('3,3 V');
+});
+
+test('v0.5.17 bench navigation and settings are compact, original controls remain accessible',async({page})=>{
+ await page.setViewportSize({width:1426,height:900});
+ await page.goto('/');
+ await expect(page.locator('#board-settings')).toHaveAccessibleName('Configurações');
+ await expect(page.locator('#board-options')).toBeHidden();
+ await expect(page.getByRole('button',{name:'Aparência',exact:true})).toBeHidden();
+ await expect(page.locator('#technical-manage-button')).toBeHidden();
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await openSettings(page);
+ for(const name of ['Aparência','Gerenciar dados técnicos'])await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
+ await page.locator('#close-settings').click();
+ await expect(page.locator('.inspector-tabs [role=tab]:visible')).toHaveCount(4);
+ await expect(page.locator('#tab-notes')).toBeHidden();
+ await expect(page.locator('#tab-repairs')).toBeHidden();
+ await chooseWorkspace(page,'both');await expect(page.locator('[data-workspace-mode=both]')).toHaveAttribute('aria-pressed','true');
+ await chooseWorkspace(page,'board');await expect(page.locator('[data-workspace-mode=board]')).toHaveAttribute('aria-pressed','true');
+ await page.locator('#board').focus();await page.keyboard.press('/');await expect(page.locator('#search')).toBeFocused();
+ await page.locator('#search').fill('R1.1');await page.keyboard.press('Enter');await expect(page.locator('#selection')).toContainText('R1');
+ await page.locator('#board').focus();await page.keyboard.press('Shift+F10');await expect(page.locator('#board-context')).toBeVisible();
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');await expect(page.locator('#board-context')).toBeHidden();await expect(page.locator('#board')).toBeFocused();
+ await openSecondaryInspector(page,'Notas e marcadores');await expect(page.locator('#panel-notes')).toBeVisible();
+ await page.locator('#studio-diagnostic').click();await expect(page.locator('#panel-diagnostic')).toBeVisible();await expect(page.locator('#tab-notes')).toBeHidden();
+ await expect(page.locator('.inspector-header')).toBeHidden();await expect(page.locator('#technical-manage-button')).toBeHidden();
+ const sizes=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:innerWidth}));expect(sizes.scroll).toBeLessThanOrEqual(sizes.width);
+});
+
+test('v0.5.17 fixed panel can resize by dragging keyboard and reset, and mode is accessible directly',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});await page.goto('/');
+ const handle=page.locator('#inspector-fixed-resize'),right=page.locator('aside.right');
+ await expect(handle).toBeVisible();await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBe(320);
+ const r=await handle.boundingBox();await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x-90,r.y+r.height/2);await page.mouse.up();
+ await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBeGreaterThan(390);
+ const width=Math.round((await right.boundingBox()).width);await page.reload();await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBe(width);
+ await handle.dblclick();await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBe(320);
+ await handle.press('ArrowLeft');await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBe(336);
+ await page.locator('#studio-panel-choice summary').click();await page.locator('#studio-panel-choice').getByRole('button',{name:'Flutuante',exact:true}).click();
+ await expect(handle).toBeHidden();await expect(page.locator('main')).toHaveClass(/board-panels-floating/);
+ await page.getByRole('button',{name:'Recolher painel flutuante'}).click();await expect(right).toBeHidden();
+ await page.locator('#studio-panel-choice summary').click();await page.locator('#studio-panel-choice').getByRole('button',{name:'Fixo',exact:true}).click();
+ await expect(handle).toBeVisible();await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBe(336);
+ await chooseWorkspace(page,'both');await expect(handle).toBeVisible();await expect.poll(async()=>Math.round((await right.boundingBox()).width)).toBe(336);
+ await chooseWorkspace(page,'pdf');await expect(handle).toBeHidden();
+});
+test('v0.5.17 unified file opener handles PDF without a redundant header button',async({page})=>{
+ await page.goto('/');await expect(page.locator('#file')).toHaveAttribute('accept',/\.pdf/);
+ await expect(page.getByRole('button',{name:'Esquemas PDF',exact:true})).toBeHidden();
+ await page.locator('#file').setInputFiles(file('unified.pdf',syntheticPdf(),'application/pdf'));
+ await expect(page.locator('#pdf-status')).toHaveText('unified.pdf');
+ await expect(page.locator('[data-workspace-mode=pdf]')).toHaveAttribute('aria-pressed','true');
+ await page.locator('#file').setInputFiles(file('unified.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('unified.bdv');
+ await expect(page.locator('[data-workspace-mode=board]')).toHaveAttribute('aria-pressed','true');
 });

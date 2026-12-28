@@ -247,3 +247,16 @@ main.board-panels-floating:not(.pdf-only)>.right{position:absolute;z-index:10;gr
  main.pdf-open.board-panels-floating>#pdf-panel{grid-area:3/1}
  #inspector-rail{top:5px}
 }
+
+/* Fixed inspector width is a persisted preference; narrow layouts remain stacked. */
+#inspector-fixed-resize{position:absolute;top:0;bottom:0;right:calc(var(--inspector-fixed-width,320px) - 4px);width:8px;cursor:col-resize;touch-action:none;z-index:9;background:transparent;border-left:1px solid #546459}
+#inspector-fixed-resize:hover,#inspector-fixed-resize:focus-visible{background:#a5ce83a0;outline:none}
+#inspector-fixed-resize[hidden]{display:none!important}
+@media(min-width:651px){
+ main:not(.pdf-open):not(.pdf-only):not(.board-panels-floating):not(.board-panels-hidden){grid-template-columns:minmax(0,1fr) var(--inspector-fixed-width,320px)}
+}
+@media(min-width:1101px){
+ main.pdf-open:not(.board-panels-floating):not(.board-panels-hidden){grid-template-columns:minmax(0,var(--reader-board,50fr)) 7px minmax(0,var(--reader-pdf,50fr)) var(--inspector-fixed-width,320px);grid-template-rows:minmax(0,1fr)}
+ main.pdf-open:not(.board-panels-floating):not(.board-panels-hidden)>.right{grid-area:1/4}
+ main.pdf-open:not(.board-panels-floating):not(.board-panels-hidden)>#pdf-panel{grid-area:1/3}
+}

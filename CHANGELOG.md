@@ -164,3 +164,18 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - Referências no desenho somente em pads com evidência e condição explícitas; detalhes recolhidos.
 - Menu discreto de administração com edição protegida por padrão, importação unificada, backups e ferramentas antigas preservadas.
 - Biblioteca mais compacta, manutenção e filtros avançados recolhidos, remoção de atalho redundante de pendências e abertura por duplo clique.
+
+## v0.5.17 — bancada e biblioteca (em desenvolvimento)
+- Camada independente de medidas: ativar/desativar, tensão, modo diodo, resistência, frequência; condição e origem no menu. Referências documentadas/validadas de pads exatos de métodos e registros locais/legados por SHA. Sem projeção por NET; divergências exigem condição. Valores proporcionais, rotacionados com pad, ocultados quando o zoom não permite leitura; fonte no cursor.
+- Barra superior agrupada por documentos, visualização e bancada. Ferramentas secundárias reunidas em Mais, atalhos e ações anteriores preservados.
+- Biblioteca com navegação lateral por categorias/pastas, cartões compactos de equipamentos, abas Pastas/Favoritos/Recentes/Arquivos, filtros e gerenciamento em painel recolhido. Nenhum manifesto ou arquivo físico alterado.
+- Diagnóstico: rotas sem método agrupadas separadamente; importação manual pode recuperar vínculos explícitos ausentes de mesmo ID/versão/hash, preservando etapas locais e resultados. Nenhuma inferência de sintoma ou tensão.
+
+### v0.5.17 — revisão da bancada (28/12/2026)
+- Engrenagem Configurações reúne aparência, camadas, opções do painel, atalhos, salvamento e administração técnica; dados técnicos e listagens protegidas não ocupam o inspector.
+- Modos Placa/Dividido/Esquema em botões diretos; pesquisa, grandeza e Diagnóstico na barra da placa; zoom, rotação, espelho, enquadramento e histórico na área inferior do leitor. Atalho / para pesquisa; Shift+F10 e setas para ações da seleção; F/M preservados.
+- Diagnóstico sem cabeçalho repetido nem botão de localização duplicado: selecionar etapa ou sinal focaliza o alvo. Próximo/anterior no cabeçalho, valor em destaque, avaliação por caso, fonte recolhível e acesso explícito ao PDF vinculado pela referência original (não promete página exata).
+- Pinos, Redes, Medições e Diagnóstico são as abas principais; notas e reparos em Mais/contexto, extras dos pinos/redes recolhidos. Nenhum registro, schema, relação elétrica ou documento é removido. Biblioteca com navegação mais compacta; organização física preservada.
+- Fotografia de placa e catálogo de aulas fora desta versão. Compilação/publicação continuam sujeitas à autorização específica.
+- Abertura unificada de BV, PDF e compactados, reutilizando a validação de entradas e associação explícita; opção redundante de PDF removida da barra. Painel fixo ajustável por arraste/teclado (320 px padrão, mínimo 260 px quando há espaço e máximo 50% em janelas largas), duplo clique restaura, largura lembrada; seletor direto Fixo/Flutuante/Recolhido e minimizar flutuante.
+- Biblioteca: alternância gráfica/compacta visível, notebooks em lista quando não há preferência explícita, lembrança da pasta no mesmo acervo, imagens locais licenciadas quando correspondentes à identidade, duplo clique/Enter e menu contextual de detalhes.

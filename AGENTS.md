@@ -48,3 +48,6 @@ Proprietário autorizou v0.5.14 e solicitou somente envio de link do GitHub Acti
 
 ## v0.5.16 — continuidade autorizada em 28/12/2026
 Proprietário autorizou dar continuidade após o envio da versão e a informação de que a compilação ainda não havia sido iniciada. Executar compilação Windows portátil/instalador e ZIP web pela develop-v0.5 [build], com validações completas bloqueando artefatos se houver falhas. Não publicar, alterar main/Pages ou acervo real. Preservar correções, medições e dados locais; não inserir arquivos de placas no Git.
+
+## v0.5.17 — implementação e compilação autorizadas em 28/12/2026
+Proprietário autorizou revisão integral de usabilidade e compilação Windows/web em develop-v0.5 com [build]. Abertura unificada, painel fixo redimensionável, flutuante/recolhido, referências independentes e navegação compacta. Não publicar, alterar main/Pages ou acervo; dados e fotos de placas fora do Git. Testes e auditorias obrigatórios antes de artefatos.

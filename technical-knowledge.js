@@ -82,6 +82,17 @@ export function mergeTechnical(current,incoming,hash,board,{replace=false}={}){
  }
  return {data:validateTechnical(base,hash,board),added,updated,conflicts};
 }
+// Manual import can explicitly recover routing on same-version records that
+// were previously imported without routes. Keep every local step and result.
+export function missingRouteUpdates(current,incoming,hash,board){
+ const base=validateTechnical(current,hash,board),doc=validateTechnical(incoming,hash,board),byId=new Map(doc.methods.map(m=>[m.id,m]));
+ return base.methods.flatMap(m=>{const next=byId.get(m.id);return !m.routes?.length&&next?.routes?.length&&next.version===m.version&&next.kind===m.kind?[{id:m.id,title:m.title,routes:[...next.routes]}]:[];});
+}
+export function restoreMissingRoutes(current,incoming,hash,board){
+ const updates=missingRouteUpdates(current,incoming,hash,board),base=validateTechnical(current,hash,board),byId=new Map(updates.map(r=>[r.id,r.routes]));
+ base.methods=base.methods.map(m=>byId.has(m.id)?{...m,routes:byId.get(m.id),version:m.version+1}:m);
+ return {data:validateTechnical(base,hash,board),updates};
+}
 export function correctionIndex(data,enabled=true){const result={components:Object.create(null),nets:Object.create(null),pads:Object.create(null),details:new Map()};if(enabled)for(const c of data.corrections){result.details.set(c.target.kind+':'+c.target.id,c);if(c.target.kind==='component'&&c.name)result.components[c.target.id]=c.name;if(c.target.kind==='net'&&c.name)result.nets[c.target.id]=c.name;if(c.target.kind==='pad'&&c.number)result.pads[c.target.id]=c.number;}return result;}
 export function nextStep(method,stepId,result){const i=method.steps.findIndex(s=>s.id===stepId);if(i<0)return null;const step=method.steps[i],branch=result==='correct'?step.onCorrect:result==='incorrect'?step.onIncorrect:'';return branch==='end'?null:branch||method.steps[i+1]?.id||null;}
 export function compatibleMethods(documents,query){const q=String(query||'').trim().toLowerCase();if(!q)return [];return documents.flatMap(d=>d.methods.filter(m=>[m.partNumber,m.platform,m.circuit].some(v=>v?.toLowerCase()===q)).map(m=>({method:m,hash:d.board.sha256})));}
