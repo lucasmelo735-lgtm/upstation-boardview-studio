@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,realpath,mkdir,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {emptyTechnical,validateTechnical,mergeTechnical,correctionIndex,nextStep,compatibleMethods,adaptMethod} from '../technical-knowledge.js';
@@ -41,9 +41,21 @@ test('manual consumption stage distinguishes references from observed and reject
  assert.throws(()=>validateTechnical({...data,profiles:[{...profile,stages:[{...stage,kind:'reference'}]}]},hash,board),/consumo/);
 });
 test('adjacent JSON recognition and Windows backup types remain SHA gated',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'upstation-v515-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const dir=await realpath(await mkdtemp(join(tmpdir(),'upstation-v515-')));t.after(()=>rm(dir,{recursive:true,force:true}));
  await writeFile(join(dir,'Correcoes_BoardView.json'),JSON.stringify(data));await writeFile(join(dir,'Metodos_Diagnostico.json'),JSON.stringify({...data,board:{sha256:other}}));
  const warnings=[];const docs=await readTechnicalRecords(dir,hash,warnings);assert.equal(docs.length,1);assert.equal(warnings.length,1);
  const records=openRecords(dir);await records.write(hash,'technical',JSON.stringify({board:{sha256:hash},data}));assert.deepEqual((await records.read(hash,'technical')).data,data);
  assert.equal(isRendererAsset('technical-knowledge.js'),true);assert.equal(isRendererAsset('technical-ui.js'),true);
+});
+
+test('adjacent JSON reader rejects a redirected folder even when its records have the correct SHA',async t=>{
+ const root=await realpath(await mkdtemp(join(tmpdir(),'upstation-v515-redirect-')));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const original=join(root,'original'),redirected=join(root,'redirected');
+ await mkdir(original);
+ await writeFile(join(original,'Correcoes_BoardView.json'),JSON.stringify(data));
+ // Junctions work without symlink privileges on Windows; POSIX uses a symlink.
+ await symlink(original,redirected,process.platform==='win32'?'junction':'dir');
+ await assert.rejects(readTechnicalRecords(redirected,hash),/Pasta redirecionada/);
+ assert.equal((await readTechnicalRecords(original,hash)).length,1);
 });
