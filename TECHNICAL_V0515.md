@@ -1,0 +1,14 @@
+# Conhecimento técnico v0.5.15 (formato portátil)
+Este arquivo documenta a estrutura, não é uma sequência de placa real.
+O JSON usa `schema: "upstation-technical/v1"`, `board: {"sha256":"<SHA-256 exato do boardview>"}` e listas opcionais `corrections`, `methods`, `repairs`, `profiles`.
+O nome exibido vem de `title` no JSON; não é necessário renomear o arquivo. Use `Correcoes_BoardView.json`, `Conhecimento_Tecnico.json`, `Metodos_Diagnostico.json` ou `Perfis_Consumo.json` para leitura automática na abertura via biblioteca, ao lado do arquivo na pasta de equipamento. Sufixos são aceitos. Para uso avulso, importe pelo painel Diagnóstico. Não é preciso modificar o boardview.
+- Cada item tem ID estável (string) e version inteira positiva. Uma importação manual apresenta prévia; só substitui o mesmo ID por versão maior e após confirmação. Na automática, conflitos são preservados.
+- Alvos: `{"kind":"pad","id":"<ID original exato>"}`, `{"kind":"component","id":"R1"}`, `{"kind":"net","id":"<ID de NET original como string>"}`. Não usar o número visual do pad como ID. A interface aceita designador.pino original único e resolve o ID. Nunca altera coords, NET, pin ID nem a conectividade.
+- Correções: target, name (NET/componente), number (pad), value, partNumber, function, datasheet (URL ou nome PDF), status, evidence. Omitir campos não conhecidos. O datasheet é referência textual nesta versão.
+- Métodos: id, version, title, kind (start/circuit/symptom), symptom, partNumber, platform, circuit e steps. Cada etapa tem id, instruction, condition, expected, target opcional, status, evidence e onCorrect/onIncorrect opcionais (ID posterior ou "end"). Ordem da lista é prioridade; sem desvio vai à etapa seguinte. Resultado "não medido" também segue a ordem.
+- Reparos: title, symptom, cause, solution, before, after, target opcional, status, evidence. Relato de caso fechado pode ser registrado a partir do painel Reparos; medições observadas não se tornam referências automaticamente.
+- Perfis: title, stages: label, condition, mode (stable/momentary), kind (observed/reference), mA numérico, seconds opcional, status, evidence.
+- Status: inferred, documented, repair-observed, validated. Todo status não hipotético exige fonte explícita; consumo de referência exige documented/validated.
+- Métodos e resultados da análise são independentes; resultados salvos em registro separado por caso e versão. Consulta de outros equipamentos exige código/identificador exato, limita-se ao conhecimento local carregado neste perfil; adaptação remove alvos, exige nova confirmação. Nenhuma inferência elétrica automática.
+- Exportação das listas oficiais, exportação apenas das correções, backup técnico existente e última alteração reversível. Exclusões locais são preservadas diante de uma reimportação automática da mesma versão.
+- Nenhum exemplo de valores ou referências de placa real acompanha a aplicação. Ensaios usam exclusivamente material sintético.

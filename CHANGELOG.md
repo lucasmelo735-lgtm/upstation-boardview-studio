@@ -1,5 +1,12 @@
 # Histórico resumido
 
+## v0.5.15
+- Métodos de diagnóstico com busca, editor, importação multi-registro, título do JSON, navegação por pad/NET/componente e resultados por caso.
+- Correções por SHA, valores/códigos/funções/datasheet como informações, busca original/corrigida e opção de visualização original.
+- Conhecimento de reparos, perfis de consumo manuais e consulta de métodos entre placas pelo identificador exato.
+- Backup, importação com prévia, versão e conflito; leitura de JSON adjacente; nenhuma alteração de topologia ou dados reais.
+
+
 ## v0.5.14 — candidata
 - Biblioteca gráfica/compacta, navegação dinâmica, logos e fotos locais com créditos, aliases sem mesclar códigos ou revisões, busca global ou na pasta, situação dos documentos e dados técnicos verificáveis.
 - Referências mais cedo conforme a geometria na tela, seleção de componente pelo contorno, pads preservados, realce térmico visual, indicação de orientação refinada; halo de localização adaptativo e opcional, sem animação persistente.

@@ -153,3 +153,14 @@ header>.archive-open{flex:0 0 auto;width:auto;margin:0;white-space:nowrap}
 /* v0.5.14 — overlay never captures input and has no idle animation. */
 #location-pulse{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;cursor:inherit}
 #location-pulse[hidden]{display:none}
+
+/* Authored technical knowledge stays in the existing inspector, off the drawing. */
+.technical-panel {display:grid;gap:6px;margin-bottom:10px;min-width:0;}
+.technical-panel:empty {display:none;}
+.technical-panel label,.technical-dialog label {display:grid;gap:3px;min-width:0;}
+.technical-panel input,.technical-dialog input,.technical-dialog select,.technical-dialog textarea {width:100%;min-width:0;box-sizing:border-box;}
+.technical-panel details,.technical-activity {display:block;margin:4px 0;}
+.technical-panel small,.technical-activity strong {display:block;overflow-wrap:anywhere;padding:3px 0;}
+.technical-dialog {width:min(660px,90vw);max-height:85vh;overflow:auto;}
+.technical-dialog form {display:grid;gap:8px;}
+.technical-dialog fieldset{display:grid;gap:6px;min-width:0;}

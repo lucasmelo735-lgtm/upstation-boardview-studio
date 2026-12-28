@@ -5,7 +5,7 @@ import {mergeArchiveOrigins} from './archive-provenance.mjs';
 import {documentKind} from './catalog.mjs';
 import {plateIdentity,samePlate,isPhysicalLayout,identityPathFields,compatibleRevisions} from './plate-identity.mjs';
 const manifestName=/^Identificacao(?:-complemento-[a-f0-9]{16})?\.json$/i;
-const technicalName=/^(?:Sequencia_Start|Medicoes_Referencia|Historico_Reparos|Mapeamento|Diagnostico_CI)(?:[-_][a-z0-9-]+)?\.json$/i;
+const technicalName=/^(?:Sequencia_Start|Medicoes_Referencia|Historico_Reparos|Mapeamento|Diagnostico_CI|Correcoes_BoardView|Conhecimento_Tecnico|Metodos_Diagnostico|Perfis_Consumo)(?:[-_][a-z0-9-]+)?\.json$/i;
 const sha=/^[a-f0-9]{64}$/;
 export const identityFields=['category','manufacturer','boardCode','revision'];
 export function sameEquipmentIdentity(a,b){return isPhysicalLayout(a?.layout)||isPhysicalLayout(b?.layout)?samePlate(a,b):Boolean(a&&b&&identityFields.every(k=>a[k]===b[k]));}

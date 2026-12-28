@@ -1,0 +1,61 @@
+// Portable authored knowledge. Never modifies decoded geometry or electrical topology.
+export const technicalSchema='upstation-technical/v1';
+export const emptyTechnical=hash=>({schema:technicalSchema,board:{sha256:hash},corrections:[],methods:[],repairs:[],profiles:[],removed:[]});
+const fail=m=>{throw Error(m);};
+const text=(v,n=5000)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
+const optional=(v,n)=>v===undefined||v===''||text(v,n);
+const id=v=>text(v,200);
+const list=(v,n)=>Array.isArray(v)&&v.length<=n;
+const evidence=v=>list(v,30)&&v.every(s=>text(s));
+const states=['inferred','documented','repair-observed','validated'];
+const validEvidence=x=>states.includes(x.status)&&evidence(x.evidence)&&(x.status==='inferred'||x.evidence.length>0);
+const keys=['corrections','methods','repairs','profiles'];
+const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
+function checkTarget(target,board){
+ if(!object(target)||!['component','net','pad'].includes(target.kind)||!id(target.id))fail('Alvo inválido');
+ if(!board)return;
+ const found=target.kind==='pad'?board.pins.filter(p=>String(p.id)===target.id):target.kind==='component'?board.parts.filter(p=>p.ref===target.id):[...board.nets].filter(([k])=>String(k)===target.id);
+ if(found.length!==1)fail('Alvo não existe ou é ambíguo: '+target.id);
+}
+function versioned(x){if(!object(x)||!id(x.id)||!Number.isSafeInteger(x.version)||x.version<1)fail('ID ou versão inválida');}
+function checkMethod(x,board){
+ versioned(x);
+ if(!text(x.title,200)||!['start','circuit','symptom'].includes(x.kind)||!optional(x.symptom)||!optional(x.partNumber,200)||!optional(x.platform,200)||!optional(x.circuit,200)||!list(x.steps,300)||!x.steps.length)fail('Método inválido');
+ const ids=new Set();
+ for(const s of x.steps){if(!object(s)||!id(s.id)||ids.has(s.id)||!text(s.instruction)||!optional(s.expected)||!optional(s.condition)||!validEvidence(s))fail('Etapa inválida ou repetida');ids.add(s.id);if(s.target)checkTarget(s.target,board);}
+ const positions=new Map(x.steps.map((s,i)=>[s.id,i]));
+ for(const [i,s] of x.steps.entries())for(const k of ['onCorrect','onIncorrect'])if(s[k]!==undefined&&s[k]!==''&&s[k]!=='end'&&(!positions.has(s[k])||positions.get(s[k])<=i))fail('Desvio precisa apontar para etapa posterior ou fim');
+}
+export function validateTechnical(input,hash,board){
+ if(!object(input)||input.schema!==technicalSchema||!(/^[a-f0-9]{64}$/.test(hash))||input.board?.sha256!==hash)fail('Registro de outra placa ou formato desconhecido (SHA-256)');
+ const out=emptyTechnical(hash);
+ for(const k of keys){const seq=input[k]??[];if(!list(seq,1500))fail('Lista inválida: '+k);const seen=new Set();for(const x of seq){versioned(x);if(seen.has(x.id))fail('ID repetido: '+x.id);seen.add(x.id);
+  if(k==='corrections'){checkTarget(x.target,board);if(!validEvidence(x)||!['name','number','value','partNumber','function','datasheet'].every(f=>optional(x[f],500))||!['name','number','value','partNumber','function','datasheet'].some(f=>text(x[f],500)))fail('Correção sem dados ou evidência');if(x.number&&x.target.kind!=='pad'||x.name&&x.target.kind==='pad'||x.datasheet&&!/^https?:\/\//i.test(x.datasheet)&&!/^[-\w .]+\.pdf$/i.test(x.datasheet))fail('Correção incompatível com o alvo');}
+  if(k==='methods')checkMethod(x,board);
+  if(k==='repairs'){if(!text(x.title,200)||!text(x.symptom)||!optional(x.cause)||!optional(x.solution)||!optional(x.before)||!optional(x.after)||!validEvidence(x))fail('Reparo inválido');if(x.target)checkTarget(x.target,board);}
+  if(k==='profiles'){if(!text(x.title,200)||!list(x.stages,100)||!x.stages.length)fail('Perfil inválido');for(const s of x.stages){if(!object(s)||!text(s.label,200)||!text(s.condition)||!['stable','momentary'].includes(s.mode)||!['reference','observed'].includes(s.kind)||typeof s.mA!=='number'||!Number.isFinite(s.mA)||s.mA<0||s.mA>1e6||s.seconds!==undefined&&(!Number.isFinite(s.seconds)||s.seconds<0)||!validEvidence(s)||s.kind==='reference'&&!['documented','validated'].includes(s.status))fail('Estágio de consumo inválido');}}
+  out[k].push(structuredClone(x));
+ }}
+ if(!list(input.removed??[],3000))fail("Histórico de remoção inválido");
+ for(const r of input.removed??[]){versioned(r);if(!keys.includes(r.section))fail("Tipo de remoção inválido");out.removed.push(structuredClone(r));}
+ const targets=new Set();for(const c of out.corrections){const t=c.target.kind+':'+c.target.id;if(targets.has(t))fail('Mais de uma correção para '+t);targets.add(t);}
+ // Do not make corrected labels unique by mutating or reassigning pad IDs; ambiguous searches stay ambiguous.
+ return out;
+}
+export function mergeTechnical(current,incoming,hash,board,{replace=false}={}){
+ const base=validateTechnical(current,hash,board),next=validateTechnical(incoming,hash,board),conflicts=[],added=[],updated=[];
+ for(const k of keys)for(const x of next[k]){
+  if(base.removed.some(r=>r.section===k&&r.id===x.id&&r.version>=x.version)){conflicts.push(k+': '+(x.title||x.target.id)+' (removido localmente)');continue;}
+  const i=base[k].findIndex(a=>a.id===x.id||k==='corrections'&&a.target.kind===x.target.kind&&a.target.id===x.target.id);
+  if(i<0){base[k].push(x);added.push(k+': '+(x.title||x.target.id));continue;}
+  const old=base[k][i];if(JSON.stringify(old)===JSON.stringify(x))continue;
+  if(replace&&x.id===old.id&&x.version>old.version){base[k][i]=x;updated.push(k+': '+(x.title||x.target.id));}
+  else conflicts.push(k+': '+(x.title||x.target.id));
+ }
+ return {data:validateTechnical(base,hash,board),added,updated,conflicts};
+}
+export function correctionIndex(data,enabled=true){const result={components:Object.create(null),nets:Object.create(null),pads:Object.create(null),details:new Map()};if(enabled)for(const c of data.corrections){result.details.set(c.target.kind+':'+c.target.id,c);if(c.target.kind==='component'&&c.name)result.components[c.target.id]=c.name;if(c.target.kind==='net'&&c.name)result.nets[c.target.id]=c.name;if(c.target.kind==='pad'&&c.number)result.pads[c.target.id]=c.number;}return result;}
+export function nextStep(method,stepId,result){const i=method.steps.findIndex(s=>s.id===stepId);if(i<0)return null;const step=method.steps[i],branch=result==='correct'?step.onCorrect:result==='incorrect'?step.onIncorrect:'';return branch==='end'?null:branch||method.steps[i+1]?.id||null;}
+export function compatibleMethods(documents,query){const q=String(query||'').trim().toLowerCase();if(!q)return [];return documents.flatMap(d=>d.methods.filter(m=>[m.partNumber,m.platform,m.circuit].some(v=>v?.toLowerCase()===q)).map(m=>({method:m,hash:d.board.sha256})));}
+// Reuse instructions only. All geometry targets and prior branches/results must be reviewed on destination.
+export function adaptMethod(method,newId){return {...structuredClone(method),id:newId,version:1,title:method.title+' (adaptar)',steps:method.steps.map(({target,...s})=>({...s,status:'inferred',evidence:[...s.evidence,'Adaptado de outro equipamento; confirmar localmente.']}))};}

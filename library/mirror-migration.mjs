@@ -2,7 +2,7 @@ import {readFile,readdir,realpath,lstat,writeFile} from 'node:fs/promises';
 import {dirname,join,relative,isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
 
-export const mirrorTypes=Object.freeze(['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites']);
+export const mirrorTypes=Object.freeze(['measurements','mapping','diagnostic','notes','markers','injection','knowledge','repair-history','highlights','repair-cases','repair-session','favorites','technical','technical-activity']);
 const hashPattern=/^[a-f0-9]{64}$/;
 const receiptName=/^Migracao_Registros_UPStation-[a-f0-9]{64}\.json$/;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');

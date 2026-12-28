@@ -1,5 +1,9 @@
 # UPStation local library v0.4
 
+## v0.5.15 — registros técnicos
+Reconhece Correcoes_BoardView, Conhecimento_Tecnico, Metodos_Diagnostico e Perfis_Consumo JSON com schema upstation-technical/v1 e SHA-256 exato. Formato em TECHNICAL_V0515.md. Espelhos technical e technical-activity, resultados separados, sem alterar manifesto ou topologia.
+
+
 ## v0.5.14 — apresentação gráfica sem migração física
 - A hierarquia visual agrupa apenas por metadados de categoria/marca/modelo normalizados, com aliases conservadores. Cada ficha conserva a chave original, documentos, proveniência, SHA-256, revisão, confirmação e estado. Não reorganiza nem associa arquivos por imagem/nome. Os não classificados permanecem pesquisáveis.
 - Grade e lista são opções de apresentação; pesquisa global por padrão, restrição explícita à pasta, filtros atuais, favoritos e recentes preservados. As fotos/ícones são ativos locais licenciados, ilustrativos, e não fazem parte dos dados de identidade.

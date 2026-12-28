@@ -58,11 +58,11 @@ export function buildBoardSearch(board,aliases={}){
   rows.push(row);
   for(const key of new Set([raw,other].filter(Boolean))){let values=exact.get(key);if(!values)exact.set(key,values=[]);values.push(row);}
  };
- for(const [id,name] of board.nets)add('net',id,name,aliases.nets?.[name]);
+ for(const [id,name] of board.nets)add('net',id,name,aliases.netsById?.[String(id)]||aliases.nets?.[name]);
  for(const part of board.parts)add('component',part,part.ref,aliases.components?.[part.ref]);
  const pins=[];
  let pinReady=false;
- function preparePins(){if(pinReady)return;pinReady=true;for(const pin of board.pins){const key=lower(pin.ref+'.'+pin.pin),row={kind:'pad',item:pin,name:key,alias:'',raw:key,other:'',hay:key};pins.push(row);let values=exact.get(key);if(!values)exact.set(key,values=[]);values.push(row);}}
+ function preparePins(){if(pinReady)return;pinReady=true;for(const pin of board.pins){const key=lower(pin.ref+'.'+pin.pin),alt=lower((aliases.components?.[pin.ref]||pin.ref)+'.'+(aliases.pads?.[String(pin.id)]||pin.pin)),row={kind:'pad',item:pin,name:key,alias:alt===key?'':alt,raw:key,other:alt===key?'':alt,hay:key+' '+alt};pins.push(row);for(const k of new Set([key,alt])){let values=exact.get(k);if(!values)exact.set(k,values=[]);values.push(row);}}}
  function exactMatches(term){const q=lower(term).trim();if(q.includes('.'))preparePins();return exact.get(q)||[];}
  function search(term,offset=0,limit=100){
   const q=lower(term).trim();if(!q)return {total:0,rows:[]};

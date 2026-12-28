@@ -1,5 +1,9 @@
 # Roadmap v0.5.7
 
+## v0.5.15 — escopo
+Consolidar estrutura de diagnósticos, reparos e correções sem criação em massa. Após validar aplicação, piloto OLED com material fornecido e validação humana; nenhuma extração automática/IA/instrumentação.
+
+
 ## v0.5.14 — revisão final do escopo
 Grade gráfica com ativos locais, aliases de navegação e busca, fichas originais intactas, indicadores confirmados/candidatos, conferência de JSON somente sob demanda. Rótulos por pixels reais, contorno e halo temporário opt-in, painel híbrido. Preservar v0.5.13; executar lógica, UI, auditoria, pacote e instalador Windows antes de publicação separada. IA, extração automática, texturas, sincronização e limpeza destrutiva continuam fora do escopo.
 

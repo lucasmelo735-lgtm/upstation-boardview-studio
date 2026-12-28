@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-const recordTypes = new Set(['measurements', 'mapping', 'diagnostic', 'notes', 'markers', 'injection', 'knowledge', 'repair-history','highlights','repair-cases','repair-session','favorites']);
+const recordTypes = new Set(['measurements', 'mapping', 'diagnostic', 'notes', 'markers', 'injection', 'knowledge', 'repair-history','highlights','repair-cases','repair-session','favorites','technical','technical-activity']);
 export function openRecords(userData) {
   const base = join(userData, 'records');
   const pending = new Map();

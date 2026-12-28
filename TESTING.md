@@ -1,5 +1,9 @@
 # Validação
 
+## v0.5.15 — critérios
+Testes sintéticos para hash, IDs, overlay, pesquisa, conflito, remoção, desvios, adaptação, consumo e persistência; UI importa título e registra resultado independente. Repetir todos os testes Windows, build web/portátil/instalador e ensaios empacotados no GitHub. Não publicar automaticamente.
+
+
 ## v0.5.14 — critérios de validação
 - Local: 121/123 testes Node aprovados, 2 omitidos pelo 7-Zip ausente, zero falhas. 41 testes Playwright descobertos; Chromium local indisponível. Novos ensaios: aliases sem unir identidades, busca/filtros, integridade e licença dos ativos, tamanho das referências, pads, pulso finito e GND/NC.
 - UI Windows: alternar grade e lista, confirmar carregamento offline das imagens no Electron e pacotes, modos do inspector com persistência e restauração, ativação/fim do pulso. Repetir toda a regressão da v0.5.13, PDF, associações, diagnóstico e importação. Workflow [build] deve bloquear pacote em qualquer falha.

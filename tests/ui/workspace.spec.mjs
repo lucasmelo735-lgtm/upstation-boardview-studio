@@ -109,8 +109,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.14');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.14');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.15');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.15');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -447,7 +447,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.14');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.15');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -1246,7 +1246,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.14');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.15');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1457,4 +1457,20 @@ test('v0.5.14 optional pulse ends and selection does not animate indefinitely',a
  await page.emulateMedia({reducedMotion:'no-preference'});const activated=await page.evaluate(async()=>{const m=await import('/app.js');return m.exactBoardTarget('R1',true)&&!document.getElementById('location-pulse').hidden;});expect(activated).toBe(true);
  await expect(page.locator('#location-pulse')).toBeHidden({timeout:3000});
  await expect(page.locator('#selection')).toContainText('R1');
+});
+
+test('v0.5.15 authored diagnostic imports name and keeps measurement results separate',async({page})=>{
+ await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
+ await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.locator('#tab-diagnostic').click();
+ await expect(page.locator('.technical-panel').first()).toContainText('Nenhum diagnóstico cadastrado');
+ page.once('dialog',d=>d.accept());
+ await page.getByLabel('Importar conhecimento v0.5.15').setInputFiles(json('method.json',{schema:'upstation-technical/v1',board:{sha256:hash},methods:[{id:'test-method',version:1,title:'Teste sintético',kind:'symptom',steps:[{id:'one',instruction:'Primeiro teste',status:'inferred',evidence:[]},{id:'two',instruction:'Segundo teste',status:'inferred',evidence:[]}]}]}));
+ await page.locator('#panel-diagnostic .technical-panel summary').filter({hasText:'Teste sintético'}).click();
+ await expect(page.locator('.technical-activity')).toContainText('Primeiro teste');
+ await page.getByRole('button',{name:'✓ Correto',exact:true}).click();
+ await expect(page.locator('.technical-activity')).toContainText('Segundo teste');
+ const saved=await page.evaluate(h=>({knowledge:JSON.parse(localStorage.getItem('upstation-technical:'+h)),activity:JSON.parse(localStorage.getItem('upstation-technical-activity:'+h))}),hash);
+ expect(saved.knowledge.methods[0].steps[0].result).toBeUndefined();
+ expect(Object.values(saved.activity)[0].results.one.result).toBe('correct');
 });

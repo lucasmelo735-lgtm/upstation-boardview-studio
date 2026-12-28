@@ -1,7 +1,7 @@
 import {readdir,readFile,realpath,lstat} from 'node:fs/promises';
 import {join,dirname,relative} from 'node:path';
 import {createHash} from 'node:crypto';
-const technical=/^(?:Sequencia_Start|Medicoes_Referencia|Historico_Reparos|Mapeamento|Diagnostico_CI)(?:[-_][a-z0-9-]+)?\.json$/i;
+const technical=/^(?:Sequencia_Start|Medicoes_Referencia|Historico_Reparos|Mapeamento|Diagnostico_CI|Correcoes_BoardView|Conhecimento_Tecnico|Metodos_Diagnostico|Perfis_Consumo)(?:[-_][a-z0-9-]+)?\.json$/i;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 async function verified(path,boardHash){
  if(relative(path,await realpath(path))!=='')throw Error('Arquivo redirecionado');

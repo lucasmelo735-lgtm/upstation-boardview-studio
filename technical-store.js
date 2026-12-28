@@ -1,3 +1,4 @@
+import {validateTechnical} from './technical-knowledge.js';
 import {workspaceStorageKey,validWorkspacePreferences} from './workspace-preferences.js';
 // Local technical attachments and portable backup. No executable or firmware formats.
 const hashPattern=/^[a-f0-9]{64}$/;
@@ -29,7 +30,7 @@ export async function saveAttachment(boardHash,file,caption,target=''){
  await tx('readwrite',s=>s.add(record));return record;
 }
 export function saveDownload(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
-const recordKey=/^upstation-(bv|notes|markers|injection|knowledge|repair-history|repair-cases|repair-session|favorites|alias|highlights|pdf-notes|pdf-links):([a-f0-9]{64})$/;
+const recordKey=/^upstation-(bv|notes|markers|injection|knowledge|repair-history|repair-cases|repair-session|favorites|technical|technical-activity|alias|highlights|pdf-notes|pdf-links):([a-f0-9]{64})$/;
 const preferenceKeys=new Set([workspaceStorageKey,'upstation-bv:colors','upstation-bv:intensity','upstation-hover-visible','upstation-markers-visible','upstation-note-indicators','upstation-board-panels','upstation-reader-split','upstation-view','upstation-multi-links','upstation-save-mode']);
 const textFields=(x,fields)=>object(x)&&fields.every(k=>isText(x[k]));
 const optionalText=(x,fields)=>fields.every(k=>x[k]===undefined||isText(x[k]));
@@ -70,6 +71,8 @@ function safeRecord(key,v){
   case 'bv':return object(v)&&arr(v.measures||[],validMeasurement)&&arr(v.requests||[],validRequest)&&optionalText(v,['symptom'])&&(!v.view||object(v.view)&&Number.isFinite(v.view.zoom)&&v.view.zoom>0&&Number.isFinite(v.view.cx)&&Number.isFinite(v.view.cy)&&(!v.view.enabled||arr(v.view.enabled,x=>Number.isFinite(x)||isText(x,200))));
   case 'notes':return arr(v,validNote);
   case 'markers':return arr(v,validMarker);
+  case 'technical':try{validateTechnical(v,hash);return true;}catch{return false;}
+  case 'technical-activity':return object(v)&&Object.keys(v).length<=3000&&Object.values(v).every(a=>object(a)&&object(a.results)&&id(a.methodId)&&Number.isSafeInteger(a.version)&&a.version>0&&(a.step===null||id(a.step))&&Object.keys(a.results).length<=300&&Object.values(a.results).every(r=>object(r)&&['correct','incorrect','skipped'].includes(r.result)&&isText(r.value,5000)&&isText(r.notes,20000)));
   case 'knowledge':return arr(v,x=>validKnowledge(x,hash));
   case 'repair-history':return arr(v,x=>object(x));
   case 'repair-cases':return arr(v,validRepairCase)&&new Set(v.map(x=>x.id)).size===v.length;

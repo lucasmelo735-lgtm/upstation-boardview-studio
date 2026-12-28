@@ -1,4 +1,8 @@
 # UPStation BoardView Studio
+
+## v0.5.15 — autorização do proprietário em 28/12/2026
+Implementar e compilar Windows/web na branch develop-v0.5 com [build], sem monitoramento prolongado. Não publicar ou alterar main/Pages; não acessar/reorganizar o acervo real. Conhecimento somente por SHA e evidência; manter resultados de caso separados e nunca alterar topologia. Ver TECHNICAL_V0515.md.
+
 Development branch: develop-v0.5. Preserve develop-v0.4 as the tested baseline. Preserve main and public Pages.
 Run npm install, npm run prepare:pdf, npm test. Verify Windows build and UI before release.
 Read LIBRARY_SPEC.md before catalog work. Never commit user documents, BIOS, local paths, indexes or measurement records. Use synthetic fixtures.
