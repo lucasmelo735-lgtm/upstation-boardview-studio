@@ -199,3 +199,8 @@
 #library-panel.library-workspace-v2:not(.graphic-library) [data-role=results]{grid-template-columns:minmax(0,1fr)}
 #library-panel.library-workspace-v2:not(.graphic-library) .equipment-card{padding:8px 10px;border-radius:5px}
 #library-panel.library-workspace-v2 .equipment-card:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Keep administration in the layout, never above catalog click targets. */
+#library-panel.library-workspace-v2>header:has(.library-management[open]){height:auto;align-items:flex-start}
+#library-panel.library-workspace-v2 .library-management-body{position:static;width:min(420px,55vw);max-height:28vh;box-shadow:none;margin-top:6px}
+#library-panel.library-workspace-v2 .library-management:not([open])>.library-management-body{display:none}

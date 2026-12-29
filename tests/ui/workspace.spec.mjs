@@ -674,7 +674,7 @@ test('v0.5.8 inspector keeps selection while switching tabs and closes PDF separ
  await page.locator('#search').fill('R1.1');await page.locator('#results button').first().click();
  await expect(page.locator('#selection')).toContainText('R1');
  await expect(page.locator('#panel-pads')).toBeVisible();
- await page.getByRole('tab',{name:'NETs',exact:true}).click();
+ await page.getByRole('tab',{name:'Redes',exact:true}).click();
  await expect(page.locator('#selection')).toContainText('R1');
  await expect(page.locator('#panel-pads')).toBeHidden();
  await expect(page.locator('#panel-nets')).toBeVisible();
@@ -985,7 +985,7 @@ test('v0.5.8 PDF navigation is explicit, centers the occurrence and retains manu
  await page.locator('#pdf-find-next').click();
  await expect.poll(()=>highlight.evaluate(el=>el.closest('.page').dataset.pageNumber)).not.toBe(firstPage);
  await expect(page.locator('#pdf-zoom')).toHaveText(previousZoom);
- await page.getByRole('tab',{name:'NETs',exact:true}).click();
+ await page.getByRole('tab',{name:'Redes',exact:true}).click();
  await page.locator('#search').fill('GND');await page.locator('#results button').first().click();
  await expect(page.locator('#logical-note')).toContainText('Ligações lógicas ocultas');
  await expect(page.locator('#pdf-query')).toHaveValue('R1');

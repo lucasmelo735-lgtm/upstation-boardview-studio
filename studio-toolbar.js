@@ -59,7 +59,7 @@ for(const el of children)if(el.parentElement===header&&el!==top&&el!==status)men
 const toolbar=document.querySelector('.workspace>.toolbar'),search=toolbar.querySelector('.board-search'),faces=toolbar.querySelector('.seg'),camera=toolbar.querySelector('.row');
 const bench=group('Leitura e diagnóstico','studio-bench');
 append(bench,measure,diagnosis);search.after(bench);faces.classList.add('studio-faces');
-if(camera){camera.classList.add('studio-camera');document.getElementById('viewport').append(camera);
+if(camera){camera.classList.add('studio-camera');document.getElementById('viewport').after(camera);
  const controls=camera.querySelector('.board-tools-menu');
  if(controls){controls.querySelector('summary').textContent='Ferramentas';}
  const fit=document.getElementById('fit');fit.textContent='⛶';fit.setAttribute('aria-label','Ajustar à tela');
