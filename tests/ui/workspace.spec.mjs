@@ -791,7 +791,10 @@ test('desktop consolidated folders, favorites, recents and PDF position recovery
   await expect(page.locator('.equipment-card')).toHaveCount(1);
   await page.getByRole('button',{name:'Abrir equipamento',exact:true}).click();
   await expect(page.locator('#pdf-page')).toHaveValue('2');
-  await expect(page.getByRole('button',{name:'Fechar equipamento',exact:true})).not.toHaveAttribute('hidden','');
+  await page.locator('#studio-more summary').click();
+  await expect(page.getByRole('button',{name:'Fechar equipamento',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Fechar equipamento',exact:true})).toBeEnabled();
+  await page.locator('#studio-more summary').click();
   await page.getByRole('tab',{name:'Diagnóstico',exact:true}).click();
   await pdfMenuAction(page,'#pdf-hide');
   await expect(page.locator('select[aria-label="Área de trabalho"]')).toHaveValue('board');
