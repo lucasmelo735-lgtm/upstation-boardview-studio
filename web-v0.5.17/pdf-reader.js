@@ -1,4 +1,4 @@
-import {pdfWheelFactor} from './navigation.js';
+import {pdfWheelFactor,fixedInspectorWidth} from './navigation.js';
 import {archiveLimit,nativeArchiveLimit,archiveOutputLimit,openingLimit,maxDocuments,isTechnicalDocument,isArchive,documentLimit,validateArchiveSelection,MiB} from './archive-utils.js';
 import { verifiedPdfState } from './workspace-preferences.js';
 import { askText } from './ui-dialog.js';
@@ -97,19 +97,36 @@ $('pdf-search-close').onclick=()=>{setSearchMode('closed');$('pdf-scroll').focus
 const toggle=document.createElement('button');toggle.textContent='Esquemas PDF';document.querySelector('header').append(toggle);toggle.hidden=standalone;
 const view=document.createElement('select');
 view.setAttribute('aria-label','Área de trabalho');
-for(const [value,label] of [['board','Boardview'],['pdf','PDF'],['both','Boardview + PDF']])view.add(new Option(label,value));
+for(const [value,label] of [['board','Placa'],['both','Dividido'],['pdf','Esquema']])view.add(new Option(label,value));
 toggle.after(view);
 const panels=document.createElement('button');
 panels.textContent='Painéis da placa';
 view.after(panels);
 // One inspector DOM, three presentation modes. Technical state stays intact.
 const inspector=main.querySelector('.right');
-const inspectorModeKey='upstation-inspector-mode',inspectorRectKey='upstation-inspector-float';
+const inspectorModeKey='upstation-inspector-mode',inspectorRectKey='upstation-inspector-float',fixedWidthKey='upstation-inspector-fixed-width';
 let inspectorMode='fixed',lastExpanded='fixed',floatRect={x:null,y:10,w:295,h:440,opacity:1};
 try{const saved=JSON.parse(localStorage.getItem(inspectorRectKey)||'{}');for(const k of Object.keys(floatRect))if(Number.isFinite(saved[k]))floatRect[k]=saved[k];const last=localStorage.getItem('upstation-inspector-expanded');if(last==='floating')lastExpanded=last;}catch{}
 const inspectorControl=document.createElement('select');inspectorControl.id='inspector-mode';inspectorControl.setAttribute('aria-label','Modo do painel da placa');
 for(const [value,label] of [['fixed','Fixo'],['floating','Flutuante'],['collapsed','Recolhido']])inspectorControl.add(new Option(label,value));
 panels.after(inspectorControl);inspectorControl.hidden=standalone;
+const fixedResize=document.createElement('div');fixedResize.id='inspector-fixed-resize';fixedResize.tabIndex=0;fixedResize.setAttribute('role','separator');fixedResize.setAttribute('aria-label','Ajustar largura do painel');fixedResize.setAttribute('aria-orientation','vertical');fixedResize.title='Arraste para ajustar a largura; clique duplo restaura o padrão';
+let preferredFixedWidth=320;try{const n=Number(localStorage.getItem(fixedWidthKey));if(n>=260&&n<=10000)preferredFixedWidth=n;}catch{}
+function applyFixedWidth(){
+ if(!inspector||standalone)return;
+ const wide=innerWidth>650&&(!main.classList.contains('pdf-open')||innerWidth>1100);
+ const available=main.clientWidth||innerWidth,width=fixedInspectorWidth(preferredFixedWidth,available);
+ main.style.setProperty('--inspector-fixed-width',width+'px');
+ fixedResize.hidden=!(wide&&inspectorMode==='fixed'&&!main.classList.contains('pdf-only'));
+ fixedResize.setAttribute('aria-valuemin',String(Math.min(260,Math.floor(available/2))));fixedResize.setAttribute('aria-valuemax',String(Math.floor(available/2)));fixedResize.setAttribute('aria-valuenow',String(width));
+}
+function setFixedWidth(n,save=true){preferredFixedWidth=fixedInspectorWidth(n,main.clientWidth||innerWidth);applyFixedWidth();if(save)try{localStorage.setItem(fixedWidthKey,String(preferredFixedWidth));}catch{}}
+let fixedGesture=null;
+fixedResize.addEventListener('pointerdown',e=>{if(e.button!==0||fixedResize.hidden)return;e.preventDefault();fixedGesture={x:e.clientX,w:inspector.getBoundingClientRect().width};fixedResize.setPointerCapture(e.pointerId);});
+fixedResize.addEventListener('pointermove',e=>{if(fixedGesture&&fixedResize.hasPointerCapture(e.pointerId))setFixedWidth(fixedGesture.w+fixedGesture.x-e.clientX,false);});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])fixedResize.addEventListener(event,()=>{if(fixedGesture){fixedGesture=null;setFixedWidth(preferredFixedWidth);}});
+fixedResize.addEventListener('dblclick',()=>{preferredFixedWidth=320;applyFixedWidth();try{localStorage.setItem(fixedWidthKey,'320');}catch{}});
+fixedResize.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const cur=inspector.getBoundingClientRect().width;setFixedWidth(e.key==='Home'?260:e.key==='End'?main.clientWidth/2:cur+(e.key==='ArrowLeft'?16:-16));});
 const rail=document.createElement('div');rail.id='inspector-rail';rail.hidden=true;rail.setAttribute('aria-label','Atalhos do painel recolhido');
 const dragbar=document.createElement('div');dragbar.className='inspector-float-bar';
 const dragHandle=document.createElement('button');dragHandle.type='button';dragHandle.textContent='Mover painel';dragHandle.title='Arraste ou use as setas do teclado';
@@ -140,14 +157,17 @@ function setInspectorMode(mode){
  main.classList.toggle('board-panels-floating',inspectorMode==='floating');
  panels.setAttribute('aria-pressed',String(inspectorMode!=='collapsed'));inspectorControl.value=inspectorMode;
  rail.hidden=inspectorMode!=='collapsed';dragbar.hidden=resizeHandle.hidden=inspectorMode!=='floating';
- if(inspectorMode==='floating')clampFloat();
+ if(inspectorMode==='floating')clampFloat();applyFixedWidth();
+ window.dispatchEvent(new CustomEvent('upstation-inspector-mode',{detail:inspectorMode}));
  try{localStorage.setItem(inspectorModeKey,inspectorMode);localStorage.setItem('upstation-inspector-expanded',lastExpanded);localStorage.setItem('upstation-board-panels',String(inspectorMode!=='collapsed'));}catch{}
  queueEquipmentLayout();
 }
 function showBoardPanels(show){if(standalone)return;setInspectorMode(show?(inspectorMode==='collapsed'?lastExpanded:inspectorMode):'collapsed');}
 if(inspector){
- dragbar.append(dragHandle,floatReset,opacity);inspector.prepend(dragbar);inspector.append(resizeHandle);
- for(const [key,short,label] of [['pads','P','Pads'],['nets','N','NETs'],['measurements','V','Medições'],['diagnostic','D','Diagnóstico'],['repairs','R','Reparos'],['notes','✎','Notas']]){
+ const minimize=document.createElement('button');minimize.type='button';minimize.textContent='−';minimize.title='Recolher painel';minimize.setAttribute('aria-label','Recolher painel flutuante');minimize.onclick=()=>setInspectorMode('collapsed');
+ dragbar.append(dragHandle,floatReset,opacity,minimize);inspector.prepend(dragbar);inspector.append(resizeHandle);main.append(fixedResize);
+ for(const bar of [dragbar,inspector.querySelector('.inspector-header'),inspector.querySelector('.inspector-tabs')])bar?.addEventListener('dblclick',e=>{if(!e.target.closest('button,input,select,textarea'))setInspectorMode(inspectorMode==='floating'?'fixed':'floating');});
+ for(const [key,short,label] of [['pads','P','Pads'],['nets','N','NETs'],['measurements','V','Medições'],['diagnostic','D','Diagnóstico']]){
   const b=document.createElement('button');b.type='button';b.textContent=short;b.title=label;b.setAttribute('aria-label','Exibir painel: '+label);
   b.onclick=()=>{showBoardPanels(true);document.getElementById('tab-'+key)?.click();};rail.append(b);
  }
@@ -155,7 +175,7 @@ if(inspector){
  installFloatGesture(dragHandle,false);installFloatGesture(resizeHandle,true);
  floatReset.onclick=()=>{floatRect={x:null,y:10,w:295,h:440,opacity:1};opacity.value='1';clampFloat();saveFloat();};
  opacity.oninput=()=>{floatRect.opacity=Number(opacity.value);clampFloat();saveFloat();};
- new ResizeObserver(clampFloat).observe(main);
+ new ResizeObserver(()=>{clampFloat();applyFixedWidth();}).observe(main);
  inspectorControl.onchange=()=>setInspectorMode(inspectorControl.value);
  window.addEventListener('upstation-show-inspector',()=>showBoardPanels(true));
  window.addEventListener('keydown',e=>{if(e.altKey&&e.key.toLowerCase()==='i'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();showBoardPanels(inspectorMode==='collapsed');}});
@@ -165,9 +185,9 @@ view.hidden=standalone;
 panels.onclick=()=>showBoardPanels(inspectorMode==='collapsed');
 function setMode(mode){
  if(layoutInitialized&&mode==='board'&&!root.hidden)snapshot();
- if(standalone)mode='pdf';view.value=mode;root.hidden=mode==='board';panels.hidden=standalone||mode==='pdf';inspectorControl.hidden=standalone||mode==='pdf';if(!standalone){$('board-settings').hidden=mode==='pdf';if(mode==='pdf'){$('board-options').hidden=true;$('board-settings').setAttribute('aria-expanded','false');}}
+ if(standalone)mode='pdf';view.value=mode;for(const b of document.querySelectorAll('[data-workspace-mode]'))b.setAttribute('aria-pressed',String(b.dataset.workspaceMode===mode));root.hidden=mode==='board';panels.hidden=standalone||mode==='pdf';inspectorControl.hidden=standalone||mode==='pdf';if(!standalone){for(const id of ['measure-layer','studio-diagnostic']){const control=$(id);if(control)control.hidden=mode==='pdf';}$('board-settings').hidden=false;}
  main.classList.toggle('pdf-open',mode==='both');
- main.classList.toggle('pdf-only',mode==='pdf');
+ main.classList.toggle('pdf-only',mode==='pdf');applyFixedWidth();window.dispatchEvent(new Event('upstation-workspace-mode'));
  if(!standalone)localStorage.setItem('upstation-view',mode);if(!root.hidden&&viewer)requestAnimationFrame(()=>{if(viewReady&&active?.fit)viewer.currentScaleValue=active.fit;viewer.update();});queueEquipmentLayout();
 }
 const divider=document.createElement('div');divider.id='reader-divider';divider.tabIndex=0;divider.setAttribute('role','separator');divider.setAttribute('aria-label','Ajustar divisão entre leitores');main.append(divider);
@@ -744,11 +764,11 @@ async function collectDroppedEntries(entries){
 }
 // Capture document/compactado drops, except the explicit library batch importer.
 let openingDocuments=false;
-async function openTechnicalFiles(files){
+export async function openTechnicalFiles(files){
  if(openingDocuments){status('Aguarde ou cancele a abertura em andamento.');return;}
  openingDocuments=true;
  try{
-  const expanded=files.filter(f=>isTechnicalDocument(f.name)&&(!standalone||/\.pdf$/i.test(f.name))),errors=[];
+  const expanded=files.filter(f=>(isTechnicalDocument(f.name)||!standalone&&/\.(gr|f2b)$/i.test(f.name))&&(!standalone||/\.pdf$/i.test(f.name))),errors=[];
   let total=expanded.reduce((n,f)=>n+f.size,0);
   if(expanded.length>maxDocuments||total>openingLimit||expanded.some(f=>f.size>documentLimit(f.name)))throw Error('Limite de abertura conjunta: 100 documentos ou 512 MiB.');
   let cancelled=false;
@@ -766,6 +786,7 @@ async function openTechnicalFiles(files){
   const grouped=!standalone&&selected.length>1;
   if(!standalone)for(const file of boardFiles){try{const hash=await boardAPI.openFile(file,'',false,!grouped);if(hash){openedBoards.push(hash);openedFiles.push(file);}else errors.push(file.name+': não aberto');}catch(error){errors.push(file.name+': '+error.message);}}
   for(const file of pdfFiles){try{await openPdf(file,null,false,1.25,!grouped);openedPdf++;openedFiles.push(file);}catch(error){errors.push(file.name+': '+error.message);}}
+  if(!standalone&&openedBoards.length&&!openedPdf&&view.value==='pdf')showEquipmentMode('board',false);
   if(!standalone&&openedPdf&&openedBoards.length){const association=openedPdf===1&&openedBoards.length===1&&confirm('Vincular o esquema e o boardview deste equipamento?')?openedBoards[0]:false;showEquipmentMode('both',association);}
   if(grouped&&openedFiles.length)window.dispatchEvent(new CustomEvent('upstation-documents-opened',{detail:openedFiles}));
   if(errors.length)status('Abertos: '+(openedPdf+openedBoards.length)+' · '+errors.join(' · '));
