@@ -12,8 +12,8 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 const activeConfig=join(workerData,'active-library.json');
-let activePath;
-try{activePath=JSON.parse(await readFile(activeConfig,'utf8')).path;}catch(e){if(e.code!=='ENOENT')throw e;activePath=sources.length===1?sources[0].path:null;}
+let activePath,lastActivePath;
+try{const saved=JSON.parse(await readFile(activeConfig,'utf8'));activePath=saved.path||null;lastActivePath=activePath||saved.lastPath||(sources.length===1?sources[0].path:null);}catch(e){if(e.code!=='ENOENT')throw e;activePath=sources.length===1?sources[0].path:null;lastActivePath=activePath;}
 const evidenceConfig=join(workerData,'evidence-library.json');
 let evidenceRoot=null;
 try{evidenceRoot=JSON.parse(await readFile(evidenceConfig,'utf8')).path||null;}catch(e){if(e.code!=='ENOENT')console.warn('Pasta de fichas técnicas:',e.message);}
@@ -43,16 +43,25 @@ const api = openLibrary(join(workerData, 'catalog.sqlite'), {
 parentPort.on('message', async ({ id, method, args }) => {
   try {
     let result;
-    if(method==='libraryConfiguration')result={activePath,evidenceRoot,legacy:sources.map(s=>s.path)};
+    if(method==='libraryConfiguration')result={activePath,lastActivePath,evidenceRoot,legacy:sources.map(s=>s.path)};
     else if(method==='setEvidenceRoot'){
       const path=args[0];let next=null;
       if(path!==null){const {realpath,stat}=await import('node:fs/promises');next=await realpath(path);if(!(await stat(next)).isDirectory())throw Error('Pasta inválida');}
       await writeFile(evidenceConfig+'.tmp',JSON.stringify({path:next}),{mode:0o600});await rename(evidenceConfig+'.tmp',evidenceConfig);evidenceRoot=next;result={evidenceRoot};
     }
-    else if(method==='setActiveLibrary'){
+    else if(method==='setActiveLibrary'||method==='reconnectLibrary'){
       if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');
-      const path=args[0];if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');if(!sources.some(s=>s.path===resolved))await api.addSources([resolved],'personal');if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');activePath=resolved;}else activePath=null;
-      await writeFile(activeConfig+'.tmp',JSON.stringify({path:activePath}),{mode:0o600});await rename(activeConfig+'.tmp',activeConfig);result={activePath};
+      if(method==='reconnectLibrary'&&(activePath||!lastActivePath||!sources.some(s=>s.path===lastActivePath)))throw Error('Não há última biblioteca disponível para reconectar.');
+      const path=method==='reconnectLibrary'?lastActivePath:args[0];let next=null;
+      if(path!==null){const {realpath,stat}=await import('node:fs/promises');const resolved=await realpath(path);if(!(await stat(resolved)).isDirectory())throw Error('Pasta inválida');
+        if(method==='reconnectLibrary'&&resolved!==lastActivePath)throw Error('A pasta anterior mudou; selecione a biblioteca novamente.');
+        if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');
+        if(!sources.some(s=>s.path===resolved))await api.addSources([resolved],'personal');
+        if(api.isBusy())throw Error('Aguarde ou cancele a operação da biblioteca antes de trocar a pasta.');next=resolved;
+      }
+      const last=next||activePath||lastActivePath||null;
+      await writeFile(activeConfig+'.tmp',JSON.stringify({path:next,lastPath:last}),{mode:0o600});await rename(activeConfig+'.tmp',activeConfig);
+      activePath=next;lastActivePath=last;result={activePath,lastActivePath};
     }else if(method==='inspectOpenedDocument'||method==='inspectOpenedDocuments'){
       if(!activePath)result=null;
       else{

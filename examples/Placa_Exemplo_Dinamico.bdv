@@ -1,0 +1,9 @@
+<<format.asc>>
+0 0
+1 0
+1 1
+0 1
+<<pins.asc>>
+Part R1 (T)
+1 A 0.2 0.3 1 VCC 1
+2 B 0.3 0.3 1 GND 2

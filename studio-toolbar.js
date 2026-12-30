@@ -64,7 +64,7 @@ if(camera){camera.classList.add('studio-camera');document.getElementById('viewpo
  if(controls){controls.querySelector('summary').textContent='Ferramentas';}
  const fit=document.getElementById('fit');fit.textContent='⛶';fit.setAttribute('aria-label','Ajustar à tela');
  const mirror=document.getElementById('mirror');mirror.textContent='⇋';mirror.setAttribute('aria-label','Espelhar horizontalmente');
- document.getElementById('clear').textContent='Limpar';
+ const clear=document.getElementById('clear');clear.textContent='×';clear.title='Limpar seleção';clear.setAttribute('aria-label','Limpar seleção');
 }
 // Order tabs by actual bench use; notes and repair history are available only from Mais.
 const tabs=document.querySelector('.inspector-tabs');for(const key of ['diagnostic','pads','nets','measurements','notes','repairs'])tabs.append(document.getElementById('tab-'+key));

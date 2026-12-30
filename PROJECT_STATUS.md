@@ -1,5 +1,11 @@
 # Estado do projeto — 17/12/2026
 
+## v0.5.18 — candidata em validação (29/12/2026)
+- Diagnósticos dinâmicos, sessões por OS com desfecho, cópia integral e histórico pesquisável (placa atual/todas as placas do perfil local), condições de medição, biblioteca simplificada e recuperação da última pasta. Alterações de referência permanecem protegidas, SHA e geometria intactos.
+- 33 testes direcionados aprovados; suíte local 138/144 aprovados, cinco falhas de dependência PDF.js ausente (reproduzidas na base) e um omitido (7-Zip). CI Windows e teste visual/empacotamento necessários; não publicar até validação.
+- Proprietário autorizou o envio do código atualizado, documentação técnica e exemplos exclusivamente sintéticos para develop-v0.5, workflow [build], sem enviar dados reais de clientes/OS/placas nem publicar ou alterar a versão pública.
+
+
 ## Estado vigente — v0.5.14 candidata
 - Desenvolvimento e compilação autorizados; enviar ao GitHub Actions sem acompanhar a execução, com testes obrigatórios antes de criar ZIP web, portátil e instalador. Não publicar nem alterar main/Pages ou biblioteca física.
 - Renderização: referências por dimensões em pixels, prioridade de textos, seleção por contorno sem colorir todo o encapsulamento, atenuação visual de grandes pads (sem alterar geometria), halo adaptativo opcional de 720 ms em canvas separado, sem GND/NC, sem animação contínua.

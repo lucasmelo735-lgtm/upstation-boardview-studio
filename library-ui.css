@@ -204,3 +204,16 @@
 #library-panel.library-workspace-v2>header:has(.library-management[open]){height:auto;align-items:flex-start}
 #library-panel.library-workspace-v2 .library-management-body{position:static;width:min(420px,55vw);max-height:28vh;box-shadow:none;margin-top:6px}
 #library-panel.library-workspace-v2 .library-management:not([open])>.library-management-body{display:none}
+
+/* Four primary library management choices; additional operations stay grouped. */
+#library-panel.library-workspace-v2 .library-management-body{display:grid;gap:5px;max-height:35vh;overflow:auto}
+#library-panel.library-workspace-v2 .library-management-body>button{display:block;text-align:left;margin:0}
+#library-panel.library-workspace-v2 .library-management-body>details{margin:0;padding:0;border:1px solid #526055;border-radius:5px}
+#library-panel.library-workspace-v2 .library-management-body>details>summary{padding:7px 9px;cursor:pointer;font-size:12px}
+#library-panel.library-workspace-v2 .library-management-body>details>button{display:block;text-align:left}
+#library-panel.library-workspace-v2 .library-management-body>details .library-mass-actions{display:grid;gap:2px}
+#library-panel.library-workspace-v2 .library-advanced{font-size:12px}
+#library-panel.library-workspace-v2 .library-management-body [hidden]{display:none!important}
+#library-panel.library-workspace-v2 .library-management:not([open])>.library-management-body{display:none}
+
+#library-panel.library-workspace-v2 .library-view-controls{flex-wrap:wrap}

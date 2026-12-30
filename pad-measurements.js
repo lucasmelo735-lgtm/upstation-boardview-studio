@@ -25,12 +25,25 @@ export function numericReference(value,explicitType){
  if(explicitType&&explicitType!==type)return null;
  return {type,label:(m[1]?'≈':'')+norm(m[2])+' '+m[3]};
 }
+// A phase is never guessed from voltage magnitude or a CI name.
+export function measurementPhase(condition,explicit,route){
+ if(['standby','post-standby','permanent'].includes(explicit))return explicit;
+ const c=String(condition||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(/\b(?:permanente|always.on|ambas as fases|standby e pos[- ]standby)\b/.test(c))return 'permanent';
+ if(/\b(?:pos[- ]standby|post[- ]standby|apos (?:o )?(?:power|start|boot)|ligado|s0)\b/.test(c))return 'post-standby';
+ if(/\b(?:standby|espera|antes (?:do )?(?:power|start|boot)|s5)\b/.test(c))return 'standby';
+ if(route==='standby'||route==='post-standby')return route;
+ return 'unknown';
+}
+export function matchesMeasurementPhase(row,phase){
+ return !phase||phase==='all'||row.type!=='Tensão'||row.phase===phase||row.phase==='permanent';
+}
 export function methodMeasurementRows(methods){
  const out=[];
  for(const m of methods)for(const s of m.steps){
   if(s.target?.kind!=='pad'||!s.condition||!['documented','validated'].includes(s.status)||!s.evidence?.length)continue;
   const parsed=numericReference(s.reference,s.measurementType);
-  if(parsed)out.push({...parsed,pointId:s.target.id,kind:'reference',condition:s.condition,full:s.reference,source:m.title+' · '+s.signal,evidence:s.evidence});
+  if(parsed)out.push({...parsed,pointId:s.target.id,kind:'reference',condition:s.condition,phase:measurementPhase(s.condition,s.phase,m.kind==='start'&&m.routes?.length===1?m.routes[0]:undefined),full:s.reference,source:m.title+' · '+s.signal,evidence:s.evidence});
  }
  return out;
 }
@@ -45,22 +58,23 @@ export function savedMeasurementRows(rows){
   const compact=parsed?.label||(label.length<=22&&(/^(?:OL|OPEN|∞|SEM CONTINUIDADE|CONTINUIDADE|CURTO)$/i.test(value)||kind==='observed'&&['Continuidade','Observação'].includes(m.type))?label:null);
   if(!compact)continue;
   const key=JSON.stringify([m.pointId,kind,m.type,m.condition,m.repairPhase||'']);
-  latest.delete(key);latest.set(key,{pointId:String(m.pointId),kind,type:m.type,condition:m.condition,label:compact,full:label,source:m.source||'Registro local',evidence:[]});
+  latest.delete(key);latest.set(key,{pointId:String(m.pointId),kind,type:m.type,condition:m.condition,phase:measurementPhase(m.condition,m.phase),label:compact,full:label,source:m.source||'Registro local',evidence:[]});
  }
  return [...latest.values()];
 }
 // Show only readings that agree for the requested condition, or across conditions
 // when "available" is selected. Observations never override reference values.
-export function selectPadMeasurements(rows,{type='Tensão',source='reference',condition='all'}={}){
+export function selectPadMeasurements(rows,{type='Tensão',source='reference',condition='all',phase='all',showConflicts=false}={}){
  const groups=new Map();
  for(const r of rows){
   if(r.type!==type&&type!=='all'||source!=='all'&&r.kind!==source||condition!=='all'&&r.condition!==condition)continue;
+  if(!matchesMeasurementPhase({...r,phase:r.phase||measurementPhase(r.condition)},phase))continue;
   const key=r.pointId;let g=groups.get(key);if(!g)groups.set(key,g=[]);g.push(r);
  }
  const result=new Map(),conflicts=new Set();
  for(const [id,g] of groups){
   const refs=g.filter(r=>r.kind==='reference'),candidates=refs.length?refs:g;
-  if(new Set(candidates.map(r=>r.type+'|'+r.label)).size!==1){conflicts.add(id);continue;}
+  if(new Set(candidates.map(r=>r.type+'|'+r.label)).size!==1){conflicts.add(id);if(showConflicts)result.set(id,{...candidates[0],label:'≠',full:'Valores divergentes',conditions:[...new Set(candidates.map(r=>r.condition))],records:candidates,conflict:true});continue;}
   result.set(id,{...candidates[0],conditions:[...new Set(candidates.map(r=>r.condition))],records:candidates});
  }
  return {rows:result,conflicts};

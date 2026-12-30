@@ -1,0 +1,193 @@
+{
+  "schema": "upstation-technical/v1",
+  "board": {
+    "sha256": "4afbef53d1a1678554bdef2ac5a4209bf66e0945d5d68e6841fce12ec5a9ff73"
+  },
+  "methods": [
+    {
+      "id": "demo.nao-liga",
+      "version": 1,
+      "title": "Não liga",
+      "kind": "symptom",
+      "order": 10,
+      "steps": [
+        {
+          "id": "vin",
+          "signal": "VCC",
+          "reference": "3,3 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p0"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        },
+        {
+          "id": "gnd",
+          "signal": "GND",
+          "reference": "0 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p1"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demo.codigo-a",
+      "version": 1,
+      "title": "Código A — demonstração",
+      "kind": "symptom",
+      "order": 30,
+      "diagnosis": {
+        "category": "Códigos de teste",
+        "subcategory": "Grupo A"
+      },
+      "steps": [
+        {
+          "id": "vin",
+          "signal": "VCC",
+          "reference": "3,3 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p0"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demo.codigo-b",
+      "version": 1,
+      "title": "Código B — demonstração",
+      "kind": "symptom",
+      "order": 40,
+      "diagnosis": {
+        "category": "Códigos de teste",
+        "subcategory": "Grupo B"
+      },
+      "steps": [
+        {
+          "id": "gnd",
+          "signal": "GND",
+          "reference": "0 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p1"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demo.start",
+      "version": 1,
+      "title": "START — demonstração",
+      "kind": "start",
+      "order": 50,
+      "diagnosis": {
+        "title": "Verificar alimentação"
+      },
+      "steps": [
+        {
+          "id": "vin",
+          "signal": "VCC",
+          "reference": "3,3 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p0"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        },
+        {
+          "id": "gnd",
+          "signal": "GND",
+          "reference": "0 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p1"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demo.circuito",
+      "version": 1,
+      "title": "R1 — demonstração",
+      "kind": "circuit",
+      "order": 60,
+      "diagnosis": false,
+      "steps": [
+        {
+          "id": "vin",
+          "signal": "VCC",
+          "reference": "3,3 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p0"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        },
+        {
+          "id": "gnd",
+          "signal": "GND",
+          "reference": "0 V",
+          "measurementType": "Tensão",
+          "instruction": "Ponto da placa sintética de demonstração; não usar em equipamento real.",
+          "condition": "Standby",
+          "target": {
+            "kind": "pad",
+            "id": "p1"
+          },
+          "status": "documented",
+          "evidence": [
+            "Exemplo sintético UPStation: apenas demonstração de importação, sem referência de equipamento real."
+          ]
+        }
+      ]
+    }
+  ]
+}

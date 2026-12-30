@@ -156,6 +156,8 @@ else app.whenReady().then(() => {
     console.error(error);
   });
   const records = openRecords(app.getPath('userData'));
+  handle('listRepairBoards',()=>records.listRepairBoards());
+  handle('readRepairJournal',hash=>records.readRepairJournal(hash));
   handle('listRecordBackups',(hash,type)=>records.listBackups(hash,type));
   handle('readRecord',async(hash,type)=>{
     const local=await records.read(hash,type);
@@ -189,6 +191,7 @@ else app.whenReady().then(() => {
   handle('selectEvidenceRoot',async()=>{const {canceled,filePaths}=await dialog.showOpenDialog(window,{title:'Selecionar pasta de fichas técnicas (Candidatos_UPStation)',properties:['openDirectory']});return canceled?null:libraryCall('setEvidenceRoot',filePaths[0]);});
   handle('disableEvidenceRoot',()=>libraryCall('setEvidenceRoot',null));
   handle('disable',()=>{if(organizing||inspecting)throw Error('Aguarde a operação de organização');return libraryCall('setActiveLibrary',null);});
+  handle('reconnect',()=>{if(organizing||inspecting)throw Error('Aguarde a operação de organização');return libraryCall('reconnectLibrary');});
   handle('folders', async type => {
     if(organizing||inspecting)throw Error('Aguarde a operação de organização');
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {

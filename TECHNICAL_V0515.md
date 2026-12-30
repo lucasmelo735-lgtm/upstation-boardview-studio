@@ -15,3 +15,6 @@ O nome exibido vem de `title` no JSON; não é necessário renomear o arquivo. U
 
 ## v0.5.16 — apresentação de bancada (compatível com v1)
 Métodos podem declarar `routes`: lista explícita de `standby`, `post-standby`, `backlight`, `no-image`, `charging`, `dock`, `blue-screen`, `orange-screen`, `touch`, `storage`, `other`. Sem vínculo explícito o método permanece acessível por START/Circuitos, mas não aparece em um sintoma. Cada etapa pode declarar `signal` (até 120 caracteres), `reference` (até 100) e condição explícita; textos e evidências anteriores são preservados em detalhes. A sobreposição visual usa exclusivamente referências curtas documentadas/validadas no pad exato, com condição igual à etapa ativa; conflitos são omitidos. Não inferir valores, função, pinagem ou ordem de start. O bloqueio padrão protege o conhecimento de edição manual, não a marcação do caso nem a importação explícita e confirmada.
+
+## v0.5.18 — organização dinâmica
+A especificação vigente da aba Defeito está em TECHNICAL_V0518_DIAGNOSTICS.md. O mesmo schema v1 agora aceita order e diagnosis em methods. Categorias fixas deixam de ser renderizadas. Routes anteriores permanecem compatíveis.

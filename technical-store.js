@@ -35,7 +35,7 @@ const preferenceKeys=new Set([workspaceStorageKey,'upstation-bv:colors','upstati
 const textFields=(x,fields)=>object(x)&&fields.every(k=>isText(x[k]));
 const optionalText=(x,fields)=>fields.every(k=>x[k]===undefined||isText(x[k]));
 const validMeasurement=m=>object(m)&&id(m.id)&&id(m.pointId)&&textFields(m,['ref','type','unit','condition'])&&(isText(m.pin)||Number.isFinite(m.pin))&&(isText(m.value)||Number.isFinite(m.value))&&optionalText(m,['notes','source','time'])&&(!m.kind||['observed','reference'].includes(m.kind));
-const validRepairCase=x=>object(x)&&id(x.id)&&isText(x.title)&&typeof x.closed==='boolean'&&optionalText(x,['serviceOrder','created','outcome','model','symptom','errorCode','cause','correction','result']);
+const validRepairCase=x=>object(x)&&id(x.id)&&isText(x.title)&&typeof x.closed==='boolean'&&(x.resolution===undefined||['pending','resolved','unresolved'].includes(x.resolution)&&x.closed===(x.resolution!=='pending'))&&optionalText(x,['serviceOrder','created','outcome','model','symptom','errorCode','cause','correction','result']);
 export function measurementsForCase(measurements,caseId=''){
  return measurements.filter(m=>m.kind==='reference'||(caseId?m.caseId===caseId:!m.caseId));
 }

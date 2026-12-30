@@ -24,7 +24,10 @@ const action = role => panel.querySelector('[data-action="' + role + '"]');
 const api = window.upstationLibrary;
 const management=panel.querySelector('.library-actions details');
 management.className='library-management';
-management.append(get('library-location'),get('import-drop'),panel.querySelector(':scope > details'),panel.querySelector('.library-mass-actions'));
+const sourcesDetails=panel.querySelector(':scope > details'),massActions=panel.querySelector('.library-mass-actions');
+management.append(get('library-location'),sourcesDetails,massActions);
+// The unified file opener and native drag/drop remain available outside management.
+get('import-drop').removeAttribute('tabindex');
 const toolbar=panel.querySelector('.library-search');panel.querySelector('header').after(toolbar);
 const actions=panel.querySelector('.library-actions');panel.querySelector('header').insertBefore(actions,action('close'));
 const filters=document.createElement('div');filters.className='library-document-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar documentos');
@@ -59,9 +62,13 @@ const globalScopeLabel=document.createElement('label'),searchHere=document.creat
 searchHere.onchange=()=>{if(!searchHere.checked&&get('query').value.trim())folderBranch=[];plateOffset=folderOffset=0;void search();};
 const advanced=document.createElement('details');advanced.className='library-advanced';
 advanced.innerHTML='<summary>Mais filtros</summary><div class="row"><label>Categoria <input data-facet="category" maxlength="120"></label><label>Marca <input data-facet="manufacturer" maxlength="120"></label><label>Modelo <input data-facet="model" maxlength="120"></label><label>Revisão <input data-facet="revision" maxlength="120"></label><button type="button">Limpar</button></div>';
-management.append(advanced);
+formatControls.append(advanced);
 const managementBody=document.createElement('div');managementBody.className='library-management-body';
-for(const child of [...management.children])if(child.tagName!=='SUMMARY')managementBody.append(child);
+const organizeMenu=document.createElement('details');organizeMenu.className='library-organize-menu';const organizeSummary=document.createElement('summary');organizeSummary.textContent='Organizar acervo';organizeMenu.append(organizeSummary);
+action('audit').textContent='Auditar duplicatas';organizeMenu.append(action('audit'),massActions);
+const advancedMenu=document.createElement('details');advancedMenu.className='library-settings-menu';const advancedSummary=document.createElement('summary');advancedSummary.textContent='Configurações avançadas';advancedMenu.append(advancedSummary,action('rehash'),action('removed'),action('quarantine'),sourcesDetails,creditsButton,action('disable'));
+const reconnectButton=itemButton('Reconectar última biblioteca',async()=>{try{await api.reconnectLibrary();await refresh();}catch(e){status(e.message);}});reconnectButton.hidden=true;
+managementBody.append(get('library-location'),reconnectButton,action('folder'),action('scan'),organizeMenu,advancedMenu);
 management.append(managementBody);
 
 const currentFacets=()=>Object.fromEntries([...advanced.querySelectorAll('[data-facet]')].map(x=>[x.dataset.facet,x.value.trim()]));
@@ -86,8 +93,8 @@ async function refresh() {
   if (!api) { status('Biblioteca de pastas disponível na versão desktop.'); return; }
   try {
     const roots = await api.listSources();
-    const config=await api.configuration();if(evidenceLocation)evidenceLocation.textContent=config.evidenceRoot?'Fichas técnicas: '+config.evidenceRoot:'Fichas técnicas: pasta adicional não configurada';if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=readLastBranch();folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;for(const key of ['import','scan','rehash','audit','bulk-review','archives','archive-mass','organization-queue'])action(key).disabled=!config.activePath;
-    get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=roots.length?roots.length===1?roots[0].path:'Acervo anterior preservado: '+roots.length+' pastas':'Nenhuma pasta configurada. O leitor funciona normalmente.';
+    const config=await api.configuration();if(evidenceLocation)evidenceLocation.textContent=config.evidenceRoot?'Fichas técnicas: '+config.evidenceRoot:'Fichas técnicas: pasta adicional não configurada';if(activeLibraryPath!==config.activePath){activeLibraryPath=config.activePath;folderBranch=readLastBranch();folderOffset=plateOffset=0;}action('disable').disabled=!config.activePath;reconnectButton.hidden=!!config.activePath||!config.lastActivePath||!api.reconnectLibrary;for(const key of ['import','scan','rehash','audit','bulk-review','archives','archive-mass','organization-queue'])action(key).disabled=!config.activePath;
+    get('sources').replaceChildren(...config.legacy.map(path => line(path)));get('library-location').textContent=config.activePath|| (roots.length?'Biblioteca desconectada. Arquivos e catálogo preservados.':'Nenhuma pasta configurada.');
     await search();
   } catch (error) { status(error.message); }
 }
@@ -579,7 +586,7 @@ async function search() {
 }
 toggle.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) void refresh(); };
 action('close').onclick = () => { panel.hidden = true; };
-action('disable').disabled=!api;action('disable').onclick=async()=>{try{selectedLinks.clear();await api.disableLibrary();await refresh();}catch(e){status(e.message);}};
+action('disable').disabled=!api;action('disable').onclick=async()=>{if(!await confirmLibrary('Desativar biblioteca?','A pasta, os arquivos, o catálogo e as medições serão preservados. Você poderá reconectar a última biblioteca.','Desativar biblioteca'))return;try{await api.disableLibrary();selectedLinks.clear();await refresh();status('Biblioteca desconectada. Seus dados foram preservados.');}catch(e){status(e.message);}};
 action('folder').onclick = async () => {
   try { selectedLinks.clear();await api.addSource('personal'); await refresh(); }
   catch (error) { status(error.message); }
@@ -976,7 +983,7 @@ window.addEventListener('upstation-documents-opened',e=>{
   panel.hidden=false;await importBatch(batch);
  }).catch(error=>{console.warn('Catalogação em lote:',error.message);status(error.message);});
 });
-get('import-drop').hidden=!api?.inspectBatch;
+get('import-drop').hidden=true;
 window.addEventListener('upstation-import-ready',e=>{
  try{void importBatch(JSON.parse(e.detail));}catch(error){status(error.message);}
 });
@@ -1104,6 +1111,6 @@ if(api?.takeShellFile){
  }
  window.addEventListener('upstation-shell-files',()=>void drainShell());void drainShell();
 }
-if(api?.openDataFolder)managementBody.append(itemButton('Abrir pasta de dados do Studio',async()=>{try{await api.openDataFolder();}catch(e){status(e.message);}}));
+if(api?.openDataFolder)advancedMenu.append(itemButton('Abrir pasta de dados do Studio',async()=>{try{await api.openDataFolder();}catch(e){status(e.message);}}));
 
-if(evidenceLocation){managementBody.append(evidenceLocation,itemButton('Selecionar pasta de fichas técnicas',async()=>{try{await api.selectEvidenceRoot();await refresh();}catch(e){status(e.message);}}),itemButton('Desativar fichas adicionais',async()=>{try{await api.disableEvidenceRoot();await refresh();}catch(e){status(e.message);}}));}
+if(evidenceLocation){advancedMenu.append(evidenceLocation,itemButton('Selecionar pasta de fichas técnicas',async()=>{try{await api.selectEvidenceRoot();await refresh();}catch(e){status(e.message);}}),itemButton('Desativar fichas adicionais',async()=>{try{await api.disableEvidenceRoot();await refresh();}catch(e){status(e.message);}}));}

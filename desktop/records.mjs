@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile, unlink, readdir, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -24,6 +24,24 @@ export function openRecords(userData) {
         if (error.code === 'ENOENT') return null;
         throw error;
       }
+    },
+    async listRepairBoards() {
+      let dirs;try{dirs=await readdir(base,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return [];throw e;}
+      const hashes=[];
+      for(const d of dirs)if(d.isDirectory()&&/^[a-f0-9]{64}$/.test(d.name)){
+        try{if((await stat(recordPath(d.name,'repair-cases'))).isFile())hashes.push(d.name);}catch(e){if(e.code!=='ENOENT')throw e;}
+      }
+      return hashes;
+    },
+    async readRepairJournal(hash) {
+      // Do not import missing mirrored records as a side effect of browsing history.
+      const types=['repair-cases','technical-activity','technical','measurements'];
+      const data={};for(const type of types){
+        const path=recordPath(hash,type);
+        try{const value=JSON.parse(await readFile(path,'utf8'));if(value.board?.sha256!==hash)throw Error('Hash do registro técnico divergente');data[type]=value;}
+        catch(e){if(e.code!=='ENOENT')throw e;}
+      }
+      return data;
     },
     async listBackups(hash, type) {
       recordPath(hash, type);

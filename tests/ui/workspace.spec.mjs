@@ -141,8 +141,8 @@ test('desktop renderer, isolated bridge and persistence across restarts', async 
   let app = await launch();
   try {
     const page = await app.firstWindow();
-    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.17');
-    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.17');
+    expect(await app.evaluate(({app})=>app.getVersion())).toBe('0.5.18');
+    await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.18');
     await expect(page.locator('#filename')).toHaveText('Nenhuma placa aberta');
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined');
     expect(await page.evaluate(() => window.upstationLibrary.listSources())).toEqual([]);
@@ -488,7 +488,7 @@ test('red branding, local attachments and unified technical search',async({page}
  await page.addInitScript(()=>{localStorage.setItem('upstation-save-mode','complete');});await page.goto('/');
  await expect(page.locator('.brand img.logo')).toHaveAttribute('src','assets/icon.png');
  await expect.poll(()=>page.locator('.brand img.logo').evaluate(img=>img.naturalWidth)).toBe(256);
- await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.17');
+ await expect(page.locator('.brand small')).toHaveText('UPStation Games · v0.5.18');
  await expect(page.locator('#empty .empty-logo')).toHaveAttribute('src','assets/icon.png');
  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href','assets/icon.png');
  await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));
@@ -828,6 +828,7 @@ test('desktop physical library uses four required identification fields and cons
   if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
+  if(!await page.locator('.library-organize-menu').evaluate(d=>d.open))await page.locator('.library-organize-menu > summary').click();
   await page.getByRole('button',{name:'Fila de revisão'}).click();
   await page.getByLabel('Pesquisar fila de revisão').fill('EDM010');
   await expect(page.locator('[data-role=review]')).toContainText('Pendências: 2');
@@ -885,6 +886,7 @@ test('desktop physical library uses four required identification fields and cons
   await confirmRemoval.getByRole('button',{name:'Remover do catálogo',exact:true}).click();
   await expect(page.locator('.equipment-card')).toHaveCount(0);
   if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-settings-menu').evaluate(d=>d.open))await page.locator('.library-settings-menu > summary').click();
   await page.getByRole('button',{name:'Itens removidos do catálogo'}).click();
   const removed=page.locator('#library-panel dialog[open]');
   await expect(removed).toContainText('EDM-010');
@@ -1126,10 +1128,12 @@ test('desktop mass review checks native title evidence, requires approval and in
   if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();
   await expect(page.locator('[data-role=changes]')).toContainText('2 novos');
+  if(!await page.locator('.library-organize-menu').evaluate(d=>d.open))await page.locator('.library-organize-menu > summary').click();
   await page.getByRole('button',{name:'Compactados',exact:true}).click();
   const archive=page.locator('.legacy-review-dialog[open]');
   await expect(archive).toContainText('extra.zip');await archive.locator('summary').click();await archive.getByRole('button',{name:'Listar material técnico'}).click();
   await expect(archive).toContainText('notes.pdf');await archive.getByRole('button',{name:'Fechar',exact:true}).click();
+  if(!await page.locator('.library-organize-menu').evaluate(d=>d.open))await page.locator('.library-organize-menu > summary').click();
   await page.getByRole('button',{name:'Organização em massa',exact:true}).click();
   const bulk=page.locator('.legacy-review-dialog[open]');
   await expect(bulk).toContainText('Proposta para aprovação');await bulk.locator('summary').click();
@@ -1172,6 +1176,7 @@ test('desktop imports verified archive entries into one confirmed plate, not the
   const {readFile,readdir}=await import('node:fs/promises');
   const dest=join(root,'Videogame','Sony','PlayStation 5','EDM-010');
   async function review(){
+   if(!await page.locator('.library-organize-menu').evaluate(d=>d.open))await page.locator('.library-organize-menu > summary').click();
    await page.getByRole('button',{name:'Compactados',exact:true}).click();
    const archive=page.locator('.legacy-review-dialog[open]');
    await expect(archive).toContainText('material.zip');
@@ -1230,6 +1235,7 @@ test('desktop reviews several archives, saves approved plans and resumes the per
   await expect(page.locator('[data-role=library-location]')).toContainText('materials');
   if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
   await page.getByRole('button',{name:'Atualizar catálogo'}).click();await expect(page.locator('[data-role=changes]')).toContainText('0 novos');
+  if(!await page.locator('.library-organize-menu').evaluate(d=>d.open))await page.locator('.library-organize-menu > summary').click();
   await page.getByRole('button',{name:'Analisar compactados em massa'}).click();
   const mass=page.locator('.legacy-review-dialog[open]');
   await mass.getByLabel(/EDM-010.zip/).check();await mass.getByLabel(/EDM-020.zip/).check();
@@ -1244,6 +1250,7 @@ test('desktop reviews several archives, saves approved plans and resumes the per
   app=await launch();page=await app.firstWindow();
   await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   if(!await page.locator('.library-management').evaluate(d=>d.open))await page.getByText('Gerenciar acervo',{exact:true}).click();
+  if(!await page.locator('.library-organize-menu').evaluate(d=>d.open))await page.locator('.library-organize-menu > summary').click();
   await page.getByRole('button',{name:'Fila de organização',exact:true}).click();
   const queue=page.locator('.legacy-review-dialog[open]');await expect(queue).toContainText('2 pendente(s)');
   await queue.getByRole('button',{name:'Executar / retomar fila'}).click();
@@ -1294,7 +1301,7 @@ test('v0.5.10 desktop candidate search and explicit remembered pair; management 
  const executablePath=process.env.UPSTATION_TEST_EXECUTABLE;
  const app=await electron.launch({executablePath:executablePath?resolve(executablePath):undefined,args:[...(executablePath?[]:['.']),'--user-data-dir='+profile]});
  try{
-  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.17');
+  const page=await app.firstWindow();await expect(page.locator('.brand small')).toContainText('0.5.18');
   await page.evaluate(()=>window.upstationLibrary.scan());await page.getByRole('button',{name:'Biblioteca',exact:true}).click();
   await expect(page.locator('.library-management')).not.toHaveAttribute('open','');
   await page.getByLabel('Pesquisar biblioteca').fill('LA--K181P');await page.getByRole('button',{name:'Com BV',exact:true}).click();
@@ -1526,15 +1533,15 @@ test('v0.5.16 symptom-first diagnostic: exact target, protected references and i
  await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(1);
  await closeTechnicalSettings(page);
  await page.getByRole('button',{name:'Não liga',exact:true}).click();
- await expect(page.locator('.diagnostic-signal')).toContainText('GND');
- await expect(page.locator('.diagnostic-signal')).toContainText('0 V');
+ await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('GND');
+ await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('0 V');
  await page.getByRole('button',{name:'✓ Correto',exact:true}).click();
- await expect(page.locator('.diagnostic-signal')).toContainText('Segundo sinal');
+ await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('Segundo sinal');
  await page.locator('.diagnostic-step').first().click();
- await expect(page.locator('.diagnostic-signal')).toContainText('GND');
+ await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('GND');
  await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
- await page.locator('.diagnostic-unavailable summary').click();await page.getByRole('button',{name:'Imagem no fundo',exact:true}).click();
- await expect(page.locator('.diagnostic-home')).toContainText('Nenhuma sequência cadastrada');
+ await expect(page.getByRole('button',{name:'Imagem no fundo',exact:true})).toHaveCount(0);
+ await expect(page.locator('.diagnostic-unavailable')).toHaveCount(0);
  const saved=await page.evaluate(h=>({knowledge:JSON.parse(localStorage.getItem('upstation-technical:'+h)),activity:JSON.parse(localStorage.getItem('upstation-technical-activity:'+h))}),hash);
  expect(saved.knowledge.methods[0].steps[0].result).toBeUndefined();
  expect(Object.values(saved.activity)[0].results.one.result).toBe('correct');
@@ -1585,7 +1592,7 @@ test('v0.5.17 manual import recovers missing route without replacing local steps
  await page.getByLabel('Importar material técnico').setInputFiles(json('route.json',doc({...base,title:'Imported',routes:['dock'],steps:[{...step,reference:'1,8 V'}]})));
  await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)).methods[0].routes,hash)).toEqual(['dock']);page.off('dialog',listener);
  await closeTechnicalSettings(page);await page.getByRole('button',{name:'Sem imagem na dock',exact:true}).click();
- await expect(page.locator('.diagnostic-signal')).toContainText('3,3 V');
+ await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('3,3 V');
 });
 
 test('v0.5.17 bench navigation and settings are compact, original controls remain accessible',async({page})=>{
@@ -1640,4 +1647,100 @@ test('v0.5.17 unified file opener handles PDF without a redundant header button'
  await page.locator('#file').setInputFiles(file('unified.bdv',syntheticBoard));
  await expect(page.locator('#filename')).toHaveText('unified.bdv');
  await expect(page.locator('[data-workspace-mode=board]')).toHaveAttribute('aria-pressed','true');
+});
+
+test('v0.5.18 long sequences expand and confirm inline; copy only checked steps',async({page})=>{
+ await page.addInitScript(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copiedSection=value;}}});});
+ await page.goto('/');await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ const steps=Array.from({length:34},(_,i)=>({id:'step-'+i,signal:'SIGNAL_'+i,reference:'3,3 V',instruction:'Teste',status:'documented',evidence:['synthetic'],condition:'Standby',target:{kind:'pad',id:'p0'}}));
+ await openTechnicalSettings(page);page.once('dialog',d=>d.accept());await page.getByLabel('Importar material técnico').setInputFiles(json('long.json',{schema:'upstation-technical/v1',board:{sha256:hash},methods:[{id:'long',version:1,title:'START · Standby',kind:'start',routes:['standby'],steps}]}));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(1);await closeTechnicalSettings(page);
+ await page.locator('#tab-diagnostic').click();await page.getByRole('button',{name:'Não liga',exact:true}).click();
+ await page.locator('.diagnostic-step').nth(25).click();
+ const active=page.locator('.diagnostic-row-active');await expect(active).toContainText('SIGNAL_25');
+ await active.getByText('Valor medido / observação').click();
+ await active.getByLabel('Valor medido').fill('0 V');await active.getByLabel('Observação').fill('Ausente');
+ await active.getByRole('button',{name:'✗ Incorreto',exact:true}).click();
+ await expect(active).toContainText('SIGNAL_25');
+ await page.getByRole('button',{name:'Copiar sessão',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.copiedSection)).toContain('SIGNAL_25');
+ const copied=await page.evaluate(()=>window.copiedSection);expect(copied).toContain('INCORRETO');expect(copied).toContain('Medido: 0 V');expect(copied).toContain('Ausente');expect(copied).not.toContain('SIGNAL_24');
+ await expect(page.locator('#measure-layer-phase')).toHaveValue('standby');await page.locator('#measure-layer-phase').selectOption('post-standby');
+ await expect(page.locator('#measure-layer-phase')).toHaveValue('post-standby');
+});
+
+test('v0.5.18 dynamic defects: incremental import, optional subgroups, direct tests, protected reordering and deletion',async({page})=>{
+ await page.goto('/');await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.locator('#tab-diagnostic').click();await expect(page.locator('.diagnostic-home .diagnostic-method')).toHaveCount(0);
+ const step={id:'a',signal:'TEST_NET',reference:'3,3 V',instruction:'Fixture',condition:'Standby',status:'documented',evidence:['synthetic'],target:{kind:'pad',id:'p0'}};
+ const m=(id,title,kind,order,diagnosis)=>({id,title,version:1,kind,order,...(diagnosis===undefined?{}:{diagnosis}),steps:[step]});
+ const doc=(methods,removed=[])=>({schema:'upstation-technical/v1',board:{sha256:hash},methods,removed});
+ const settings=await openTechnicalSettings(page);
+ const add=async(name,data)=>{page.once('dialog',d=>d.accept());await page.getByLabel('Importar material técnico').setInputFiles(json(name,data));};
+ await add('first.json',doc([m('flat','E006','symptom',10),m('one','SMC 00B1','symptom',30,{category:'Erros',subcategory:'SMC'}),m('start','START primário','start',20),m('ic','CI sintético','circuit',50)]));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(4);
+ await add('incremental.json',doc([m('two','POST 01','symptom',40,{category:'Erros',subcategory:'POST OUT'})]));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(5);
+ await expect(settings.getByText('Gerenciar roteiros',{exact:true})).toHaveCount(0);await closeTechnicalSettings(page);
+ await expect(page.locator('.diagnostic-symptoms>.diagnostic-method')).toHaveText('E006');
+ await expect(page.getByText('Erros',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Não liga',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'E006',exact:true}).click();await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('TEST_NET');
+ await page.getByRole('button',{name:'✓ Correto',exact:true}).click();await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
+ await page.locator('.diagnostic-group>summary').filter({hasText:/^Erros$/}).click();await page.locator('.diagnostic-group>summary').filter({hasText:/^SMC$/}).click();await page.getByRole('button',{name:'SMC 00B1',exact:true}).click();
+ await expect(page.locator('.diagnostic-row-active .diagnostic-step')).toContainText('TEST_NET');await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
+ await page.locator('.diagnostic-tabs button[data-mode=start]').click();await expect(page.getByRole('button',{name:'START primário',exact:true})).toBeVisible();
+ await page.locator('.diagnostic-tabs button[data-mode=circuits]').click();await expect(page.getByRole('button',{name:'CI sintético',exact:true})).toBeVisible();
+ await openTechnicalSettings(page);page.once('dialog',d=>d.accept());await settings.getByRole('checkbox').first().uncheck();
+ await settings.getByText('Gerenciar roteiros',{exact:true}).click();const row=settings.locator('.technical-manage-row[data-method-id="flat"]');
+ await row.getByRole('button',{name:'Descer roteiro E006'}).click();
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)).methods.find(m=>m.id==='flat').version,hash)).toBe(2);
+ await expect.poll(()=>page.evaluate(h=>Object.values(JSON.parse(localStorage.getItem('upstation-technical-activity:'+h))).some(a=>a.methodId==='flat'&&a.version===2&&a.results.a.result==='correct'),hash)).toBeTruthy();
+ await row.getByRole('button',{name:'Editar',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Editar método'});await editor.getByLabel('Nome do diagnóstico',{exact:true}).fill('E006 revisado');await editor.getByLabel('Categoria (opcional)',{exact:true}).fill('Erros especiais');await editor.getByRole('button',{name:'Salvar',exact:true}).click();await expect(editor).toHaveCount(0);
+ const changed=await page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)).methods.find(m=>m.id==='flat'),hash);expect(changed.version).toBe(3);expect(changed.steps).toEqual([step]);
+ await settings.getByRole('button',{name:'+ Novo método',exact:true}).click();const create=page.getByRole('dialog',{name:'Novo método'});await create.getByLabel('Nome do diagnóstico',{exact:true}).fill('Roteiro local');await create.getByLabel('Linha / sinal',{exact:true}).fill('SINAL_LOCAL');await create.getByRole('button',{name:'Salvar',exact:true}).click();await expect(create).toHaveCount(0);
+ await closeTechnicalSettings(page);await page.locator('.diagnostic-tabs button[data-mode=symptoms]').click();
+ await expect(page.getByRole('button',{name:'Roteiro local',exact:true})).toBeVisible();
+ await page.locator('.diagnostic-group>summary').filter({hasText:/^Erros especiais$/}).click();
+ await page.getByRole('button',{name:'E006 revisado',exact:true}).click();await expect(page.locator('.diagnostic-row-active .diagnostic-marks [data-result=correct]')).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
+ await openTechnicalSettings(page);const deletion=settings.locator('.technical-manage-row[data-method-id="flat"]');if(!await deletion.isVisible())await settings.getByText('Gerenciar roteiros',{exact:true}).click();
+ page.once('dialog',d=>d.accept());await deletion.getByRole('button',{name:'Excluir',exact:true}).click();
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)).methods.some(m=>m.id==='flat'),hash)).toBeFalsy();
+ await closeTechnicalSettings(page);await expect(page.getByRole('button',{name:'E006 revisado',exact:true})).toHaveCount(0);
+});
+
+test('v0.5.18 session OS spans START, circuits and defects; outcome searchable, new session empty and resume restores results',async({page})=>{
+ await page.addInitScript(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copiedSession=value;}}});});
+ await page.goto('/');await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ const method=(id,title,kind,signal)=>({id,title,kind,version:1,steps:[{id:'s',signal,reference:'3,3 V',condition:'Standby',instruction:'Fixture',status:'documented',evidence:['synthetic'],target:{kind:'pad',id:'p0'}}]});
+ await openTechnicalSettings(page);page.once('dialog',d=>d.accept());await page.getByLabel('Importar material técnico').setInputFiles(json('session.json',{schema:'upstation-technical/v1',board:{sha256:hash},methods:[method('s','START sintético','start','VIN'),method('c','CI sintético','circuit','ENABLE'),method('d','Sintoma sintético','symptom','PG')]}));
+ await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)||'{}').methods?.length,hash)).toBe(3);await closeTechnicalSettings(page);await page.locator('#tab-diagnostic').click();
+ const picker=page.getByRole('dialog',{name:'Sessões de diagnóstico'});
+ async function newSession(os){
+  await page.locator('.diagnostic-case').click();await picker.getByRole('button',{name:/Nova sessão/}).click();await picker.getByRole('textbox',{name:'Número da OS',exact:true}).fill(os);await picker.getByLabel('Identificação ou sintoma').fill('Teste');await picker.getByRole('button',{name:'Criar sessão'}).click();await expect(picker).toHaveCount(0);
+ }
+ await newSession('001');
+ for(const [mode,title] of [['start','START sintético'],['circuits','CI sintético'],['symptoms','Sintoma sintético']]){
+  await page.locator('.diagnostic-tabs button[data-mode='+mode+']').click();
+  if(mode==='circuits')await expect(page.getByRole('button',{name:'Sintoma sintético'})).toHaveCount(0);
+  await page.getByRole('button',{name:title,exact:true}).click();await page.getByRole('button',{name:'✓ Correto',exact:true}).click();await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
+ }
+ await page.locator('.diagnostic-case').click();await picker.getByRole('button',{name:'Finalizar sessão'}).click();
+ const outcome=page.getByRole('dialog',{name:'Desfecho da sessão'});await outcome.getByLabel('Resultado da sessão').selectOption('resolved');await outcome.getByLabel('Solução / observação').fill('C654 substituído');await outcome.getByRole('button',{name:'Salvar desfecho'}).click();
+ await expect(picker).toContainText('Resolvido');await picker.getByRole('button',{name:'Fechar',exact:true}).click();
+ await page.getByRole('button',{name:'Copiar sessão'}).click();await expect.poll(()=>page.evaluate(()=>window.copiedSession)).toContain('C654 substituído');
+ const copied=await page.evaluate(()=>window.copiedSession);for(const s of ['VIN','ENABLE','PG','Desfecho: Resolvido'])expect(copied).toContain(s);
+ await newSession('002');await page.locator('.diagnostic-tabs button[data-mode=start]').click();await page.getByRole('button',{name:'START sintético',exact:true}).click();await expect(page.getByRole('button',{name:'✓ Correto',exact:true})).toHaveAttribute('aria-pressed','false');
+ await page.locator('.diagnostic-case').click();await picker.getByLabel('Pesquisar sessão').fill('C654');await picker.getByRole('button',{name:/OS 001/}).click();const detail=page.getByRole('dialog',{name:'Detalhes do caso'});await expect(detail).toContainText('C654 substituído');await detail.getByRole('button',{name:'Retomar sessão'}).click();await page.locator('.diagnostic-tabs button[data-mode=start]').click();await page.getByRole('button',{name:'START sintético',exact:true}).click();await expect(page.getByRole('button',{name:'✓ Correto',exact:true})).toHaveAttribute('aria-pressed','true');
+});
+
+test('v0.5.18 history searches another board by measured signal and value without switching the current case',async({page})=>{
+ const other='b'.repeat(64);
+ await page.goto('/');await page.locator('#file').setInputFiles(file('synthetic.bdv',syntheticBoard));await expect(page.locator('#filename')).toHaveText('synthetic.bdv');
+ await page.evaluate(h=>{localStorage.setItem('upstation-repair-cases:'+h,JSON.stringify([{id:'old',serviceOrder:'999',title:'Não inicia',closed:true,resolution:'resolved',outcome:'Reballing NAND'}]));localStorage.setItem('upstation-bv:'+h,JSON.stringify({name:'other-board.bdv',measures:[]}));localStorage.setItem('upstation-technical-activity:'+h,JSON.stringify({[JSON.stringify(['old','start',1])]:{methodId:'start',version:1,step:'clk',snapshot:{title:'START',steps:[{id:'clk',signal:'MMC_CLK',reference:'25 MHz'}]},results:{clk:{result:'correct',value:'25 MHz'}}}}));},other);
+ await page.locator('#tab-diagnostic').click();await page.locator('.diagnostic-case').click();
+ const picker=page.getByRole('dialog',{name:'Sessões de diagnóstico'});await picker.getByLabel('Pesquisar sessão').fill('MMC-CLK 25MHz');await expect(picker.getByRole('button',{name:/OS 999/})).toHaveCount(0);
+ await picker.getByLabel('Escopo do histórico').selectOption('all');await expect(picker.getByRole('button',{name:/OS 999/})).toContainText('Medido: 25 MHz');
+ await picker.getByRole('button',{name:/OS 999/}).click();const detail=page.getByRole('dialog',{name:'Detalhes do caso'});await expect(detail).toContainText('Reballing NAND');await expect(detail.getByRole('button',{name:'Retomar sessão'})).toHaveCount(0);
+ await detail.getByRole('button',{name:'Fechar',exact:true}).click();await picker.getByRole('button',{name:'Fechar',exact:true}).click();await expect(page.locator('#filename')).toHaveText('synthetic.bdv');await expect(page.locator('.diagnostic-case')).toHaveText('Sessão / OS');
 });

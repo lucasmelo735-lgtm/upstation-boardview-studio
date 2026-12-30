@@ -179,3 +179,18 @@ Histórico detalhado: README.md e commits Git. Este resumo não substitui o hist
 - Fotografia de placa e catálogo de aulas fora desta versão. Compilação/publicação continuam sujeitas à autorização específica.
 - Abertura unificada de BV, PDF e compactados, reutilizando a validação de entradas e associação explícita; opção redundante de PDF removida da barra. Painel fixo ajustável por arraste/teclado (320 px padrão, mínimo 260 px quando há espaço e máximo 50% em janelas largas), duplo clique restaura, largura lembrada; seletor direto Fixo/Flutuante/Recolhido e minimizar flutuante.
 - Biblioteca: alternância gráfica/compacta visível, notebooks em lista quando não há preferência explícita, lembrança da pasta no mesmo acervo, imagens locais licenciadas quando correspondentes à identidade, duplo clique/Enter e menu contextual de detalhes.
+
+## v0.5.18 — bancada e sessões (em validação)
+- Confirmação na própria linha, navegação por etapa sem voltar ao topo e uma única ação Copiar sessão (todos os roteiros da OS, valores e observações; valores registrados sem conferência aparecem como não conferidos).
+- Acesso discreto a casos/OS; resultados separados por caso e versão e incorporados ao laudo, com referência histórica preservada.
+- Standby e Pós-standby nas tensões; condição específica e origem em opções avançadas. Indicação de divergência sem atribuir medidas a pads não confirmados.
+- Barra de navegação ajustada ao espaço disponível, limpar por ícone e notificações temporárias em vez de rodapé permanente.
+- Atualizações dos JSON da pasta com confirmação, proteção de novos registros editados localmente e preservação de conflitos.
+- Compilação Windows e ZIP web via validação integral; não publicar sem autorização.
+- Diagnósticos dinâmicos: nome, ordem e grupos opcionais no JSON; abas START/Circuitos preservadas; inclusão e edição protegidas, reordenação, exclusão explícita incremental e compatibilidade dos vínculos antigos.
+- Migração segura de resultados quando apenas metadados mudam; definições alteradas ou excluídas mantêm seu histórico separado. Exemplo sintético e especificação: TECHNICAL_V0518_DIAGNOSTICS.md.
+
+- Sessão/OS: lista pesquisável de sessões da placa, criação independente, retorno a resultados anteriores e desfecho (em análise, resolvido ou não resolvido) com solução/observação pesquisável. O desfecho integra a cópia da sessão e não altera as referências técnicas.
+- Biblioteca: administração agrupada, desativação mediante confirmação, reconexão da última pasta persistida e preservação integral dos arquivos/catálogo.
+- Circuitos: somente métodos kind:circuit; Defeitos continua definido pelos JSONs. Prévia única dos JSONs técnicos do equipamento e aviso de medidas sem fase documentada nas condições avançadas.
+- Histórico na própria janela Sessão / OS, com escopo nesta placa/todas as placas conhecidas do perfil local, pesquisa por OS, sintoma, componente, sinal, valor realmente medido, observações e solução; consulta somente leitura antes de retomar. O índice é derivado dos registros existentes; arquivos de referência, medições e OS ativa não são alterados pela consulta.
