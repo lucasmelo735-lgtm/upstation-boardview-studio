@@ -1703,7 +1703,7 @@ test('v0.5.18 dynamic defects: incremental import, optional subgroups, direct te
  await expect(page.getByRole('button',{name:'Roteiro local',exact:true})).toBeVisible();
  await page.locator('.diagnostic-group>summary').filter({hasText:/^Erros especiais$/}).click();
  await page.getByRole('button',{name:'E006 revisado',exact:true}).click();await expect(page.locator('.diagnostic-row-active .diagnostic-marks [data-result=correct]')).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Voltar aos diagnósticos'}).click();
- await openTechnicalSettings(page);const deletion=settings.locator('.technical-manage-row[data-method-id="flat"]');if(!await deletion.isVisible())await settings.getByText('Gerenciar roteiros',{exact:true}).click();
+ await openTechnicalSettings(page);await expect(settings.getByRole('checkbox').first()).toBeChecked();page.once('dialog',d=>d.accept());await settings.getByRole('checkbox').first().uncheck();const deletion=settings.locator('.technical-manage-row[data-method-id="flat"]');if(!await deletion.isVisible())await settings.getByText('Gerenciar roteiros',{exact:true}).click();
  page.once('dialog',d=>d.accept());await deletion.getByRole('button',{name:'Excluir',exact:true}).click();
  await expect.poll(()=>page.evaluate(h=>JSON.parse(localStorage.getItem('upstation-technical:'+h)).methods.some(m=>m.id==='flat'),hash)).toBeFalsy();
  await closeTechnicalSettings(page);await expect(page.getByRole('button',{name:'E006 revisado',exact:true})).toHaveCount(0);
