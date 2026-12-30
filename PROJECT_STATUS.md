@@ -4,6 +4,7 @@
 - Diagnósticos dinâmicos, sessões por OS com desfecho, cópia integral e histórico pesquisável (placa atual/todas as placas do perfil local), condições de medição, biblioteca simplificada e recuperação da última pasta. Alterações de referência permanecem protegidas, SHA e geometria intactos.
 - 33 testes direcionados aprovados; suíte local 138/144 aprovados, cinco falhas de dependência PDF.js ausente (reproduzidas na base) e um omitido (7-Zip). CI Windows e teste visual/empacotamento necessários; não publicar até validação.
 - Proprietário autorizou o envio do código atualizado, documentação técnica e exemplos exclusivamente sintéticos para develop-v0.5, workflow [build], sem enviar dados reais de clientes/OS/placas nem publicar ou alterar a versão pública.
+- Correção de CI: execução 52654372549 bloqueada pela auditoria (tar e minimatch). Overrides atualizados para tar 8.2.3 e minimatch 11.0.31 nas faixas afetadas; Electron Builder 26.18.0 mantido. Lockfile regenerado pelo npm, auditoria sem vulnerabilidades, instalação local sem scripts, PDF.js preparado, 151/153 testes lógicos aprovados, 2 omitidos por 7-Zip oficial indisponível, zero falhas; 51 cenários de UI descobertos. Nova compilação Windows/web necessária; auditoria obrigatória intacta.
 
 
 ## Estado vigente — v0.5.14 candidata
