@@ -18,7 +18,7 @@ let componentColors={...componentBodyColors};
 try{const saved=JSON.parse(localStorage.getItem('upstation-bv:component-palette')||'{}');for(const key of Object.keys(componentColors))if(/^#[0-9a-f]{6}$/i.test(saved[key]))componentColors[key]=saved[key];}catch{}
 const palette=['#efaa52','#d379bd','#37cfbf','#5da0ec','#c8bd5d','#9f86e9','#f488c5','#9ad76b','#dda866','#70afe0','#8bd5ba','#d0a9ef','#b8c778','#9a9cea','#61b0ac','#f07b65'];
 let board=null,name='',fingerprint='',selected=null,net=null,part=null,side='all',enabled=new Set(),measures=[],requests=[],zoom=1,cx=0,cy=0,angle=0,mirror=1,dpr=1,W=1,H=1,frame=0,worker=null,loadSeq=0;
-let statusTimer;const status=t=>{const node=$('status');node.textContent=t;node.hidden=!t;clearTimeout(statusTimer);statusTimer=setTimeout(()=>{node.hidden=true;},6500);}, color=l=>layerColors.get(layerKey(l))||palette[((Number(l)-1)%16+16)%16]||palette[0], netName=id=>id?board.nets.get(id)||'NET #'+id:'Sem NET';
+let statusTimer;export const status=t=>{const node=$('status');node.textContent=t;node.hidden=!t;clearTimeout(statusTimer);statusTimer=setTimeout(()=>{node.hidden=true;},6500);}, color=l=>layerColors.get(layerKey(l))||palette[((Number(l)-1)%16+16)%16]||palette[0], netName=id=>id?board.nets.get(id)||'NET #'+id:'Sem NET';
 const layerColors=new Map();
 try{for(const [k,v] of Object.entries(JSON.parse(localStorage.getItem('upstation-layer-colors')||'{}')))if(/^#[a-f0-9]{6}$/i.test(v))layerColors.set(k,v);}catch{}
 const layerKey=l=>JSON.stringify([board?.format||'',l,board?.layerNames?.[l]||'']);
