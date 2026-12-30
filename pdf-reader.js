@@ -202,7 +202,7 @@ toggle.onclick=()=>{setMode(root.hidden?'both':'board');savePdfState();};
 $('pdf-close').onclick=async()=>{if(!standalone){await closePdfTabs(active?[active]:[]);return;}discardWindowSession=true;clearTimeout(saveTimer);try{pdfPendingSave=null;await pdfWriteQueue;await dbDelete(stateKey);await dbDelete('return:'+windowId);forgetWindow(windowId);}catch(e){discardWindowSession=false;status(e.message);return;}window.close();};
 $('pdf-hide').onclick=()=>{setMode('board');savePdfState();};$('pdf-hide').hidden=standalone;
 if(standalone){$('pdf-close').title='Fechar janela';$('pdf-close').setAttribute('aria-label','Fechar janela');$('pdf-detach').textContent='Reunir ao Studio';}
-const status=t=>{const item=$('pdf-status');item.textContent=t;item.classList.toggle('pdf-quiet',t===active?.name||t==='Nenhum PDF aberto'||!t);if(root.hidden&&!standalone)$('status').textContent=t;};
+const status=t=>{const item=$('pdf-status');item.textContent=t;item.classList.toggle('pdf-quiet',t===active?.name||t==='Nenhum PDF aberto'||!t);if(root.hidden&&!standalone)boardAPI.status(t);};
 async function engine(){
  if(!pdfjs){pdfjs=await import('./vendor/pdfjs/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.mjs',import.meta.url).href;}
  return pdfjs;
